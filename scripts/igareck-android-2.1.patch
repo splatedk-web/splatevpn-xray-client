@@ -1,0 +1,252 @@
+--- a/TapSession.java
++++ b/TapSession.java
+@@ -5,6 +5,9 @@
+ 
+ import android.annotation.SuppressLint;
+ import android.content.Context;
++import android.os.Build;
++import android.os.Handler;
++import android.os.Looper;
+ import android.os.ParcelFileDescriptor;
+ import android.os.Process;
+ import android.os.SystemClock;
+@@ -18,8 +21,11 @@
+ import java.lang.reflect.Proxy;
+ import java.net.InetAddress;
+ import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.Executor;
++import java.util.concurrent.FutureTask;
+ import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
+ 
+ import android.os.Binder;
+ import android.content.ContextWrapper;
+@@ -38,6 +44,7 @@
+ import java.io.IOException;
+ import java.net.NetworkInterface;
+ import java.util.Enumeration;
++import java.util.List;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.Objects;
+ import org.json.JSONObject;
+@@ -71,7 +78,7 @@
+     TapSession(Context context,Observer observer,InterfaceInventory inventory){this(context,observer);this.inventory=inventory;}
+     private void checkpoint(boolean visibility)throws Exception{if(observer!=null)observer.checkpoint(tapName==null?"":tapName,visibility);}
+     static void restoreTestInterfaceVisibility(Context context)throws Exception {
+-        Object manager=context.getSystemService("ethernet");
++        Object manager=findEthernetManager(context);
+         if(manager==null)throw new IOException("EthernetManager unavailable during recovery");
+         manager.getClass().getMethod("setIncludeTestInterfaces",boolean.class).invoke(manager,false);
+     }
+@@ -130,10 +137,33 @@
+     }
+     public String progress(){enforceCaller();synchronized(reportLock){return report.toString();}}
+     public void cancel(){enforceCaller();cancelled=true;}
+-    private void refuseExistingEthernetOrTap()throws Exception {
+-        for(String name:inventory.names()){
+-            if(name.startsWith("testtap")||name.startsWith("testtun")||name.matches("eth[0-9]+"))
+-                throw new IOException("Existing Ethernet/test interface "+name+"; probe will not change its state");
++    private void refuseExistingEthernetOrTap() throws Exception {
++        String[] names = inventory.names();
++        for (String name : names) {
++            if (name.startsWith("testtap") || name.startsWith("testtun"))
++                throw new IOException("Existing Ethernet/test interface " + name + "; probe will not change its state");
++        }
++
++        boolean android15OrLater = Build.VERSION.SDK_INT >= 35;
++        if (android15OrLater) {
++            Object listed = null;
++            try {
++                listed = ethernetManager.getClass().getMethod("getInterfaceList").invoke(ethernetManager);
++            } catch (ReflectiveOperationException | SecurityException unavailable) {
++                // Firmware without the query still needs the kernel-name guard.
++            }
++            if (listed instanceof List<?>) {
++                List<?> managed = (List<?>) listed;
++                put("ethernet_managed_interfaces", new JSONArray(managed));
++                if (!managed.isEmpty())
++                    throw new IOException("Сервис Ethernet уже отслеживает интерфейсы " + managed + "; отдельный TAP не запрошен.");
++                return;
++            }
++        }
++
++        for (String name : names) {
++            if (name.matches("eth[0-9]+") || (android15OrLater && name.matches("usb[0-9]+")))
++                throw new IOException("Existing Ethernet/test interface " + name + "; probe will not change its state");
+         }
+     }
+     private static String[] interfaceNames()throws Exception {
+@@ -171,6 +201,8 @@
+             for(int attempt=1;;attempt++){
+                 put("setup_attempt",attempt);discovers=0;requests=0;frames=0;dhcpPackets=0;
+                 try{
++                    step("CHECK_ETHERNET_SERVICE");loadEthernetManager();
++                    checkEthernetTetheringApi();
+                     refuseExistingEthernetOrTap();
+                     step("CREATE_TAP");createTap();put("tap",tapName);checkpoint(false);
+                     step("ETHERNET_SERVER");enableEthernetForTap();
+@@ -196,6 +228,10 @@
+             put("client_ipv4",PacketBuilder.ipv4(clientIpv4));put("gateway_ipv4",PacketBuilder.ipv4(gatewayIpv4));
+             put("dns_ipv4",PacketBuilder.ipv4(dnsIpv4));put("status","TAP_READY");
+             deadline=Long.MAX_VALUE;
++        } catch (NoSuchMethodException | ClassNotFoundException e) {
++            put("error_code","ETHERNET_TAP_API_UNAVAILABLE");
++            cleanupAll();
++            throw new IOException("В прошивке недоступен API Ethernet/TAP для запуска стратегии ("+e.getMessage()+").",e);
+         } catch(Exception e){cleanupAll();throw e;} finally {busy.set(false);}
+     }
+     boolean reusable(){
+@@ -298,13 +334,61 @@
+                 && tapFd.getFileDescriptor().valid();
+     }
+ 
++    @SuppressWarnings("WrongConstant")
++    private static Object findEthernetManager(Context context) throws Exception {
++        if (Build.VERSION.SDK_INT >= 30) return context.getSystemService("ethernet");
++
++        // The legacy EthernetManager creates a Handler on its constructor's thread.
++        Looper mainLooper = Looper.getMainLooper();
++        if (mainLooper == null) throw new IOException("Не удалось получить системный сервис Ethernet");
++        if (Looper.myLooper() == mainLooper) return context.getSystemService("ethernet");
++
++        FutureTask<Object> lookup = new FutureTask<>(() -> context.getSystemService("ethernet"));
++        if (!new Handler(mainLooper).post(lookup))
++            throw new IOException("Не удалось получить системный сервис Ethernet");
++        try {
++            return lookup.get(3, TimeUnit.SECONDS);
++        } catch (TimeoutException timeout) {
++            throw new IOException("Истекло время ожидания системного сервиса Ethernet", timeout);
++        } catch (ExecutionException failure) {
++            Throwable cause = failure.getCause();
++            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
++            throw new IOException("Не удалось получить системный сервис Ethernet", cause);
++        } finally {
++            lookup.cancel(false);
++        }
++    }
++
++    private void loadEthernetManager() throws Exception {
++        long identity = Binder.clearCallingIdentity();
++        try {
++            ethernetManager = findEthernetManager(context);
++            if (ethernetManager == null) {
++                put("error_code", "ETHERNET_SERVICE_UNAVAILABLE");
++                throw new IOException("В этом образе Android недоступен системный сервис Ethernet");
++            }
++        } finally {
++            Binder.restoreCallingIdentity(identity);
++        }
++    }
++
++    private void checkEthernetTetheringApi() throws ReflectiveOperationException {
++        Class<?> ethernet = ethernetManager.getClass();
++        ethernet.getMethod("setIncludeTestInterfaces", boolean.class);
++        ethernet.getMethod("requestTetheredInterface", Executor.class,
++                Class.forName("android.net.EthernetManager$TetheredInterfaceCallback"));
++        Class<?> tethering = Class.forName("android.net.TetheringManager");
++        tethering.getMethod("startTethering", Class.forName("android.net.TetheringManager$TetheringRequest"),
++                Executor.class, Class.forName("android.net.TetheringManager$StartTetheringCallback"));
++        tethering.getMethod("stopTethering", int.class);
++    }
++
+     /*
+      * ============================================================
+      * ENABLE ETHERNET SERVER MODE
+      * ============================================================
+      */
+ 
+-    @SuppressWarnings("WrongConstant")
+     @SuppressLint("PrivateApi")
+     private void enableEthernetForTap() throws Exception {
+         if (tapName == null || tapFd == null) {
+@@ -314,11 +398,6 @@
+         long identity = Binder.clearCallingIdentity();
+ 
+         try {
+-            ethernetManager = context.getSystemService("ethernet");
+-            if (ethernetManager == null) {
+-                throw new IllegalStateException("EthernetManager unavailable");
+-            }
+-
+             checkpoint(true);testInterfacesIncluded=true;
+             ethernetManager.getClass().getMethod("setIncludeTestInterfaces", boolean.class).invoke(ethernetManager, true);
+ 
+--- a/PacketRecovery.java
++++ b/PacketRecovery.java
+@@ -2,6 +2,7 @@
+ package com.igareck.antidpi;
+ 
+ import android.content.Context;
++import android.os.Build;
+ import android.os.Process;
+ import android.os.SystemClock;
+ import android.system.ErrnoException;
+@@ -21,11 +22,13 @@
+ 
+ /** Durable ownership journal. A new helper verifies current resources, not old IPC receipts. */
+ final class PacketRecovery implements AutoCloseable {
++ private static boolean isTestInterface(String name){return name.startsWith("testtap")||name.startsWith("testtun");}
++
+  interface Host {
+   int pid(); String startTicks(int pid)throws Exception;
+   List<Integer> nativePids(String instance)throws Exception;
+   List<String> interfaces()throws Exception;
+-  void restoreVisibility()throws Exception;
++  boolean restoreVisibility()throws Exception;
+  }
+  static final class AndroidHost implements Host {
+   private final Context context;
+@@ -64,11 +67,21 @@
+    if(all==null)throw new IOException("Cannot enumerate network interfaces");
+    while(all.hasMoreElements()){
+     String name=all.nextElement().getName();
+-    if(name.startsWith("testtap")||name.startsWith("testtun")||name.matches("eth[0-9]+"))result.add(name);
++    if(isTestInterface(name)||name.matches("eth[0-9]+"))result.add(name);
+    }
+    return result;
+   }
+-  public void restoreVisibility()throws Exception{TapSession.restoreTestInterfaceVisibility(context);}
++  public boolean restoreVisibility()throws Exception{
++   try{
++    TapSession.restoreTestInterfaceVisibility(context);
++    return true;
++   }catch(NoSuchMethodException unavailable){
++    if(Build.VERSION.SDK_INT>=30)throw unavailable;
++    // v2.0 could checkpoint this setting on older firmware before finding
++    // that the setter was missing. The caller has verified resource release.
++    return false;
++   }
++  }
+  }
+  private static final Set<String> FILES=new HashSet<>(Arrays.asList("owner.json","owner.json.tmp","zapret-lib.lua","zapret-antidpi.lua","igareck-actual-tls.lua"));
+  private final File root;private final int uid;private final String epoch;private final Host host;
+@@ -167,7 +180,7 @@
+   }
+   // The TAP may have been created just before the journal checkpoint. Until
+   // the test interfaces are gone, their descriptors may still be in use.
+-  awaitAbsent(owned,n->n.startsWith("testtap")||n.startsWith("testtun"));
++  awaitAbsent(owned,PacketRecovery::isTestInterface);
+   if(owner!=null&&owner.getBoolean("visibility_requested"))host.restoreVisibility();
+   remove(dir);
+  }
+@@ -204,14 +217,17 @@
+   }
+   Set<String> ids=new LinkedHashSet<>();if(explicit)ids.add(expectedInstance);
+   for(File f:dirs)ids.add(f.getName().substring(prefix().length()));
+-  awaitAbsent(ids,n->true);
++  // Igareck creates test TAPs. Ordinary Ethernet may already be present on a
++  // clean system. Retain the broader gate for workspaces lacking a journal.
++  boolean legacyWorkspace=owners.containsValue(null);
++  awaitAbsent(ids,name->legacyWorkspace||isTestInterface(name));
+   boolean visibility=false;
+   // If a workspace has no journal, its exact UUID and Lua filenames
+   // are still scoped to this application UID. Never stop all Ethernet tethering.
+   if(explicit||!dirs.isEmpty()){
+    boolean needed=explicit;
+    for(File dir:dirs){JSONObject owner=owners.get(dir);needed|=owner==null||owner.optBoolean("visibility_requested");}
+-   if(needed){host.restoreVisibility();visibility=true;}
++   if(needed)visibility=host.restoreVisibility();
+   }
+   JSONArray removed=new JSONArray();
+   for(File dir:dirs){remove(dir);removed.put(dir.getName().substring(prefix().length()));}

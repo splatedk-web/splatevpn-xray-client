@@ -2718,5 +2718,2173 @@
   "extra_679": {
     "en": "Connection mode: %s",
     "ru": "Режим подключения: %s"
+  },
+  "extra_680": {
+    "en": "Up to 100 domains, one per line",
+    "ru": "До 100 доменов, по одному в строке"
+  },
+  "extra_681": {
+    "en": "Without https:// or paths. Allows the domain and subdomains only in the ad blocker.",
+    "ru": "Без https:// и путей. Разрешает домен и его поддомены только в блокировщике рекламы."
+  },
+  "extra_682": {
+    "en": "Auto-generated if empty",
+    "ru": "Автоматически при сохранении"
+  },
+  "extra_683": {
+    "en": "Server for this rule",
+    "ru": "Сервер для этого правила"
+  },
+  "extra_684": {
+    "en": "Default VPN (current active)",
+    "ru": "Основной VPN (текущий активный)"
+  },
+  "extra_685": {
+    "en": "Fill at least one rule condition (domains, apps, IPs, or ports)",
+    "ru": "Заполните хотя бы одно условие (домены, приложения, IP или порты)"
+  },
+  "extra_686": {
+    "en": "Rule: %s",
+    "ru": "Правило: %s"
+  },
+  "extra_687": {
+    "en": "Rule validation error",
+    "ru": "Ошибка валидации правила"
+  },
+  "extra_688": {
+    "en": "Select server for rule",
+    "ru": "Выбор сервера для правила"
+  },
+  "extra_689": {
+    "en": "Search server",
+    "ru": "Поиск сервера"
+  },
+  "extra_690": {
+    "en": "Default VPN (auto-selected)",
+    "ru": "Основной VPN (автовыбор)"
+  },
+  "extra_691": {
+    "en": "Use current connected server",
+    "ru": "Использовать текущий подключённый узел"
+  },
+  "extra_692": {
+    "en": "Active",
+    "ru": "Активен"
+  },
+  "extra_693": {
+    "en": "You choose the recipient in the system sheet",
+    "ru": "Вы сами выбираете получателя в системном меню"
+  },
+  "extra_694": {
+    "en": "Any country",
+    "ru": "Любая страна"
+  },
+  "extra_695": {
+    "en": "Preferred country",
+    "ru": "Приоритет страны"
+  },
+  "extra_696": {
+    "en": "All selected services must work. ",
+    "ru": "Должны работать все выбранные сервисы. "
+  },
+  "extra_697": {
+    "en": " Try the preferred country first, then other countries if no suitable servers are found.",
+    "ru": " Сначала выбранная страна, затем остальные, если подходящих серверов нет."
+  },
+  "extra_698": {
+    "en": "Verified by real exit IP, not server name",
+    "ru": "Проверяется реальный выходной IP, а не имя сервера"
+  },
+  "extra_699": {
+    "en": "Search country or code (DE, BE, GB…)",
+    "ru": "Поиск страны или кода (DE, BE, GB…)"
+  },
+  "extra_700": {
+    "en": "No matching country",
+    "ru": "Страна не найдена"
+  },
+  "extra_701": {
+    "en": "Applied. Active VPN will reconnect.",
+    "ru": "Применено. Активный VPN переподключится."
+  },
+  "extra_702": {
+    "en": "Chained mode",
+    "ru": "Цепочный режим"
+  },
+  "extra_703": {
+    "en": "Built-in Anti-DPI",
+    "ru": "Встроенный Anti-DPI"
+  },
+  "extra_704": {
+    "en": "Checking %s:%d…",
+    "ru": "Проверка %s:%d…"
+  },
+  "extra_705": {
+    "en": "SOCKS5 active on %s:%d",
+    "ru": "SOCKS5 активен на %s:%d"
+  },
+  "extra_706": {
+    "en": "Port %s:%d unreachable — start AntiDPI",
+    "ru": "Порт %s:%d не отвечает — запустите AntiDPI"
+  },
+  "extra_707": {
+    "en": "Excluded from VPN",
+    "ru": "Исключён из VPN"
+  },
+  "extra_708": {
+    "en": "Pick Igareck AntiDPI / ByeDPI to avoid a routing loop.",
+    "ru": "Выберите Igareck AntiDPI / ByeDPI, чтобы трафик не зациклился."
+  },
+  "extra_709": {
+    "en": "Pick app",
+    "ru": "Выбрать приложение"
+  },
+  "extra_710": {
+    "en": "Change app",
+    "ru": "Изменить приложение"
+  },
+  "extra_711": {
+    "en": "Clear",
+    "ru": "Сбросить"
+  },
+  "extra_712": {
+    "en": "Helps reach servers and SmartDNS when built-in fragmentation isn't enough (TLS fragmentation is paused). Skipped for Hysteria2 and AmneziaWG.",
+    "ru": "Помогает пробить серверы и SmartDNS, когда обычной фрагментации не хватает (TLS-фрагментация на паузе). Не действует на Hysteria2 и AmneziaWG."
+  },
+  "extra_713": {
+    "en": "Hide host, port & auth",
+    "ru": "Скрыть адрес, порт и авторизацию"
+  },
+  "extra_714": {
+    "en": "Host, port & auth (%s:%d)",
+    "ru": "Адрес, порт и авторизация (%s:%d)"
+  },
+  "extra_715": {
+    "en": "SOCKS5 host",
+    "ru": "Адрес SOCKS5"
+  },
+  "extra_716": {
+    "en": "Username (optional)",
+    "ru": "Логин (опционально)"
+  },
+  "extra_717": {
+    "en": "Password (optional)",
+    "ru": "Пароль (опционально)"
+  },
+  "extra_718": {
+    "en": "Traffic goes through your VPN server and then into Tor: your ISP sees only the VPN, sites see Tor. Works with auto-balancer; slower than regular VPN and requires a server that allows Tor (bridges are not used).",
+    "ru": "Трафик идёт через ваш VPN-сервер, а затем в Tor: оператор видит только VPN, сайты — выход Tor. Работает с балансировщиком; скорость ниже обычного VPN и нужен сервер, не блокирующий Tor (мосты не используются)."
+  },
+  "extra_719": {
+    "en": "Select proxy app",
+    "ru": "Выберите приложение-прокси"
+  },
+  "extra_720": {
+    "en": "Search (e.g. AntiDPI)",
+    "ru": "Поиск (например, AntiDPI)"
+  },
+  "extra_721": {
+    "en": "Routing and saved profiles",
+    "ru": "Маршрутизация и сохранённые профили"
+  },
+  "extra_722": {
+    "en": "Save current network settings",
+    "ru": "Сохранить текущие сетевые настройки"
+  },
+  "extra_723": {
+    "en": "File loaded. Confirm the import.",
+    "ru": "Файл прочитан. Подтвердите импорт."
+  },
+  "extra_724": {
+    "en": "Could not read file.",
+    "ru": "Не удалось прочитать файл."
+  },
+  "extra_725": {
+    "en": "Share configuration",
+    "ru": "Поделиться конфигурацией"
+  },
+  "extra_726": {
+    "en": "Configuration file is ready to share.",
+    "ru": "Файл готов к отправке."
+  },
+  "extra_727": {
+    "en": "Could not prepare file.",
+    "ru": "Не удалось подготовить файл."
+  },
+  "extra_728": {
+    "en": "Transfer to PC / Android / TV",
+    "ru": "Перенос на ПК / Android / TV"
+  },
+  "extra_729": {
+    "en": "Connect your phone and PC (or TV) to the same Wi-Fi network. Servers, subscriptions, site rules, Tor bridges and settings travel encrypted with AES-256.",
+    "ru": "Подключите телефон и ПК (или TV) к одной сети Wi-Fi. Передаются серверы, подписки, правила сайтов, Tor-мосты и настройки с шифрованием AES-256."
+  },
+  "extra_730": {
+    "en": "Scan QR from PC / device",
+    "ru": "Отсканировать QR с ПК / устройства"
+  },
+  "extra_731": {
+    "en": "Send (QR)",
+    "ru": "Отправить (QR)"
+  },
+  "extra_732": {
+    "en": "Receive (QR)",
+    "ru": "Получить (QR)"
+  },
+  "extra_733": {
+    "en": "Scan this QR with the device containing your settings, or paste the code on your PC.",
+    "ru": "Отсканируйте этот QR телефоном, с которого нужно перенести настройки, или вставьте код на ПК."
+  },
+  "extra_734": {
+    "en": "Paste the code on PC or scan this QR from another phone. To transfer to PC, open 'Receive from Android (QR)' on PC and tap 'Scan QR' here.",
+    "ru": "На ПК нажмите «Вставить код» или отсканируйте этот QR с другого телефона. Для переноса на ПК проще открыть «Получить с Android (QR)» на ПК и нажать «Отсканировать QR» здесь."
+  },
+  "extra_735": {
+    "en": "Hide manual code",
+    "ru": "Скрыть ввод кода"
+  },
+  "extra_736": {
+    "en": "Enter code manually",
+    "ru": "Ввести код вручную"
+  },
+  "extra_737": {
+    "en": "The QR contains a one-time encryption key. Show it only to your own device. Received settings require confirmation before applying.",
+    "ru": "QR содержит одноразовый ключ шифрования. Показывайте его только своему устройству. Импорт применяется после подтверждения."
+  },
+  "extra_738": {
+    "en": "Transfer via file",
+    "ru": "Перенос через файл"
+  },
+  "extra_739": {
+    "en": "Export your configuration and share it via Telegram, Quick Share, or any app, or import a file from another device.",
+    "ru": "Выгрузите конфигурацию и отправьте через Telegram, Quick Share или любое другое приложение, либо импортируйте файл с другого устройства."
+  },
+  "extra_740": {
+    "en": "Share file",
+    "ru": "Поделиться"
+  },
+  "extra_741": {
+    "en": "Import file",
+    "ru": "Импорт файла"
+  },
+  "extra_742": {
+    "en": "Enter an encryption password (8+ characters) or leave blank for a plain JSON file.",
+    "ru": "Задайте пароль шифрования (от 8 символов) или оставьте поле пустым для обычного JSON-файла."
+  },
+  "extra_743": {
+    "en": "Use at least 8 characters for encryption.",
+    "ru": "Минимум 8 символов для шифрования."
+  },
+  "extra_744": {
+    "en": "Encrypted file",
+    "ru": "Файл зашифрован"
+  },
+  "extra_745": {
+    "en": "Enter the password used when exporting this file.",
+    "ru": "Введите пароль, заданный при экспорте файла."
+  },
+  "extra_746": {
+    "en": "File password",
+    "ru": "Пароль файла"
+  },
+  "extra_747": {
+    "en": "File decrypted. Confirm the import.",
+    "ru": "Файл расшифрован. Подтвердите импорт."
+  },
+  "extra_748": {
+    "en": "Wrong password or damaged file.",
+    "ru": "Неверный пароль или повреждённый файл."
+  },
+  "extra_749": {
+    "en": "Open",
+    "ru": "Открыть"
+  },
+  "extra_750": {
+    "en": "%s h",
+    "ru": "%s ч"
+  },
+  "extra_751": {
+    "en": "Subscription auto-update: ",
+    "ru": "Автообновление подписок: "
+  },
+  "extra_752": {
+    "en": "Site rules: ",
+    "ru": "Правил сайтов: "
+  },
+  "extra_753": {
+    "en": "Links, keys, IPs and server names hidden",
+    "ru": "Ссылки, ключи, IP и имена серверов скрыты"
+  },
+  "extra_754": {
+    "en": "Review the remaining text before sharing.",
+    "ru": "Проверьте оставшийся текст перед отправкой."
+  },
+  "extra_755": {
+    "en": "Third-party notices and changes",
+    "ru": "Сторонние компоненты и изменения"
+  },
+  "extra_756": {
+    "en": "Notices & changes",
+    "ru": "Уведомления и интеграция"
+  },
+  "extra_757": {
+    "en": "Anti-DPI licenses",
+    "ru": "Лицензии Anti-DPI"
+  },
+  "extra_758": {
+    "en": "Components & licenses (%d)",
+    "ru": "Компоненты и лицензии (%d)"
+  },
+  "extra_759": {
+    "en": "SplateVPN uses source code and strategies from igareck's project.",
+    "ru": "SplateVPN использует исходный код и стратегии из проекта igareck."
+  },
+  "extra_760": {
+    "en": "No warranty. Redistribution is permitted under the terms of the GPL.",
+    "ru": "Без гарантий. Распространение на условиях лицензии GPL."
+  },
+  "extra_761": {
+    "en": "Original project on GitHub",
+    "ru": "Исходный проект на GitHub"
+  },
+  "extra_762": {
+    "en": "Licenses",
+    "ru": "Лицензии"
+  },
+  "extra_763": {
+    "en": "Loading…",
+    "ru": "Загрузка…"
+  },
+  "extra_764": {
+    "en": "Could not open the license text.",
+    "ru": "Не удалось открыть текст лицензии."
+  },
+  "extra_765": {
+    "en": "Module unavailable",
+    "ru": "Модуль недоступен"
+  },
+  "extra_766": {
+    "en": "On · %s",
+    "ru": "Включён · %s"
+  },
+  "extra_767": {
+    "en": "Auto-start on · %s",
+    "ru": "Автозапуск включён · %s"
+  },
+  "extra_768": {
+    "en": "Off · %s",
+    "ru": "Выключен · %s"
+  },
+  "extra_769": {
+    "en": "Checking…",
+    "ru": "Проверяем…"
+  },
+  "extra_770": {
+    "en": "Module disconnected",
+    "ru": "Модуль отключён"
+  },
+  "extra_771": {
+    "en": "Connect the module to get started",
+    "ru": "Нужно подключить модуль"
+  },
+  "extra_772": {
+    "en": "More Anti-DPI actions",
+    "ru": "Ещё действия Anti-DPI"
+  },
+  "extra_773": {
+    "en": "Find a strategy",
+    "ru": "Подобрать стратегию"
+  },
+  "extra_774": {
+    "en": "Manage module",
+    "ru": "Управление модулем"
+  },
+  "extra_775": {
+    "en": "Choose a strategy manually",
+    "ru": "Выбрать стратегию вручную"
+  },
+  "extra_776": {
+    "en": "Turn off Anti-DPI",
+    "ru": "Выключить Anti-DPI"
+  },
+  "extra_777": {
+    "en": "External SOCKS5",
+    "ru": "Внешний SOCKS5"
+  },
+  "extra_778": {
+    "en": "About Anti-DPI",
+    "ru": "Об Anti-DPI"
+  },
+  "extra_779": {
+    "en": "Working…",
+    "ru": "Подождите…"
+  },
+  "extra_780": {
+    "en": "Connect module",
+    "ru": "Подключить модуль"
+  },
+  "extra_781": {
+    "en": "Turn on Anti-DPI",
+    "ru": "Включить Anti-DPI"
+  },
+  "extra_782": {
+    "en": "Cancel scan",
+    "ru": "Отменить подбор"
+  },
+  "extra_783": {
+    "en": "Auto-tune",
+    "ru": "Автоподбор"
+  },
+  "extra_784": {
+    "en": "Profile: %s",
+    "ru": "Профиль: %s"
+  },
+  "extra_785": {
+    "en": "TCP strategy",
+    "ru": "TCP-стратегия"
+  },
+  "extra_786": {
+    "en": "Available strategies: %d",
+    "ru": "Доступно стратегий: %d"
+  },
+  "extra_787": {
+    "en": "Search by number",
+    "ru": "Поиск по номеру"
+  },
+  "extra_788": {
+    "en": "★ Top",
+    "ru": "★ Топ"
+  },
+  "extra_789": {
+    "en": "No strategies found",
+    "ru": "Стратегий нет"
+  },
+  "extra_790": {
+    "en": "Module connected",
+    "ru": "Модуль подключён"
+  },
+  "extra_791": {
+    "en": "Turn on",
+    "ru": "Включить"
+  },
+  "extra_792": {
+    "en": "Disconnect module",
+    "ru": "Отключить модуль"
+  },
+  "extra_793": {
+    "en": "Run the ADB command on your computer.",
+    "ru": "Выполните команду ADB на компьютере."
+  },
+  "extra_794": {
+    "en": "Connect your phone and enable USB debugging.",
+    "ru": "Подключите телефон кабелем и включите отладку по USB."
+  },
+  "extra_795": {
+    "en": "Command copied",
+    "ru": "Команда скопирована"
+  },
+  "extra_796": {
+    "en": "Copy command",
+    "ru": "Скопировать команду"
+  },
+  "extra_797": {
+    "en": "Connecting…",
+    "ru": "Подключаем…"
+  },
+  "extra_798": {
+    "en": "Start USB setup",
+    "ru": "Начать USB-запуск"
+  },
+  "extra_799": {
+    "en": "Important: do not open 'Pair device with pairing code'",
+    "ru": "Важно: не открывайте «Подключение с помощью кода»"
+  },
+  "extra_800": {
+    "en": "Close the 6-digit code popup — that port is for pairing only. Enter the port from 'IP address & Port' on the main Wireless debugging screen.",
+    "ru": "Закройте окно с 6-значным кодом — там указан порт сопряжения. Введите порт из строки «IP-адрес и порт» на главном экране «Отладка по Wi-Fi»."
+  },
+  "extra_801": {
+    "en": "Connection port (1024–65535)",
+    "ru": "Порт подключения (1024–65535)"
+  },
+  "extra_802": {
+    "en": "Connect with port",
+    "ru": "Подключить по порту"
+  },
+  "extra_803": {
+    "en": "Open Wireless debugging",
+    "ru": "Открыть «Отладка по Wi-Fi»"
+  },
+  "extra_804": {
+    "en": "Reset pairing",
+    "ru": "Сбросить сопряжение"
+  },
+  "extra_805": {
+    "en": "Enter the details from Android's 'Pair device with pairing code' dialog. Keep it open until pairing completes.",
+    "ru": "Введите данные из окна «Сопряжение с помощью кода» Android. Не закрывайте его до завершения."
+  },
+  "extra_806": {
+    "en": "Pairing port discovered automatically: %d",
+    "ru": "Порт сопряжения найден автоматически: %d"
+  },
+  "extra_807": {
+    "en": "6-digit code",
+    "ru": "Код из 6 цифр"
+  },
+  "extra_808": {
+    "en": "Pairing port",
+    "ru": "Порт сопряжения"
+  },
+  "extra_809": {
+    "en": "Connect",
+    "ru": "Подключить"
+  },
+  "extra_810": {
+    "en": "Connect to Wi-Fi. Without an active Wi-Fi network, Android wireless debugging shows 'IP address & Port: Unavailable'. Without Wi-Fi, use USB.",
+    "ru": "Подключитесь к Wi-Fi. Без активной Wi-Fi-сети отладка Android не выдаёт адрес («IP-адрес и порт: Недоступно»). Без Wi-Fi используйте запуск через USB."
+  },
+  "extra_811": {
+    "en": "Android no longer accepts the saved pairing. Open Wireless debugging and pair with a new code.",
+    "ru": "Android больше не принимает сохранённое сопряжение. Откройте беспроводную отладку и выполните сопряжение по новому коду."
+  },
+  "extra_812": {
+    "en": "Pairing is saved and wireless debugging is on. Tap 'Connect over Wi-Fi'.",
+    "ru": "Сопряжение сохранено, беспроводная отладка включена. Нажмите «Подключить по Wi-Fi»."
+  },
+  "extra_813": {
+    "en": "Pairing is saved, but wireless debugging is currently off. Turn it on in Android settings.",
+    "ru": "Сопряжение сохранено, но беспроводная отладка сейчас выключена. Включите её в настройках Android."
+  },
+  "extra_814": {
+    "en": "Make sure wireless debugging is on and 'IP address & Port' is active, then tap 'Connect over Wi-Fi'.",
+    "ru": "Убедитесь, что беспроводная отладка включена и строка «IP-адрес и порт» активна, затем нажмите «Подключить по Wi-Fi»."
+  },
+  "extra_815": {
+    "en": "Turn on wireless debugging in Android, then choose pairing by code.",
+    "ru": "В настройках Android включите беспроводную отладку и откройте сопряжение по коду."
+  },
+  "extra_816": {
+    "en": "ADB port discovered: %d",
+    "ru": "Обнаружен порт ADB: %d"
+  },
+  "extra_817": {
+    "en": "If Android settings show 'IP address & Port: Unavailable', toggle Wireless debugging off and on.",
+    "ru": "Если в настройках Android указано «IP-адрес и порт: Недоступно», выключите и снова включите «Отладку по Wi-Fi»."
+  },
+  "extra_818": {
+    "en": "You can enter the code right from the notification.",
+    "ru": "Код можно ввести прямо из уведомления."
+  },
+  "extra_819": {
+    "en": "Open Wi-Fi settings",
+    "ru": "Открыть настройки Wi-Fi"
+  },
+  "extra_820": {
+    "en": "Connect over Wi-Fi",
+    "ru": "Подключить по Wi-Fi"
+  },
+  "extra_821": {
+    "en": "Pair again",
+    "ru": "Восстановить сопряжение"
+  },
+  "extra_822": {
+    "en": "Open Android settings",
+    "ru": "Открыть настройки Android"
+  },
+  "extra_823": {
+    "en": "Wireless debugging settings",
+    "ru": "Настройки беспроводной отладки"
+  },
+  "extra_824": {
+    "en": "Enter connection port manually",
+    "ru": "Указать порт подключения вручную"
+  },
+  "extra_825": {
+    "en": "New code",
+    "ru": "Новый код"
+  },
+  "extra_826": {
+    "en": "Enter code",
+    "ru": "Ввести код"
+  },
+  "extra_827": {
+    "en": "Use USB",
+    "ru": "Через USB"
+  },
+  "extra_828": {
+    "en": "Remind to exclude local apps",
+    "ru": "Напоминать об исключении местных приложений"
+  },
+  "extra_829": {
+    "en": "Network and checks",
+    "ru": "Сеть и проверки"
+  },
+  "extra_830": {
+    "en": "Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection.",
+    "ru": "Подписки, мосты, геоданные, фильтры и WebDAV. Без перехода на прямое соединение."
+  },
+  "extra_831": {
+    "en": "Measuring ping & jitter…",
+    "ru": "Измерение пинга и джиттера…"
+  },
+  "extra_832": {
+    "en": "4 streams · measuring speed…",
+    "ru": "4 потока · замер скорости…"
+  },
+  "extra_833": {
+    "en": "ms · ping",
+    "ru": "мс · пинг"
+  },
+  "extra_834": {
+    "en": "PING",
+    "ru": "ПИНГ"
+  },
+  "extra_835": {
+    "en": "JITTER",
+    "ru": "ДЖИТТЕР"
+  },
+  "extra_836": {
+    "en": "PEAK",
+    "ru": "ПИК"
+  },
+  "extra_837": {
+    "en": "Server address hidden. Reveal for 15 seconds",
+    "ru": "Адрес сервера скрыт. Показать на 15 секунд"
+  },
+  "extra_838": {
+    "en": "Connection mode: %s · switches to %s after disconnect",
+    "ru": "Режим подключения: %s · переключится на %s после отключения"
+  },
+  "extra_839": {
+    "en": "Tor bridges",
+    "ru": "Мосты Tor"
+  },
+  "extra_840": {
+    "en": "Download bridges from a subscription below to use them with Tor.",
+    "ru": "Загрузите мосты из подписки ниже, чтобы использовать их с Tor."
+  },
+  "extra_841": {
+    "en": "Use bridges",
+    "ru": "Использовать мосты"
+  },
+  "extra_842": {
+    "en": "Bridge setting saved",
+    "ru": "Мосты настроены"
+  },
+  "extra_843": {
+    "en": "Hide details",
+    "ru": "Скрыть подробности"
+  },
+  "extra_844": {
+    "en": "Transport & manual bridge options",
+    "ru": "Транспорт и ручной выбор моста"
+  },
+  "extra_845": {
+    "en": "The bridge list is empty. Download bridges from a subscription or turn bridges off.",
+    "ru": "Список мостов пуст. Загрузите мосты из подписки или отключите использование мостов."
+  },
+  "extra_846": {
+    "en": "Toggle favorite",
+    "ru": "В избранное"
+  },
+  "extra_847": {
+    "en": "Active now: ",
+    "ru": "Активен сейчас: "
+  },
+  "extra_848": {
+    "en": "Trying now: ",
+    "ru": "Пробуется сейчас: "
+  },
+  "extra_849": {
+    "en": "Pinned manually: ",
+    "ru": "Выбран вручную: "
+  },
+  "extra_850": {
+    "en": "Auto-select (next in queue): ",
+    "ru": "Автоподбор (первый в очереди): "
+  },
+  "extra_851": {
+    "en": "Saved bridges are tried automatically (favorites first). Auto alternates Vanilla, WebTunnel and obfs4.",
+    "ru": "Приложение само пробует сохранённые мосты по очереди (сначала избранные). В «Авто» чередуются Vanilla, WebTunnel и obfs4."
+  },
+  "extra_852": {
+    "en": "The bridge operator sets its port. If Vanilla cannot connect, try another bridge, WebTunnel, or obfs4.",
+    "ru": "Порт задаёт владелец моста. Если Vanilla не подключается, попробуйте другой мост, WebTunnel или obfs4."
+  },
+  "extra_853": {
+    "en": "Probe delay",
+    "ru": "Тест задержки"
+  },
+  "extra_854": {
+    "en": "Probing bridge reachability and latency…",
+    "ru": "Проверка доступности и задержки мостов…"
+  },
+  "extra_855": {
+    "en": "New Tor circuit (New Identity)",
+    "ru": "Сменить цепочку (New Identity)"
+  },
+  "extra_856": {
+    "en": "Import bridges",
+    "ru": "Импорт мостов"
+  },
+  "extra_857": {
+    "en": "Vanilla",
+    "ru": "Обычные"
+  },
+  "extra_858": {
+    "en": "Manual bridges and relays",
+    "ru": "Ручные мосты и реле"
+  },
+  "extra_859": {
+    "en": "Optimistic data transmission (OptimisticData)",
+    "ru": "Оптимистичная передача данных (OptimisticData)"
+  },
+  "extra_860": {
+    "en": "Auto-select fastest bridge by latency",
+    "ru": "Автовыбор быстрейшего моста по задержке"
+  },
+  "extra_861": {
+    "en": "Custom SNI / Fronting (optional)",
+    "ru": "Пользовательский SNI / Fronting (опционально)"
+  },
+  "extra_862": {
+    "en": "Test",
+    "ru": "Тест"
+  },
+  "extra_863": {
+    "en": "unreachable",
+    "ru": "недоступен"
+  },
+  "extra_864": {
+    "en": "Tor subscriptions",
+    "ru": "Подписки Tor"
+  },
+  "extra_865": {
+    "en": "Search bridges",
+    "ru": "Поиск мостов"
+  },
+  "extra_866": {
+    "en": "Test bridges",
+    "ru": "Проверить мосты"
+  },
+  "extra_867": {
+    "en": "Transport, IP, SNI, or fingerprint…",
+    "ru": "Транспорт, IP, SNI или отпечаток…"
+  },
+  "extra_868": {
+    "en": "Favorite bridges",
+    "ru": "Избранные мосты"
+  },
+  "extra_869": {
+    "en": "Bridges: %d · prioritized in auto-select",
+    "ru": "Мостов: %d · приоритет при автоподборе"
+  },
+  "extra_870": {
+    "en": "Probe favorites",
+    "ru": "Проверить избранные"
+  },
+  "extra_871": {
+    "en": "Refresh",
+    "ru": "Обновить"
+  },
+  "extra_872": {
+    "en": "Bridges not downloaded",
+    "ru": "Мосты ещё не загружены"
+  },
+  "extra_873": {
+    "en": "Bridges: %d",
+    "ru": "Мостов: %d"
+  },
+  "extra_874": {
+    "en": "Probe subscription",
+    "ru": "Проверить подписку"
+  },
+  "extra_875": {
+    "en": "Manual bridges",
+    "ru": "Ручные мосты"
+  },
+  "extra_876": {
+    "en": "Probe manual bridges",
+    "ru": "Проверить ручные мосты"
+  },
+  "extra_877": {
+    "en": "Auto-update every 12 hours",
+    "ru": "Автообновление каждые 12 часов"
+  },
+  "extra_878": {
+    "en": "Delete Tor subscription?",
+    "ru": "Удалить подписку Tor?"
+  },
+  "extra_879": {
+    "en": "Bridges provided only by this subscription will also be removed.",
+    "ru": "Мосты, доступные только в этой подписке, тоже удалятся."
+  },
+  "extra_880": {
+    "en": "ACTIVE",
+    "ru": "АКТИВЕН"
+  },
+  "extra_881": {
+    "en": "CONNECTING",
+    "ru": "ПОДКЛЮЧЕНИЕ"
+  },
+  "extra_882": {
+    "en": "PINNED",
+    "ru": "ВЫБРАН"
+  },
+  "extra_883": {
+    "en": "No bridges match your search.",
+    "ru": "Ничего не найдено по запросу."
+  },
+  "extra_884": {
+    "en": "CONNECTING…",
+    "ru": "ПОДКЛЮЧЕНИЕ…"
+  },
+  "extra_885": {
+    "en": "Show more (%d)",
+    "ru": "Показать ещё (%d)"
+  },
+  "extra_886": {
+    "en": "Add Tor subscription or bridges",
+    "ru": "Добавить подписку или мосты Tor"
+  },
+  "extra_887": {
+    "en": "HTTPS URL or bridge lines",
+    "ru": "Ссылка HTTPS или строки мостов"
+  },
+  "extra_888": {
+    "en": "Subscription limit reached",
+    "ru": "Достигнут лимит подписок"
+  },
+  "extra_889": {
+    "en": "Enter an https:// URL or valid Tor bridge lines.",
+    "ru": "Введите ссылку https:// или корректные строки мостов Tor."
+  },
+  "extra_890": {
+    "en": "From clipboard",
+    "ru": "Из буфера"
+  },
+  "extra_891": {
+    "en": "Servers detected (Base64)",
+    "ru": "Найдены серверы (Base64)"
+  },
+  "extra_892": {
+    "en": "Advanced options",
+    "ru": "Дополнительные параметры"
+  },
+  "extra_893": {
+    "en": "Toggle Tor",
+    "ru": "Переключить Tor"
+  },
+  "extra_894": {
+    "en": "Bridges",
+    "ru": "Мосты"
+  },
+  "extra_895": {
+    "en": "Connect Anti-DPI module",
+    "ru": "Подключить модуль Anti-DPI"
+  },
+  "extra_896": {
+    "en": "Tor latency",
+    "ru": "Задержка Tor"
+  },
+  "extra_897": {
+    "en": "WL: allowlists only (personal untouched)",
+    "ru": "БС: только белые списки (личные не тронуты)"
+  },
+  "extra_898": {
+    "en": "BL: all subscriptions enabled (BL + WL)",
+    "ru": "ЧС: включены все подписки (ЧС + БС)"
+  },
+  "extra_899": {
+    "en": "Direct Tor route (no bridges)",
+    "ru": "Прямое подключение Tor (без мостов)"
+  },
+  "extra_900": {
+    "en": "Pinned: ",
+    "ru": "Выбран: "
+  },
+  "extra_901": {
+    "en": "Auto-select · bridges: %d",
+    "ru": "Автоподбор · мостов: %d"
+  },
+  "extra_902": {
+    "en": "Direct route · configure bridges",
+    "ru": "Прямое подключение · настроить мосты"
+  },
+  "extra_903": {
+    "en": "Auto-select · fastest node",
+    "ru": "Автовыбор · лучший узел"
+  },
+  "extra_904": {
+    "en": "tap to change",
+    "ru": "нажмите для смены"
+  },
+  "extra_905": {
+    "en": "Tor mode",
+    "ru": "Режим Tor"
+  },
+  "extra_906": {
+    "en": "New Tor circuit",
+    "ru": "Сменить цепочку"
+  },
+  "extra_907": {
+    "en": "Hide tools",
+    "ru": "Скрыть инструменты"
+  },
+  "extra_908": {
+    "en": "Connection tools",
+    "ru": "Инструменты соединения"
+  },
+  "extra_909": {
+    "en": "BL",
+    "ru": "ЧС"
+  },
+  "extra_910": {
+    "en": "WL",
+    "ru": "БС"
+  },
+  "extra_911": {
+    "en": "Disconnected",
+    "ru": "Отключено"
+  },
+  "extra_912": {
+    "en": "Disconnect VPN",
+    "ru": "Отключить VPN"
+  },
+  "extra_913": {
+    "en": "Connect VPN",
+    "ru": "Подключить VPN"
+  },
+  "extra_914": {
+    "en": "Waiting for network requests...",
+    "ru": "Ожидание сетевых запросов..."
+  },
+  "extra_915": {
+    "en": "All (%d)",
+    "ru": "Все (%d)"
+  },
+  "extra_916": {
+    "en": "Active (%d)",
+    "ru": "Активные (%d)"
+  },
+  "extra_917": {
+    "en": "History (%d)",
+    "ru": "История (%d)"
+  },
+  "extra_918": {
+    "en": "Domains only: ON",
+    "ru": "Только домены: ВКЛ"
+  },
+  "extra_919": {
+    "en": "Domains only (hide IPs)",
+    "ru": "Только домены (скрыть IP)"
+  },
+  "extra_920": {
+    "en": "State",
+    "ru": "Состояние"
+  },
+  "extra_921": {
+    "en": "Closed",
+    "ru": "Завершено"
+  },
+  "extra_922": {
+    "en": "Transport",
+    "ru": "Транспорт"
+  },
+  "extra_923": {
+    "en": "App",
+    "ru": "Приложение"
+  },
+  "extra_924": {
+    "en": "Source",
+    "ru": "Источник"
+  },
+  "extra_925": {
+    "en": "Route",
+    "ru": "Маршрут"
+  },
+  "extra_926": {
+    "en": "Requests",
+    "ru": "Запросы"
+  },
+  "extra_927": {
+    "en": "Time",
+    "ru": "Время"
+  },
+  "extra_928": {
+    "en": "Copied: %s",
+    "ru": "Скопировано: %s"
+  },
+  "extra_929": {
+    "en": "Copy address",
+    "ru": "Копировать адрес"
+  },
+  "extra_930": {
+    "en": "Added to Direct: %s",
+    "ru": "Добавлено в Direct: %s"
+  },
+  "extra_931": {
+    "en": "Added to Proxy: %s",
+    "ru": "Добавлено в Proxy: %s"
+  },
+  "extra_932": {
+    "en": "Blocked: %s",
+    "ru": "Заблокировано: %s"
+  },
+  "extra_933": {
+    "en": "Temporary rule (%s, 1h): %s",
+    "ru": "Временное правило (%s, 1ч): %s"
+  },
+  "extra_934": {
+    "en": "Could not add rule",
+    "ru": "Не удалось добавить правило"
+  },
+  "extra_935": {
+    "en": "Direct 1h",
+    "ru": "Direct 1ч"
+  },
+  "extra_936": {
+    "en": "Proxy 1h",
+    "ru": "Proxy 1ч"
+  },
+  "extra_937": {
+    "en": "Block 1h",
+    "ru": "Block 1ч"
+  },
+  "extra_938": {
+    "en": "Loaded %d Tor bridges (WebTunnel · obfs4 · Vanilla)!",
+    "ru": "Загружено %d мостов Tor (WebTunnel · obfs4 · Vanilla)!"
+  },
+  "extra_939": {
+    "en": "Failed to fetch Tor bridges",
+    "ru": "Ошибка загрузки списка мостов"
+  },
+  "extra_940": {
+    "en": "Would you like a tour?",
+    "ru": "Показать обучение?"
+  },
+  "extra_941": {
+    "en": "Learn about connecting, fast automatic selection and app routing. Auto-selection checks HTTPS through a server and, in a monitoring mode, finds a replacement after failure. You can turn it off on Home.",
+    "ru": "Разберём подключение, быстрый автоподбор и маршруты приложений. Автоподбор проверяет HTTPS через сервер и в режиме контроля связи ищет замену при отказе. Его можно отключить на главной."
+  },
+  "extra_942": {
+    "en": "Show me",
+    "ru": "Показать"
+  },
+  "extra_943": {
+    "en": "Continue without the tour",
+    "ru": "Продолжить без обучения"
+  },
+  "extra_944": {
+    "en": "Quick setup",
+    "ru": "Короткая настройка"
+  },
+  "extra_945": {
+    "en": "Confirm your region and routing. The detailed tour will be skipped.",
+    "ru": "Подтвердите регион и маршрут. Подробное обучение будет пропущено."
+  },
+  "extra_946": {
+    "en": "Smart mode accelerates speed by routing domestic traffic directly. Full traffic encrypts 100% of data.",
+    "ru": "«Smart» ускоряет интернет, пропуская сайты вашей страны напрямую. «Весь трафик» шифрует 100% данных."
+  },
+  "extra_947": {
+    "en": "Servers & Connection",
+    "ru": "Серверы и подключение"
+  },
+  "extra_948": {
+    "en": "Link recognized and ready to import",
+    "ru": "Ссылка распознана и готова к импорту"
+  },
+  "extra_949": {
+    "en": "Link format not recognized — check before continuing",
+    "ru": "Формат ссылки не распознан — проверьте перед продолжением"
+  },
+  "extra_950": {
+    "en": "Tor TOP-100 Bridges by igareck",
+    "ru": "Мосты Tor TOP-100 от igareck"
+  },
+  "extra_951": {
+    "en": "Ready bypass without a private VPS",
+    "ru": "Готовое решение без личного VPS"
+  },
+  "extra_952": {
+    "en": "Tor guards are blocked in censored zones. This pool includes verified WebTunnel (HTTPS disguise) and obfs4 bridges bypassing deep packet inspection.",
+    "ru": "В РФ стандартные узлы Tor заблокированы. Этот набор включает актуальные мосты WebTunnel (маскировка под HTTPS) и obfs4, которые обходят ТСПУ и белые списки."
+  },
+  "extra_953": {
+    "en": "Refresh TOP-100 bridges",
+    "ru": "Обновить TOP-100 мостов"
+  },
+  "extra_954": {
+    "en": "Download Tor TOP-100 bridges",
+    "ru": "Загрузить TOP-100 мостов Tor"
+  },
+  "extra_955": {
+    "en": "Fetching and validating bridges from GitHub…",
+    "ru": "Загрузка и парсинг мостов с GitHub…"
+  },
+  "extra_956": {
+    "en": "Default mode: Tor",
+    "ru": "Основной режим: Tor"
+  },
+  "extra_957": {
+    "en": "Connect via Tor directly after setup",
+    "ru": "Подключаться через Tor сразу после настройки"
+  },
+  "extra_958": {
+    "en": "Bypass Russian apps (anti-detect)",
+    "ru": "Исключить РФ-приложения (анти-детект)"
+  },
+  "extra_959": {
+    "en": "Bypass Chinese apps (CN)",
+    "ru": "Исключить приложения Китая (CN)"
+  },
+  "extra_960": {
+    "en": "Bypass Iranian apps (IR)",
+    "ru": "Исключить приложения Ирана (IR)"
+  },
+  "extra_961": {
+    "en": "Gosuslugi, MAX, Ozon, WB, Yandex, banks, etc.",
+    "ru": "Госуслуги, MAX, Ozon, WB, Яндекс, банки и др."
+  },
+  "extra_962": {
+    "en": "WeChat, Alipay, Taobao, JD, Douyin, banks, etc.",
+    "ru": "WeChat, Alipay, Taobao, JD, Douyin, банки и др."
+  },
+  "extra_963": {
+    "en": "Snapp, Digikala, Divar, Rubika, Eitaa, banks, etc.",
+    "ru": "Snapp, Digikala, Divar, Rubika, Eitaa, банки и др."
+  },
+  "extra_964": {
+    "en": "Scanning installed local apps… Please wait until the scan finishes.",
+    "ru": "Сканирование установленных местных приложений… Дождитесь завершения проверки."
+  },
+  "extra_965": {
+    "en": "%s — none detected on device.",
+    "ru": "%s — на устройстве не найдены."
+  },
+  "extra_966": {
+    "en": "%s — found: %d. They will bypass VPN directly at the OS level.",
+    "ru": "%s — найдено: %d. Они пойдут напрямую без VPN на уровне системы."
+  },
+  "extra_967": {
+    "en": "Local app bypass enabled (%d)",
+    "ru": "Исключение местных приложений включено (%d)"
+  },
+  "extra_968": {
+    "en": "Bypass local apps (%d)",
+    "ru": "Исключить местные приложения (%d)"
+  },
+  "extra_969": {
+    "en": "apps",
+    "ru": "прил."
+  },
+  "extra_970": {
+    "en": "Language",
+    "ru": "Язык"
+  },
+  "extra_971": {
+    "en": "Region",
+    "ru": "Регион правил"
+  },
+  "extra_972": {
+    "en": "Routing",
+    "ru": "Режим обхода"
+  },
+  "extra_973": {
+    "en": "VPN link",
+    "ru": "VPN ссылка"
+  },
+  "extra_974": {
+    "en": "Ready to import",
+    "ru": "Готова к импорту"
+  },
+  "extra_975": {
+    "en": "Backup",
+    "ru": "Резервная копия"
+  },
+  "extra_976": {
+    "en": "Backup file selected",
+    "ru": "Выбран файл бэкапа"
+  },
+  "extra_977": {
+    "en": "%d TOP-100 bridges",
+    "ru": "%d мостов (TOP-100 igareck)"
+  },
+  "extra_978": {
+    "en": "Startup mode",
+    "ru": "Режим запуска"
+  },
+  "extra_979": {
+    "en": "Apps",
+    "ru": "Приложения"
+  },
+  "extra_980": {
+    "en": "After setup, you can transfer configs from your phone via QR code.",
+    "ru": "После настройки можно перенести конфигурации с телефона по QR-коду."
+  },
+  "extra_981": {
+    "en": "Scanning…",
+    "ru": "Сканирование…"
+  },
+  "extra_982": {
+    "en": "Continue without bypassing %s?",
+    "ru": "Не добавлять %s в исключения?"
+  },
+  "extra_983": {
+    "en": "Found %d local apps on this device (banks, government services, marketplaces, etc.). Without bypassing VPN, they may detect VPN, block sign-in, or fail to load.\n\nAdd them to exceptions now?",
+    "ru": "На устройстве найдено %d местных приложений (банки, Госуслуги, маркетплейсы и др.). Без добавления в исключения они могут обнаруживать VPN, блокировать вход или работать нестабильно.\n\nДобавить их в исключения прямо сейчас?"
+  },
+  "extra_984": {
+    "en": "Add to exceptions (%d)",
+    "ru": "Добавить в исключения (%d)"
+  },
+  "extra_985": {
+    "en": "Continue without exceptions",
+    "ru": "Продолжить без исключений"
+  },
+  "extra_986": {
+    "en": "Finish and Connect",
+    "ru": "Завершить и подключиться"
+  },
+  "extra_987": {
+    "en": "Skip",
+    "ru": "Пропустить"
+  },
+  "extra_988": {
+    "en": "Interactive Training",
+    "ru": "Интерактивный тренажёр"
+  },
+  "extra_989": {
+    "en": "Safe replica · settings unchanged",
+    "ru": "Учебный интерфейс · настройки не меняются"
+  },
+  "extra_990": {
+    "en": "Task",
+    "ru": "Задание"
+  },
+  "extra_991": {
+    "en": "DEMO MODE",
+    "ru": "ДЕМО-РЕЖИМ"
+  },
+  "extra_992": {
+    "en": "Germany",
+    "ru": "Германия"
+  },
+  "extra_993": {
+    "en": "Netherlands",
+    "ru": "Нидерланды"
+  },
+  "extra_994": {
+    "en": "Latency",
+    "ru": "Задержка"
+  },
+  "extra_995": {
+    "en": "Speed",
+    "ru": "Скорость"
+  },
+  "extra_996": {
+    "en": "Add server (+)",
+    "ru": "Добавить сервер (+)"
+  },
+  "extra_997": {
+    "en": "From link (Clipboard)",
+    "ru": "Из ссылки (Буфер)"
+  },
+  "extra_998": {
+    "en": "Scan QR code",
+    "ru": "Сканировать QR-код"
+  },
+  "extra_999": {
+    "en": "Germany (VLESS)",
+    "ru": "Германия (VLESS)"
+  },
+  "extra_1000": {
+    "en": "Example server added ✓",
+    "ru": "Учебный сервер добавлен ✓"
+  },
+  "extra_1001": {
+    "en": "100 verified bridges ready",
+    "ru": "100 проверенных мостов готово"
+  },
+  "extra_1002": {
+    "en": "Bypass strict DPI blocking in Russia",
+    "ru": "Обход цензуры ТСПУ в РФ"
+  },
+  "extra_1003": {
+    "en": "Quick import TOP-100 (igareck bridges)",
+    "ru": "Быстрый импорт TOP-100 (мосты igareck)"
+  },
+  "extra_1004": {
+    "en": "Fresh bridges for Russia (WebTunnel, obfs4) from igareck's repository.",
+    "ru": "Свежие мосты для РФ (WebTunnel, obfs4). Обновляются из репозитория igareck/vpn-configs-for-russia."
+  },
+  "extra_1005": {
+    "en": "Downloading 100 igareck bridges from GitHub…",
+    "ru": "Загрузка 100 мостов igareck с GitHub…"
+  },
+  "extra_1006": {
+    "en": "Bridge transports:",
+    "ru": "Транспорты мостов:"
+  },
+  "extra_1007": {
+    "en": "Auto · 100",
+    "ru": "Авто · 100"
+  },
+  "extra_1008": {
+    "en": "Censorship bypass secret",
+    "ru": "Секрет обхода блокировок"
+  },
+  "extra_1009": {
+    "en": "WebTunnel disguises traffic as normal HTTPS web traffic, and obfs4 obfuscates it. DPI lets the connection through!",
+    "ru": "WebTunnel маскирует трафик под обычный веб-сайт с HTTPS, а obfs4 шифрует его шумом. ТСПУ пропускает соединение!"
+  },
+  "extra_1010": {
+    "en": "Use VPN for selected apps only",
+    "ru": "Через VPN — только выбранные приложения"
+  },
+  "extra_1011": {
+    "en": "Web browser (Chrome / Firefox)",
+    "ru": "Веб-браузер (Chrome / Firefox)"
+  },
+  "extra_1012": {
+    "en": "Appearance & Themes",
+    "ru": "Оформление и темы"
+  },
+  "extra_1013": {
+    "en": "Great job! Lesson completed.",
+    "ru": "Отлично! Урок освоен."
+  },
+  "extra_1014": {
+    "en": "Tap 'Continue' to proceed to the next step.",
+    "ru": "Нажмите «Дальше» для перехода к следующему шагу."
+  },
+  "extra_1015": {
+    "en": "Tap the highlighted control on the demo screen",
+    "ru": "Нажмите на подсвеченный элемент интерфейса"
+  },
+  "extra_1016": {
+    "en": "Point your camera at a provider QR code. The real client parses the configuration instantly on-device.",
+    "ru": "Наведите камеру на QR-код от вашего провайдера. В настоящем клиенте камера моментально распознает конфигурацию на лету."
+  },
+  "extra_1017": {
+    "en": "Example config",
+    "ru": "Учебная конфигурация"
+  },
+  "extra_1018": {
+    "en": "Copy a VLESS/Shadowsocks server or subscription link, paste it into the field, and tap Add.",
+    "ru": "Скопируйте ссылку сервера VLESS/Shadowsocks или подписки, вставьте в поле и нажмите «Добавить»."
+  },
+  "extra_1019": {
+    "en": "Add example",
+    "ru": "Добавить пример"
+  },
+  "extra_1020": {
+    "en": "Quick server selection",
+    "ru": "Быстрый выбор узла"
+  },
+  "extra_1021": {
+    "en": "Germany (Frankfurt)",
+    "ru": "Германия (Франкфурт)"
+  },
+  "extra_1022": {
+    "en": "Netherlands (Amsterdam)",
+    "ru": "Нидерланды (Амстердам)"
+  },
+  "extra_1023": {
+    "en": "Tap",
+    "ru": "Тапните"
+  },
+  "extra_1024": {
+    "en": "Gosuslugi, MAX, Ozon, Wildberries, Yandex, banks, etc.",
+    "ru": "Госуслуги, MAX, Ozon, Wildberries, Яндекс, банки и др."
+  },
+  "extra_1025": {
+    "en": "WeChat, Alipay, Taobao, JD, Douyin, Baidu, banks, etc.",
+    "ru": "WeChat, Alipay, Taobao, JD, Douyin, Baidu, банки и др."
+  },
+  "extra_1026": {
+    "en": "Snapp, Digikala, Divar, Rubika, Eitaa, Bale, banks, etc.",
+    "ru": "Snapp, Digikala, Divar, Rubika, Eitaa, Bale, банки и др."
+  },
+  "extra_1027": {
+    "en": "%s — no matching local apps installed.",
+    "ru": "%s — установленные местные приложения не найдены."
+  },
+  "extra_1028": {
+    "en": "%s — found on device: %d. Routes them directly outside VPN at the OS level.",
+    "ru": "%s — найдено на устройстве: %d. Пускает их напрямую в обход VPN на уровне системы."
+  },
+  "extra_1029": {
+    "en": "All %d detected local apps are already excluded",
+    "ru": "Все найденные местные приложения (%d) уже в списке исключений"
+  },
+  "extra_1030": {
+    "en": "Switch to exclusions",
+    "ru": "Выбрать режим исключений"
+  },
+  "extra_1031": {
+    "en": "Add to exclusions (%d)",
+    "ru": "Добавить в исключения (%d)"
+  },
+  "extra_1032": {
+    "en": "Apply & reconnect",
+    "ru": "Применить и переподключить"
+  },
+  "extra_1033": {
+    "en": "Speed-test traffic budget exhausted. New samples after %s. You can raise the budget in balancer settings.",
+    "ru": "Лимит трафика для замеров исчерпан. Новые замеры после %s. Лимит можно увеличить в настройках балансировщика."
+  },
+  "extra_1034": {
+    "en": "Up to 10 nodes · up to 6 Mbps samples per refresh within the traffic budget",
+    "ru": "До 10 узлов · до 6 замеров Mbps за обновление в пределах лимита трафика"
+  },
+  "extra_1035": {
+    "en": "No recently verified servers. Tap Refresh list.",
+    "ru": "Нет недавно проверенных серверов. Нажмите «Обновить список»."
+  },
+  "extra_1036": {
+    "en": "Exit IP: ",
+    "ru": "Выходной IP: "
+  },
+  "extra_1037": {
+    "en": "Exit IP country unknown",
+    "ru": "Страна выходного IP не определена"
+  },
+  "extra_1038": {
+    "en": "Personal server",
+    "ru": "Личный сервер"
+  },
+  "extra_1039": {
+    "en": "Unnamed subscription",
+    "ru": "Подписка без названия"
+  },
+  "extra_1040": {
+    "en": "Ping OK · no Mbps",
+    "ru": "Пинг ок · без Mbps"
+  },
+  "extra_1041": {
+    "en": "Mbps not measured",
+    "ru": "Нет замера Mbps"
+  },
+  "extra_1042": {
+    "en": "\"%s\": Error (%s unavailable)",
+    "ru": "«%s»: Ошибка (%s недоступен)"
+  },
+  "extra_1043": {
+    "en": "Jump to active server",
+    "ru": "Перейти к выбранному серверу"
+  },
+  "extra_1044": {
+    "en": "Select to delete",
+    "ru": "Выбрать для удаления"
+  },
+  "extra_1045": {
+    "en": "Disable server",
+    "ru": "Отключить сервер"
+  },
+  "extra_1046": {
+    "en": "Enable server",
+    "ru": "Включить сервер"
+  },
+  "extra_1047": {
+    "en": "Ping",
+    "ru": "Пинг"
+  },
+  "extra_1048": {
+    "en": "Unstar",
+    "ru": "Убрать"
+  },
+  "extra_1049": {
+    "en": "Favorite",
+    "ru": "Избранное"
+  },
+  "extra_1050": {
+    "en": "Remove from favorites",
+    "ru": "Убрать из избранного"
+  },
+  "extra_1051": {
+    "en": "Add to favorites",
+    "ru": "В избранное"
+  },
+  "extra_1052": {
+    "en": "Folders selected: %d",
+    "ru": "Выбрано папок: %d"
+  },
+  "extra_1053": {
+    "en": "Clear all",
+    "ru": "Снять все"
+  },
+  "extra_1054": {
+    "en": "Disable",
+    "ru": "Отключить"
+  },
+  "extra_1055": {
+    "en": "Enable",
+    "ru": "Включить"
+  },
+  "extra_1056": {
+    "en": "Delete selected folders?",
+    "ru": "Удалить выбранные папки?"
+  },
+  "extra_1057": {
+    "en": "%d folders and their servers will be deleted.",
+    "ru": "Будет удалено папок вместе с их серверами: %d."
+  },
+  "extra_1058": {
+    "en": "Deleted: %s",
+    "ru": "Удалён: %s"
+  },
+  "extra_1059": {
+    "en": "Undo",
+    "ru": "Отменить"
+  },
+  "extra_1060": {
+    "en": "Select folders",
+    "ru": "Выбрать папки"
+  },
+  "extra_1061": {
+    "en": "Alive only (%d)",
+    "ru": "Только живые (%d)"
+  },
+  "extra_1062": {
+    "en": "Restored %d preset nodes",
+    "ru": "Восстановлено %d предустановленных узлов"
+  },
+  "extra_1063": {
+    "en": "Delete server?",
+    "ru": "Удалить сервер?"
+  },
+  "extra_1064": {
+    "en": "Delete selected servers?",
+    "ru": "Удалить выбранные серверы?"
+  },
+  "extra_1065": {
+    "en": "%d personal servers will be deleted. This action cannot be undone.",
+    "ru": "Будет удалено личных серверов: %d. Это действие нельзя отменить."
+  },
+  "extra_1066": {
+    "en": "Deleted servers: %d",
+    "ru": "Удалено серверов: %d"
+  },
+  "extra_1067": {
+    "en": "Used: %s · Unlimited",
+    "ru": "Использовано: %s · Безлимит"
+  },
+  "extra_1068": {
+    "en": "Selected: %d of %d",
+    "ru": "Выбрано: %d из %d"
+  },
+  "extra_1069": {
+    "en": "Telegram channel @splatevpn",
+    "ru": "Telegram-канал @splatevpn"
+  },
+  "extra_1070": {
+    "en": "News, releases, guides and support",
+    "ru": "Новости, релизы, гайды и поддержка"
+  },
+  "extra_1071": {
+    "en": "Cyberpunk",
+    "ru": "Киберпанк"
+  },
+  "extra_1072": {
+    "en": "Interactive Tour",
+    "ru": "Тренажёр"
+  },
+  "extra_1073": {
+    "en": "Connect when opening the app",
+    "ru": "Подключаться при открытии"
+  },
+  "extra_1074": {
+    "en": "Start the selected VPN or Tor mode when entering the app",
+    "ru": "Автоматически подключать выбранный VPN или Tor при входе в приложение"
+  },
+  "extra_1075": {
+    "en": "Concurrent ping probes: %d",
+    "ru": "Потоки проверки пинга: %d"
+  },
+  "extra_1076": {
+    "en": "Fewer threads (2–4) avoid ISP/DPI throttling; more (8–16) check large lists faster.",
+    "ru": "Меньше потоков (2–4) — стабильнее под ТСПУ и без сбросов; больше (8–16) — быстрее на обычной сети."
+  },
+  "extra_1077": {
+    "en": "Stream-One",
+    "ru": "Один поток"
+  },
+  "extra_1078": {
+    "en": "Stream-Up",
+    "ru": "Раздельный"
+  },
+  "extra_1079": {
+    "en": "Packet-Up",
+    "ru": "Пакетный"
+  },
+  "extra_1080": {
+    "en": "stream-one: single HTTP stream per connection.",
+    "ru": "stream-one: один HTTP-поток на всё соединение."
+  },
+  "extra_1081": {
+    "en": "stream-up: separate upload and download streams.",
+    "ru": "stream-up: отдельные потоки на отправку и приём."
+  },
+  "extra_1082": {
+    "en": "packet-up: packetized upload for strict proxies/CDN.",
+    "ru": "packet-up: отправка пакетами для сложных прокси/CDN."
+  },
+  "extra_1083": {
+    "en": "auto: Xray selects the best XHTTP transport mode automatically.",
+    "ru": "auto: Xray сам выбирает оптимальный режим XHTTP."
+  },
+  "extra_1084": {
+    "en": "Temporarily paused while SOCKS5 AntiDPI (%s:%d) is active. Your settings will resume automatically when AntiDPI is turned off.",
+    "ru": "Сейчас на паузе: включён обход DPI через SOCKS5 (%s:%d). После его отключения фрагментация автоматически вернётся."
+  },
+  "extra_1085": {
+    "en": "Automatic (Hotspot priority)",
+    "ru": "Автоматически (приоритет: Точка доступа)"
+  },
+  "extra_1086": {
+    "en": "%s (unavailable now)",
+    "ru": "%s (сейчас недоступен)"
+  },
+  "extra_1087": {
+    "en": "Copy password",
+    "ru": "Копировать пароль"
+  },
+  "extra_1088": {
+    "en": "Active proxy",
+    "ru": "Активный прокси"
+  },
+  "extra_1089": {
+    "en": "Active · ",
+    "ru": "Активен · "
+  },
+  "extra_1090": {
+    "en": "After VPN connects · ",
+    "ru": "После подключения VPN · "
+  },
+  "extra_1091": {
+    "en": "New address detected (%s); proxy will rebind automatically.",
+    "ru": "Обнаружен новый адрес (%s); прокси перепривяжется автоматически."
+  },
+  "extra_1092": {
+    "en": "Interface found (%s), but proxy is not bound yet. Tap Apply.",
+    "ru": "Интерфейс найден (%s), но прокси ещё не привязан. Нажмите «Применить»."
+  },
+  "extra_1093": {
+    "en": "On iPhone/other device Wi-Fi settings (ⓘ), use the IP matching the Router subnet with HTTP port %d.",
+    "ru": "На iPhone/другом устройстве в настройках Wi-Fi (ⓘ) выберите IP из той же сети, что и «Маршрутизатор», порт HTTP: %d."
+  },
+  "extra_1094": {
+    "en": "Official channel: new release announcements, guides and feedback.",
+    "ru": "Официальный канал: анонсы новых версий, рабочие инструкции и обратная связь."
+  },
+  "extra_1095": {
+    "en": "Open @splatevpn in Telegram",
+    "ru": "Открыть @splatevpn в Telegram"
+  },
+  "extra_1096": {
+    "en": "Support the project",
+    "ru": "Поддержать проект"
+  },
+  "extra_1097": {
+    "en": "A voluntary donation helps develop SplateVPN. Thank you for your support!",
+    "ru": "Добровольный донат помогает развивать SplateVPN. Спасибо за поддержку!"
+  },
+  "extra_1098": {
+    "en": "Donate via DonationAlerts",
+    "ru": "Пожертвовать через DonationAlerts"
+  },
+  "extra_1099": {
+    "en": "Daily auto-backups (last 7 days kept)",
+    "ru": "Ежедневные автобэкапы (хранятся последние 7 дней)"
+  },
+  "extra_1100": {
+    "en": "%d servers · %d subs",
+    "ru": "%d серв. · %d подп."
+  },
+  "extra_1101": {
+    "en": "Restore",
+    "ru": "Восстановить"
+  },
+  "extra_1102": {
+    "en": "Personal servers",
+    "ru": "Личные серверы"
+  },
+  "extra_1103": {
+    "en": "Subscription",
+    "ru": "Подписка"
+  },
+  "extra_1104": {
+    "en": "SERVERS (%d)",
+    "ru": "СЕРВЕРЫ (%d)"
+  },
+  "extra_1105": {
+    "en": "Add",
+    "ru": "Добавить"
+  },
+  "extra_1106": {
+    "en": "Stop",
+    "ru": "Стоп"
+  },
+  "extra_1107": {
+    "en": "Search server…",
+    "ru": "Поиск сервера…"
+  },
+  "extra_1108": {
+    "en": "No matching servers found",
+    "ru": "Серверы по запросу не найдены"
+  },
+  "extra_1109": {
+    "en": "No servers available yet",
+    "ru": "Список серверов пока пуст"
+  },
+  "extra_1110": {
+    "en": "Add server or subscription",
+    "ru": "Добавить сервер или подписку"
+  },
+  "extra_1111": {
+    "en": "Nodes (%d) · active",
+    "ru": "Узлы (%d) · активный"
+  },
+  "extra_1112": {
+    "en": "Nodes (%d)",
+    "ru": "Узлы (%d)"
+  },
+  "extra_1113": {
+    "en": "Actions",
+    "ru": "Действия"
+  },
+  "extra_1114": {
+    "en": "%d servers will be deleted.",
+    "ru": "Будет удалено серверов: %d."
+  },
+  "extra_1115": {
+    "en": "Rules: %d. Enabled automatically on import and applied when using a server from this subscription. You can turn them off anytime.",
+    "ru": "Правил: %d. Включаются автоматически при импорте и применяются при подключении к серверу этой подписки. При желании можно отключить."
+  },
+  "extra_1116": {
+    "en": "Rules: %d",
+    "ru": "Правил: %d"
+  },
+  "extra_1117": {
+    "en": "Arrows to move, OK to select, Back to return.",
+    "ru": "Стрелки — выбор, OK — действие, Назад — возврат."
+  },
+  "extra_1118": {
+    "en": "Logs & diagnostics",
+    "ru": "Журнал и диагностика"
+  },
+  "extra_1119": {
+    "en": "Back to server list",
+    "ru": "Назад к списку серверов"
+  },
+  "extra_1120": {
+    "en": "Testing ping…",
+    "ru": "Проверка пинга…"
+  },
+  "extra_1121": {
+    "en": "Test ping",
+    "ru": "Проверить пинг"
+  },
+  "extra_1122": {
+    "en": "No servers yet. Receive servers and settings from your phone in Transfer settings or add a subscription.",
+    "ru": "Серверов пока нет. Получите серверы и настройки с телефона в разделе переноса или добавьте подписку."
+  },
+  "extra_1123": {
+    "en": "Open Transfer settings",
+    "ru": "Открыть перенос настроек"
+  },
+  "extra_1124": {
+    "en": "Connect your phone and TV to the same Wi-Fi or Ethernet network. No TV camera is needed — show the QR on TV and scan it with your phone.",
+    "ru": "Подключите телефон и телевизор к одной Wi-Fi или Ethernet-сети. Камера телевизору не нужна — просто покажите QR на экране и отсканируйте телефоном."
+  },
+  "extra_1125": {
+    "en": "Upload",
+    "ru": "Отдача"
+  },
+  "extra_1126": {
+    "en": "External IP",
+    "ru": "Внешний IP"
+  },
+  "extra_1127": {
+    "en": "Interface mode",
+    "ru": "Режим интерфейса"
+  },
+  "extra_1128": {
+    "en": "Simple",
+    "ru": "Простой"
+  },
+  "extra_1129": {
+    "en": "Pro",
+    "ru": "Профи"
+  },
+  "extra_1130": {
+    "en": "Minimal interface: connect button, server picker, and basic protection.",
+    "ru": "Минимум настроек: подключение, выбор сервера и базовая защита."
+  },
+  "extra_1131": {
+    "en": "Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics.",
+    "ru": "Полный доступ: серверы, маршрутизация, Tor, балансировщик, DNS и диагностика."
+  },
+  "extra_1132": {
+    "en": "Open release on GitHub",
+    "ru": "Открыть релиз на GitHub"
+  },
+  "extra_1133": {
+    "en": "Release news on Telegram @splatevpn",
+    "ru": "Новости релизов в Telegram @splatevpn"
+  },
+  "extra_1134": {
+    "en": "The update download is incomplete.",
+    "ru": "Файл обновления загрузился не полностью."
+  },
+  "extra_1135": {
+    "en": "The downloaded file does not match the release.",
+    "ru": "Загруженный файл отличается от файла релиза."
+  },
+  "extra_1136": {
+    "en": "Android could not read the update APK.",
+    "ru": "Android не смог прочитать APK обновления."
+  },
+  "extra_1137": {
+    "en": "The APK is for a different app or version.",
+    "ru": "APK относится к другому приложению или версии."
+  },
+  "extra_1138": {
+    "en": "The APK signature does not match the installed app.",
+    "ru": "Подпись APK не совпадает с установленной версией."
+  },
+  "extra_1139": {
+    "en": "Checks DNS, HTTPS and reachability of ChatGPT, Gemini, Claude, Copilot and Perplexity. Selects the best overall provider.",
+    "ru": "Проверяются DNS, HTTPS и доступность ChatGPT, Gemini, Claude, Copilot и Perplexity. Выбирается лучший провайдер по общим результатам."
+  },
+  "extra_1140": {
+    "en": "Confirming top candidate",
+    "ru": "Повторная проверка лидера"
+  },
+  "extra_1141": {
+    "en": "Automatic check did not find a working SmartDNS on this route. Try SmartDNS via VPN, Anti-DPI, or choose a provider manually. Details below.",
+    "ru": "Автопроверка не нашла рабочий SmartDNS на текущем маршруте. Попробуйте включить «SmartDNS через VPN», Anti-DPI или выбрать провайдера вручную. Подробности — ниже."
+  },
+  "extra_1142": {
+    "en": "Applied %s · accessible: %d/%d",
+    "ru": "Применён %s · доступно: %d/%d"
+  },
+  "extra_1143": {
+    "en": "Essentials",
+    "ru": "Основные"
+  },
+  "extra_1144": {
+    "en": "Network & routing",
+    "ru": "Сеть и маршруты"
+  },
+  "extra_1145": {
+    "en": "Tools & data",
+    "ru": "Инструменты и данные"
+  },
+  "extra_1146": {
+    "en": "System",
+    "ru": "Система"
+  },
+  "extra_1147": {
+    "en": "Automatic connection, subscriptions and permissions",
+    "ru": "Автозапуск, подписки и разрешения"
+  },
+  "extra_1148": {
+    "en": "Choose which apps use VPN",
+    "ru": "Каким приложениям нужен VPN"
+  },
+  "extra_1149": {
+    "en": "Notifications",
+    "ru": "Уведомления"
+  },
+  "extra_1150": {
+    "en": "What to show when connected",
+    "ru": "Что показывать при подключении"
+  },
+  "extra_1151": {
+    "en": "Privacy",
+    "ru": "Конфиденциальность"
+  },
+  "extra_1152": {
+    "en": "App lock and disguise",
+    "ru": "Защита входа и маскировка приложения"
+  },
+  "extra_1153": {
+    "en": "Load balancing",
+    "ru": "Балансировка"
+  },
+  "extra_1154": {
+    "en": "Server selection and fallback",
+    "ru": "Выбор сервера и резервное подключение"
+  },
+  "extra_1155": {
+    "en": "Themes, wallpaper, effects and language",
+    "ru": "Темы, обои, эффекты и язык"
+  },
+  "extra_1156": {
+    "en": "Kill Switch, IPv6, tracker categories and ad blocker",
+    "ru": "Kill Switch, IPv6, трекеры по категориям и реклама"
+  },
+  "extra_1157": {
+    "en": "Routing, general DNS, ping mode and concurrency",
+    "ru": "Маршрутизация, общий DNS, режим и потоки пинга"
+  },
+  "extra_1158": {
+    "en": "Rules and routing",
+    "ru": "Правила и маршруты"
+  },
+  "extra_1159": {
+    "en": "Multi-Egress, WARP-out, AND/OR, domains, IPs and profiles",
+    "ru": "Multi-Egress, WARP-out, AND/OR, сайты, IP и профили"
+  },
+  "extra_1160": {
+    "en": "Tor and bridges",
+    "ru": "Tor и мосты"
+  },
+  "extra_1161": {
+    "en": "Bridges, GitHub subscriptions and node selection",
+    "ru": "Мосты, подписки GitHub и выбор нод"
+  },
+  "extra_1162": {
+    "en": "Proxy and VPN sharing",
+    "ru": "Прокси и раздача VPN"
+  },
+  "extra_1163": {
+    "en": "TGWS, MTProto, AntiDPI, VPN + Tor, PAC and LAN",
+    "ru": "TGWS, MTProto, AntiDPI, VPN + Tor, PAC и LAN"
+  },
+  "extra_1164": {
+    "en": "Cloud link import, export and restore",
+    "ru": "Импорт по облачной ссылке, экспорт и восстановление"
+  },
+  "extra_1165": {
+    "en": "Transfer and sync",
+    "ru": "Перенос и синхронизация"
+  },
+  "extra_1166": {
+    "en": "Cloud backup, Android TV, Wi-Fi QR and WebDAV",
+    "ru": "Облачные копии, Android TV, Wi-Fi QR и WebDAV"
+  },
+  "extra_1167": {
+    "en": "Event log, error reports and network checks",
+    "ru": "Журнал событий, отчёты об ошибках и проверка сети"
+  },
+  "extra_1168": {
+    "en": "XHTTP, FakeDNS/FakeIP, QUIC, fragment presets and Mux",
+    "ru": "XHTTP, FakeDNS/FakeIP, QUIC, пресеты фрагментации и Mux"
+  },
+  "extra_1169": {
+    "en": "Core version, Telegram channel and updates",
+    "ru": "Версия ядра, Telegram-канал и обновления"
+  },
+  "extra_1170": {
+    "en": "Connection problems",
+    "ru": "Проблемы с подключением"
+  },
+  "extra_1171": {
+    "en": "Backup and transfer",
+    "ru": "Копии и перенос"
+  },
+  "extra_1172": {
+    "en": "Protection",
+    "ru": "Защита"
+  },
+  "extra_1173": {
+    "en": "On app open and device restart",
+    "ru": "При открытии и после перезагрузки"
+  },
+  "extra_1174": {
+    "en": "Connect after a restart",
+    "ru": "Подключаться после перезагрузки"
+  },
+  "extra_1175": {
+    "en": "When to connect and how to pick a server",
+    "ru": "Когда включать VPN и как выбирать сервер"
+  },
+  "extra_1176": {
+    "en": "Manual server selection",
+    "ru": "Сервер выбираете вы"
+  },
+  "extra_1177": {
+    "en": "Auto-select and warm standby",
+    "ru": "Автовыбор и горячий резерв"
+  },
+  "extra_1178": {
+    "en": "Automatic server selection",
+    "ru": "Автоматический выбор сервера"
+  },
+  "extra_1179": {
+    "en": "Ad blocking is on",
+    "ru": "Блокировка рекламы включена"
+  },
+  "extra_1180": {
+    "en": "Ad blocking is off",
+    "ru": "Блокировка рекламы выключена"
+  },
+  "extra_1181": {
+    "en": "VPN sharing is on",
+    "ru": "Раздача VPN включена"
+  },
+  "extra_1182": {
+    "en": "Save settings or move to another device",
+    "ru": "Сохранить настройки или перенести на другое устройство"
+  },
+  "extra_1183": {
+    "en": "Check the connection and investigate problems",
+    "ru": "Проверить связь и найти причину сбоя"
+  },
+  "extra_1184": {
+    "en": "Opening the app and restarting the device are separate triggers. Turn both off to connect manually.",
+    "ru": "При открытии приложения и после перезагрузки — два независимых варианта запуска. Если хотите подключаться только сами, выключите оба."
+  },
+  "extra_1185": {
+    "en": "Warm standby can speed up switching when a server fails. Checking backup servers uses data and battery.",
+    "ru": "Горячий резерв помогает быстрее сменить недоступный сервер. Проверки запасных серверов расходуют трафик и заряд батареи."
+  },
+  "extra_1186": {
+    "en": "If filtering breaks a website, add an exception. Android controls blocking connections without VPN. If enabled, internet access stops when VPN drops.",
+    "ru": "Фильтр может мешать работе отдельных сайтов. Их можно добавить в исключения. Блокировку интернета без VPN задаёт Android. Если её включить, при обрыве связи интернет станет недоступен."
+  },
+  "extra_1187": {
+    "en": "DNS looks up a website’s address. If sites stop loading after a DNS change, restore the previous provider. Ping measures server response time.",
+    "ru": "DNS находит адрес сайта по его имени. Если сайты перестали открываться после смены DNS, верните предыдущий вариант. Пинг показывает время ответа сервера."
+  },
+  "extra_1188": {
+    "en": "MTU limits packet size. Mux combines streams in one connection. Change one option at a time and check connectivity. Some changes require reconnecting.",
+    "ru": "MTU ограничивает размер пакета. Mux объединяет несколько потоков в одном соединении. Меняйте по одному параметру и проверяйте подключение. Некоторые изменения требуют переподключения."
+  },
+  "extra_1189": {
+    "en": "Rules select which sites use VPN. Multi-Egress lets different sites use different servers.",
+    "ru": "Правила определяют, какие сайты открывать через VPN. Multi-Egress позволяет использовать разные серверы для разных сайтов."
+  },
+  "extra_1190": {
+    "en": "If one app fails, check Applications. If all sites fail, check the network and try another server. For frequent disconnects, check battery restrictions for SplateVPN.",
+    "ru": "Если не открывается только одно приложение, проверьте его в разделе «Приложения». Если не работают все сайты, проверьте сеть и попробуйте другой сервер. При частых отключениях проверьте ограничения батареи для SplateVPN."
+  },
+  "extra_1191": {
+    "en": "Before changing the disguise, remember how to open the app. Keep your secret code safe.",
+    "ru": "Перед изменением маскировки запомните способ входа. Сохраните секретный код в надёжном месте."
+  },
+  "extra_1192": {
+    "en": "Backups can include server access keys. Store them safely and check whether restoring merges or replaces existing data.",
+    "ru": "Копия может содержать ключи доступа к серверам. Храните её в безопасном месте. Перед восстановлением проверьте, будут ли данные добавлены или заменены."
+  },
+  "extra_1193": {
+    "en": "Bridges help when a direct connection to Tor is unavailable. Use trusted bridge sources.",
+    "ru": "Мосты помогают подключиться к сети Tor, когда обычное подключение недоступно. Используйте только доверенные источники мостов."
+  },
+  "extra_1194": {
+    "en": "Sharing lets other devices use your connection. Use a trusted network and check password protection.",
+    "ru": "Раздача позволяет другим устройствам использовать ваше соединение. Включайте её только в доверенной сети и проверяйте защиту паролем."
+  },
+  "extra_1195": {
+    "en": "These options apply to selected services. General DNS is under Network and DNS.",
+    "ru": "Эти параметры относятся к выбранным сервисам. Общий DNS для остальных сайтов настраивается в разделе «Сеть и DNS»."
+  },
+  "extra_1196": {
+    "en": "Android also controls notifications. Check app permissions if alerts are missing.",
+    "ru": "Настройки Android также влияют на видимость уведомлений. Если нужные сообщения не появляются, проверьте разрешения приложения."
+  },
+  "extra_1197": {
+    "en": "If the interface feels slow, turn off blur and animations. Your theme will be preserved.",
+    "ru": "Если интерфейс работает медленно, отключите размытие и анимации. Выбранная тема сохранится."
+  },
+  "extra_1198": {
+    "en": "Where to start",
+    "ru": "С чего начать проверку"
+  },
+  "extra_1199": {
+    "en": "How it works",
+    "ru": "Как это работает"
+  },
+  "extra_1200": {
+    "en": "Start the selected VPN or Tor when opening the app.",
+    "ru": "При входе в приложение запустится выбранный VPN или Tor."
+  },
+  "extra_1201": {
+    "en": "Choose a server automatically",
+    "ru": "Выбирать сервер автоматически"
+  },
+  "extra_1202": {
+    "en": "The app picks a suitable server from your list.",
+    "ru": "Приложение само выберет подходящий сервер из списка."
+  },
+  "extra_1203": {
+    "en": "Block ads",
+    "ru": "Блокировать рекламу"
+  },
+  "extra_1204": {
+    "en": "Blocks some ads in apps and on websites.",
+    "ru": "Скрывает часть рекламы на сайтах и в приложениях."
+  },
+  "extra_1205": {
+    "en": "Changed switches",
+    "ru": "Изменённые переключатели"
+  },
+  "extra_1206": {
+    "en": "Restore previous values",
+    "ru": "Вернуть прежние значения"
+  },
+  "extra_1207": {
+    "en": "Changes this session",
+    "ru": "Изменения за этот сеанс"
+  },
+  "extra_1208": {
+    "en": "Turn off",
+    "ru": "Выключить"
+  },
+  "extra_1209": {
+    "en": "Everyday controls. Switching modes keeps your settings.",
+    "ru": "Основные настройки. При смене режима ваши параметры сохранятся."
+  },
+  "extra_1210": {
+    "en": "All settings, including routing, DNS and Tor.",
+    "ru": "Все настройки, включая маршруты, DNS и Tor."
+  },
+  "extra_1211": {
+    "en": "This section needs Pro mode. Your settings will be preserved.",
+    "ru": "Этот раздел доступен в режиме Профи. Ваши настройки сохранятся."
+  },
+  "extra_1212": {
+    "en": "Open in Pro",
+    "ru": "Открыть в Профи"
+  },
+  "extra_1213": {
+    "en": "Show less",
+    "ru": "Скрыть подробности"
+  },
+  "extra_1214": {
+    "en": "More options",
+    "ru": "Другие параметры"
+  },
+  "extra_1215": {
+    "en": "Favorites",
+    "ru": "Избранное"
+  },
+  "extra_1216": {
+    "en": "Connect after restart",
+    "ru": "Включать после перезагрузки"
+  },
+  "extra_1217": {
+    "en": "The app will try to connect when your device starts.",
+    "ru": "После запуска устройства приложение попробует подключиться само."
+  },
+  "extra_1218": {
+    "en": "Block IPv6 connections",
+    "ru": "Блокировать соединения IPv6"
+  },
+  "extra_1219": {
+    "en": "Sites available only over IPv6 may stop opening.",
+    "ru": "Сайты, доступные только по IPv6, могут перестать открываться."
+  },
+  "extra_1220": {
+    "en": "Transfer to a phone or Android TV",
+    "ru": "Перенести на телефон или Android TV"
+  },
+  "extra_1221": {
+    "en": "Enabled in Pro",
+    "ru": "Включено в Профи"
   }
 }

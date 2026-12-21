@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $torVersion = '0.4.9.14'
 $torAarSha256 = '28ff2bb6d4d42eabe57183dedd7a97fce77e8ce4b6f5af6fa03993b3ca054edd'
 $torMavenBase = "https://repo.maven.apache.org/maven2/info/guardianproject/tor-android/$torVersion"
@@ -42,7 +43,7 @@ function Copy-TorZipEntry([System.IO.Compression.ZipArchive]$archive, [string]$e
 
 $torAarZip = [System.IO.Compression.ZipFile]::OpenRead($torAar)
 try {
-    foreach ($torAbi in @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
+    foreach ($torAbi in @('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64')) {
         Copy-TorZipEntry $torAarZip "jni/$torAbi/libtor.so" "src/main/jniLibs/$torAbi/libtor.so"
     }
 } finally { $torAarZip.Dispose() }

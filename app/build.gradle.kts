@@ -1,4 +1,3 @@
-import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -11,44 +10,30 @@ plugins {
 
 // Explicit A/B build for diagnosing a native-core regression.
 val diagnosticXrayDir = providers.gradleProperty("splateXrayDir").orNull
+val igareckBuiltIn = rootProject.findProject(":igareck-android") != null
 val diagnosticXrayVersion = providers.gradleProperty("splateXrayVersion").orNull
 require((diagnosticXrayDir == null) == (diagnosticXrayVersion == null)) {
     "splateXrayDir and splateXrayVersion must be supplied together"
 }
 
-val privateProperties = Properties().apply {
-    val propertiesFile = rootProject.file("splate-private.properties")
-    if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
-}
-val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-val releaseSigning = signingKeys.associateWith { privateProperties.getProperty(it) }
-val hasReleaseSigning = releaseSigning.values.any { it != null }
-require(!hasReleaseSigning || releaseSigning.values.all { !it.isNullOrBlank() }) {
-    "Set all four release signing properties in splate-private.properties."
-}
-
-val privateSubscriptionUrl = privateProperties.getProperty("privateSubscriptionUrl", "").trim()
-require(privateSubscriptionUrl.isEmpty() || URI(privateSubscriptionUrl).let {
-    it.scheme == "https" && it.host != null && it.userInfo == null
-}) { "The private subscription must have an HTTPS URL without user information." }
-
 android {
     namespace = "com.danieldk.splatevpn"
     compileSdk = 35
+    testBuildType = providers.gradleProperty("splateTestBuildType").orElse("debug").get().also {
+        require(it in setOf("debug", "release")) { "splateTestBuildType must be debug or release" }
+    }
 
     defaultConfig {
         applicationId = "com.danieldk.splatevpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = if (diagnosticXrayDir == null) "1.3.1" else "1.3.1-core-compare"
+        versionCode = 20
+        versionName = if (diagnosticXrayDir == null) "1.3.5" else "1.3.5-core-compare"
         buildConfigField("String", "XRAY_VERSION", "\"${diagnosticXrayVersion ?: "26.11.9"}\"")
-
-        buildConfigField("String", "PRIVATE_SUBSCRIPTION_URL", "\"$privateSubscriptionUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
+            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
         }
     }
 
@@ -56,38 +41,67 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             isUniversalApk = true
         }
     }
 
+    if (igareckBuiltIn) sourceSets.getByName("androidTest").java.srcDir("../igareck-android/src/androidTest/java")
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     if (diagnosticXrayDir != null) {
         val coreDir = file(diagnosticXrayDir)
-        listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
-            listOf("libxray.so", "libhev-socks5-tunnel.so").forEach { library ->
+        listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").forEach { abi ->
+            listOf("libxray.so", "libsplatetun.so", "libmihomo.so", "libnaive.so").forEach { library ->
                 require(coreDir.resolve("$abi/$library").isFile) { "Missing diagnostic native library: $abi/$library" }
             }
         }
         sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(coreDir))
     }
 
-    if (hasReleaseSigning) {
-        signingConfigs.create("release") {
-            storeFile = file(requireNotNull(releaseSigning["storeFile"]))
-            storePassword = releaseSigning["storePassword"]
-            keyAlias = releaseSigning["keyAlias"]
-            keyPassword = releaseSigning["keyPassword"]
+    val signingProps = Properties().apply {
+        val localPropsFile = rootProject.file("local.properties")
+        if (localPropsFile.isFile) {
+            localPropsFile.inputStream().use { load(it) }
+        }
+    }
+    fun resolveSigningValue(propKey: String, envKey: String): String? =
+        providers.gradleProperty(propKey).orNull?.takeIf { it.isNotBlank() }
+            ?: signingProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+            ?: providers.environmentVariable(envKey).orNull?.takeIf { it.isNotBlank() }
 
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+    val releaseStoreFile = resolveSigningValue("splate.signing.storeFile", "SPLATE_STORE_FILE")
+    val releaseStorePassword = resolveSigningValue("splate.signing.storePassword", "SPLATE_STORE_PASSWORD")
+    val releaseKeyAlias = resolveSigningValue("splate.signing.keyAlias", "SPLATE_KEY_ALIAS")
+    val releaseKeyPassword = resolveSigningValue("splate.signing.keyPassword", "SPLATE_KEY_PASSWORD")
+    val hasReleaseSigning = releaseStoreFile != null &&
+        releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "IGARECK_BUILT_IN", igareckBuiltIn.toString())
+        }
         release {
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            buildConfigField("boolean", "IGARECK_BUILT_IN", igareckBuiltIn.toString())
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -114,7 +128,8 @@ android {
             // library and must not be scanned as one by Android's page-size checker.
             excludes.add("**/libhevsockstun.so")
             useLegacyPackaging = true
-            keepDebugSymbols.add("**/*.so")
+            // Preserve Go/executable ELF sections from llvm-strip --strip-unneeded in release builds.
+            keepDebugSymbols.addAll(listOf("**/libxray.so", "**/libmihomo.so", "**/libnaive.so", "**/libamneziawg.so", "**/libgojni.so", "**/libtor.so"))
         }
     }
 
@@ -129,6 +144,9 @@ android {
 }
 
 dependencies {
+    if (igareckBuiltIn) {
+        implementation(project(":igareck-android"))
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -190,3 +208,10 @@ dependencies {
 
 // Keep versioned schemas for migration validation and release review.
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// Shipping without the prepared module must fail explicitly instead of hiding Anti-DPI in release.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(igareckBuiltIn) { "Release requires built-in Anti-DPI. Run scripts/prepare_igareck_android.py and configure splateIgareckDir." }
+    }
+}

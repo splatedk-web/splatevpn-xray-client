@@ -142,9 +142,9 @@ uiPingSummary|“%s”：已测试 %d 个节点|«%s»: %d گره آزمایش �
 uiCamera|相机|دوربین
 uiAutoImport|自动导入|ورود خودکار
 uiLinkHint|vless://…、vmess://… 或 https://…|vless://…، vmess://… یا https://…
-uiPresetHarvester|Harvester（可用节点）|Harvester (گره‌های فعال)
-uiPresetCidr|白名单 (CIDR RU)|فهرست مجاز (CIDR RU)
-uiPresetUniversal|白名单（通用）|فهرست مجاز (عمومی)
+uiPresetHarvester|Harvester · 可用节点|Harvester · گره‌های فعال
+uiPresetCidr|Igareck · 白名单 (CIDR)|Igareck · فهرست مجاز (CIDR)
+uiPresetUniversal|zieng2 · 白名单|zieng2 · فهرست مجاز
 appRoutingConnected|VPN 已连接。应用遵循所选路由规则。|VPN متصل است. برنامه‌ها از قوانین مسیریابی انتخابی پیروی می‌کنند.
 appRoutingDisconnected|VPN 未连接。请在首页连接以应用路由。|VPN قطع است. برای اعمال مسیریابی از خانه متصل شوید.
 fieldAddressError|请输入主机名或 IP，不含协议、路径或空格|نام میزبان یا IP را بدون طرح، مسیر یا فاصله وارد کنید
@@ -466,6 +466,8 @@ personalPageSubtitle|您的 VPN 配置|پیکربندی‌های شخصی VPN
 themeOcean|深海|ژرفای اقیانوس
 themeSakura|月下樱花|شکوفه زیر مهتاب
 themePony|小马|پونی
+themeSnowLeopard|雪豹|پلنگ برفی
+themeNewYear|新年|سال نو
 themeWinx|Winx · Bloom|Winx · Bloom
 glassTransparencyTitle|卡片透明度|شفافیت کارت
 glassTransparencySubtitle|调整卡片与底栏透明度，文字和控件保持清晰。|شفافیت کارت‌ها و نوار پایین؛ متن و کنترل‌ها واضح می‌مانند.

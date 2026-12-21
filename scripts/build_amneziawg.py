@@ -4,7 +4,7 @@ import hashlib, json, os, subprocess
 ROOT = Path(__file__).resolve().parents[1]
 GO = ROOT / 'build/native-toolchain/go/bin/go.exe'
 NDK = ROOT / 'build/native-toolchain/android-ndk-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin'
-ABIS = {'arm64-v8a': ('arm64', 'aarch64-linux-android26-clang.cmd', None), 'armeabi-v7a': ('arm', 'armv7a-linux-androideabi26-clang.cmd', '7'), 'x86_64': ('amd64', 'x86_64-linux-android26-clang.cmd', None)}
+ABIS = {'arm64-v8a': ('arm64', 'aarch64-linux-android26-clang.cmd', None), 'armeabi-v7a': ('arm', 'armv7a-linux-androideabi26-clang.cmd', '7'), 'x86': ('386', 'i686-linux-android26-clang.cmd', None), 'x86_64': ('amd64', 'x86_64-linux-android26-clang.cmd', None)}
 manifest = {}
 for abi, (arch, cc, arm) in ABIS.items():
     env = dict(os.environ, GOTOOLCHAIN='local', GOMAXPROCS='4', GOMODCACHE=str(ROOT/'build/native-toolchain/gomod'), GOCACHE=str(ROOT/'build/native-toolchain/gocache'), GOOS='android', GOARCH=arch, CGO_ENABLED='1', CC=str(NDK/cc))

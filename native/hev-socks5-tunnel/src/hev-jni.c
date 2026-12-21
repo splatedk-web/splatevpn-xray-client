@@ -152,7 +152,20 @@ static jboolean native_is_running (JNIEnv *env, jobject thiz);
 static jlongArray native_get_stats (JNIEnv *env, jobject thiz);
 static jint native_identity_api_version (JNIEnv *env, jobject thiz);
 
+extern int splate_drain_traffic (int enable, void *target);
+
+static jint
+native_drain_traffic (JNIEnv *env, jobject thiz, jobject buffer)
+{
+    if (!buffer)
+        return splate_drain_traffic (0, NULL);
+    if ((*env)->GetDirectBufferCapacity (env, buffer) < 2048 * 40)
+        return 0;
+    return splate_drain_traffic (1, (*env)->GetDirectBufferAddress (env, buffer));
+}
+
 static JNINativeMethod native_methods[] = {
+    { "TProxyDrainTraffic", "(Ljava/nio/ByteBuffer;)I", (void *)native_drain_traffic },
     { "TProxyStartService", "(Ljava/lang/String;I)V", (void *)native_start_legacy },
     { "TProxyStopService", "()V", (void *)native_stop_legacy },
     { "TProxyStartServiceWithIdentity", "(Ljava/lang/String;ILjava/lang/Object;)Z",

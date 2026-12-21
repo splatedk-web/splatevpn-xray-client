@@ -1,0 +1,43 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <application>
+        <provider
+            android:name="com.igareck.antidpi.UsbActivationProvider"
+            android:authorities="${applicationId}.usb"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:readPermission="android.permission.DUMP" />
+        <receiver
+            android:name="com.igareck.antidpi.WorkerBootstrapReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <service
+            android:name="com.igareck.antidpi.RestorationJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name="com.igareck.antidpi.RestorationService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Restore the selected Anti-DPI helper using an existing local ADB pairing on trusted Wi-Fi" />
+        </service>
+        <service
+            android:name="com.igareck.antidpi.AdbActivationService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local Android debugging pairing for the Anti-DPI network helper" />
+        </service>
+        <service
+            android:name="com.igareck.antidpi.ProxyService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local Anti-DPI transport for SplateVPN" />
+        </service>
+    </application>
+</manifest>

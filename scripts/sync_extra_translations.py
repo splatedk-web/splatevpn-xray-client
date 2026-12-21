@@ -54,7 +54,7 @@ internal fun AppStrings.localized(ru: String, en: String): String {
     if (this is RussianAppStrings) return ru
     if (this !is ResourceAppStrings) return en
     val id = when (en) {
-''' + ''.join(f'        {json.dumps(value["en"], ensure_ascii=False)} -> R.string.{key}\n' for key, value in entries.items()) + '''        else -> return en
+''' + ''.join(f'        {json.dumps(value["en"], ensure_ascii=False)} -> R.string.{key}\n' for key, value in entries.items()) + '''        else -> return if (resources.configuration.locales.get(0)?.language == "ru") ru else en
     }
     return resources.getString(id)
 }

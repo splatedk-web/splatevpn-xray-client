@@ -9,36 +9,37 @@
 -keepattributes InnerClasses
 -keepattributes EnclosingMethod
 
-# Keep Gson models and serialization
+# Keep Gson models and serialization (fields/constructors only so R8 can shrink & optimize methods)
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
 -keepclassmembers enum * { *; }
--keep class com.google.gson.** { *; }
--keep class com.danieldk.splatevpn.data.** { *; }
--keep class com.danieldk.splatevpn.vpn.XrayConfigGenerator** { *; }
+-keepclassmembers class com.danieldk.splatevpn.data.** {
+    <fields>;
+    <init>(...);
+}
 
-# Keep Room entities and DAOs
--keep class androidx.room.** { *; }
+# Keep Room entities and DAOs (Room library ships its own consumer ProGuard rules)
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
 
-# Keep JNI classes and native methods for hev-socks5-tunnel
+# Keep JNI classes and native methods for SplateTunBridge (libsplatetun.so)
 -keepclasseswithmembernames class * {
     native <methods>;
 }
--keep class com.v2ray.ang.service.TProxyService { *; }
--keep class com.v2ray.ang.service.TProxyService$FlowIdentityResolver { *; }
--keepclassmembers class * implements com.v2ray.ang.service.TProxyService$FlowIdentityResolver {
+-keep class com.danieldk.splatevpn.vpn.SplateTunBridge { *; }
+-keep class com.danieldk.splatevpn.vpn.SplateTunBridge$FlowIdentityResolver { *; }
+-keepclassmembers class * implements com.danieldk.splatevpn.vpn.SplateTunBridge$FlowIdentityResolver {
     public java.lang.String resolve(int,java.lang.String,int,java.lang.String,int);
 }
--keepclassmembers class com.v2ray.ang.service.TProxyService {
+-keepclassmembers class com.danieldk.splatevpn.vpn.SplateTunBridge {
     private static native <methods>;
     public static native <methods>;
 }
 
-# Keep Hilt / Dagger components
--keep class dagger.hilt.** { *; }
--keep class com.danieldk.splatevpn.di.** { *; }
--keep class * extends dagger.hilt.android.lifecycle.HiltViewModel
+# Hilt ships its own consumer ProGuard rules; keep @HiltViewModel classes explicitly.
+-keep @dagger.hilt.android.lifecycle.HiltViewModel class * extends androidx.lifecycle.ViewModel { *; }
+
+# Keep custom exception class names readable in local anonymous error reports
+-keepnames class com.danieldk.splatevpn.** extends java.lang.Throwable

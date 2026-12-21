@@ -58,6 +58,86 @@ static int event_fds[2] = { -1, -1 };
 
 static size_t stat_tx_packets;
 static size_t stat_rx_packets;
+#ifdef ANDROID
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <string.h>
+
+/* Native-order counters, then address and ports in network order. Only IP headers
+ * are inspected. The Android reader drains a bounded table once per stats tick. */
+typedef struct {
+    uint64_t rx, tx;
+    uint8_t remote[16], ports[4], family, protocol, reserved[2];
+} TrafficRow;
+_Static_assert (sizeof (TrafficRow) == 40, "Unexpected JNI traffic row size");
+static TrafficRow flows[2048];
+static pthread_mutex_t flows_lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_int detailed;
+
+static void
+count_packet (struct pbuf *p, int incoming, size_t bytes)
+{
+    if (!atomic_load_explicit (&detailed, memory_order_relaxed))
+        return;
+    uint8_t h[64];
+    size_t n = pbuf_copy_partial (p, h, sizeof (h), 0);
+    if (n < 24)
+        return;
+    TrafficRow key = { 0 };
+    key.family = h[0] >> 4;
+    unsigned offset;
+    if (key.family == 4) {
+        offset = (h[0] & 15) * 4;
+        if (offset < 20 || (h[6] & 31) || h[7])
+            return;
+        key.protocol = h[9];
+        memcpy (key.remote, h + (incoming ? 12 : 16), 4);
+    } else if (key.family == 6 && n >= 44) {
+        offset = 40;
+        key.protocol = h[6];
+        memcpy (key.remote, h + (incoming ? 8 : 24), 16);
+    } else return;
+    if (offset + 4 > n || (key.protocol != 6 && key.protocol != 17))
+        return;
+    memcpy (key.ports, h + offset + (incoming ? 2 : 0), 2);
+    memcpy (key.ports + 2, h + offset + (incoming ? 0 : 2), 2);
+    unsigned hash = (key.ports[0] * 257u + key.ports[1]) * 31u + key.ports[3];
+    pthread_mutex_lock (&flows_lock);
+    for (unsigned i = 0; i < 16; i++) {
+        TrafficRow *row = &flows[(hash + i) & 2047];
+        if (!row->family)
+            *row = key;
+        if (!memcmp (row->remote, key.remote, 16) &&
+            !memcmp (row->ports, key.ports, 4) &&
+            row->family == key.family && row->protocol == key.protocol) {
+            if (incoming) row->rx += bytes;
+            else row->tx += bytes;
+            break;
+        }
+    }
+    pthread_mutex_unlock (&flows_lock);
+}
+
+int
+splate_drain_traffic (int enable, void *target)
+{
+    int count = 0;
+    pthread_mutex_lock (&flows_lock);
+    if (enable && target) {
+        TrafficRow *out = target;
+        for (size_t i = 0; i < 2048; ++i)
+            if (flows[i].family) out[count++] = flows[i];
+    }
+    memset (flows, 0, sizeof (flows));
+    atomic_store (&detailed, enable);
+    pthread_mutex_unlock (&flows_lock);
+    return count * sizeof (TrafficRow);
+}
+#else
+#define count_packet(p, incoming, bytes) ((void)0)
+#endif
+
 static size_t stat_tx_bytes;
 static size_t stat_rx_bytes;
 
@@ -94,6 +174,7 @@ netif_output_handler (struct netif *netif, struct pbuf *p)
 
     stat_rx_packets++;
     stat_rx_bytes += s;
+    count_packet (p, 1, s);
 
     return ERR_OK;
 }
@@ -325,6 +406,7 @@ lwip_io_task_entry (void *data)
 
         stat_tx_packets++;
         stat_tx_bytes += buf->tot_len;
+        count_packet (buf, 0, buf->tot_len);
 
         hev_task_mutex_lock (&mutex);
         if (netif->input (buf, netif) != ERR_OK)
@@ -716,6 +798,9 @@ retry:
     stat_tx_packets = 0;
     stat_rx_packets = 0;
     stat_tx_bytes = 0;
+#ifdef ANDROID
+    splate_drain_traffic (0, NULL);
+#endif
     stat_rx_bytes = 0;
 }
 

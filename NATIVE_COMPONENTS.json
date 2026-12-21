@@ -24,6 +24,15 @@
         "publishedDigestVerified": true,
         "digestSource": "upstream .dgst"
       },
+      "x86": {
+        "archive": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-32.zip",
+        "path": "app/src/main/jniLibs/x86/libxray.so",
+        "sha256": "1b4a106aa7ba65ebf092db22ec817263f59089897e2b737a965635b9fe287451",
+        "archiveSha256": "225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
+        "releaseAssetDigest": "sha256:225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
+        "publishedDigestVerified": true,
+        "digestSource": "upstream .dgst"
+      },
       "x86_64": {
         "archive": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-amd64.zip",
         "path": "app/src/main/jniLibs/x86_64/libxray.so",
@@ -68,6 +77,10 @@
         "path": "tor-android/src/main/jniLibs/armeabi-v7a/libtor.so",
         "sha256": "a27f80fc60f96d953c8251e9a3ba007a7da0ba941c51968962b525141d416f7c"
       },
+      "x86": {
+        "path": "tor-android/src/main/jniLibs/x86/libtor.so",
+        "sha256": "982904d2fc050abc6d7deb4df93eb0ba9e501c3cecd8d30d155904bbb5cc6a97"
+      },
       "x86_64": {
         "path": "tor-android/src/main/jniLibs/x86_64/libtor.so",
         "sha256": "dc7f0fecc47ed73397b2f7928ddf2b87d18fac7c6ba1d00d72e3d7772e5eb480"
@@ -92,22 +105,20 @@
     "elfLoadAlignment": 16384,
     "platforms": {
       "arm64-v8a": {
-        "jniPath": "app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so",
-        "jniSha256": "9770933aae414bd7d5908be2a9cced73f8ed55baa5727524c99278f51d5760bc",
-        "executablePath": "app/src/main/jniLibs/arm64-v8a/libhevsockstun.so",
-        "executableSha256": "47d4df1e79259b409bd0133bdd65c999189c8523c0ae4449a0fc8911369b45ba"
+        "jniPath": "app/src/main/jniLibs/arm64-v8a/libsplatetun.so",
+        "jniSha256": "a289ea0ac12435b870f787fdb5faca05e45ac11812186bea05b796aa92554f9e"
       },
       "armeabi-v7a": {
-        "jniPath": "app/src/main/jniLibs/armeabi-v7a/libhev-socks5-tunnel.so",
-        "jniSha256": "fc65f89c8aa45e02258210af52a03b3a6e6aa7f94da5673a3caa6d0c378bb7dd",
-        "executablePath": "app/src/main/jniLibs/armeabi-v7a/libhevsockstun.so",
-        "executableSha256": "a20b35214c3093f402df43bfbf48c582008d2868e164b3694136ba6258043a60"
+        "jniPath": "app/src/main/jniLibs/armeabi-v7a/libsplatetun.so",
+        "jniSha256": "841639fe4964d1fd0cac5d344c10f11f9e4c8dc973495954e886980596220a34"
+      },
+      "x86": {
+        "jniPath": "app/src/main/jniLibs/x86/libsplatetun.so",
+        "jniSha256": "37c7a87212c5052c00922260a975de823614b5ea2358b8fe7bbac11dd78cdfb1"
       },
       "x86_64": {
-        "jniPath": "app/src/main/jniLibs/x86_64/libhev-socks5-tunnel.so",
-        "jniSha256": "9345a6d686ddf756d3836d80ea8eff2c9bc24884874a2fcde4d28f5f0dc61f0a",
-        "executablePath": "app/src/main/jniLibs/x86_64/libhevsockstun.so",
-        "executableSha256": "a6c19f220bc2b3454372b8c1938b2bafa0f49220959c6a6855ef7c5f01a772c1"
+        "jniPath": "app/src/main/jniLibs/x86_64/libsplatetun.so",
+        "jniSha256": "ab881d0f32032ae11c16350360014feabe4652278ca917e017f3c1b3ff03eaea"
       }
     }
   },
@@ -127,9 +138,84 @@
         "sha256": "c1381cc6d9f9c1a6f30360aeecdc4cce9895ec2da57e26b5bc29625f1010af66",
         "size": 6908080
       },
+      "x86": {
+        "sha256": "82489b66587d416e8b72e01464c83e9c896b6e751c6cfe51b44ca270a53132d0",
+        "size": 6919160
+      },
       "x86_64": {
         "sha256": "82f4a5bf4c1bf88d29cf57286c930a5d66267335da6463675c17435c1a15c04e",
         "size": 7807032
+      }
+    }
+  },
+  "mihomo": {
+    "version": "1.19.34",
+    "source": "https://github.com/MetaCubeX/mihomo/tree/v1.19.34",
+    "license": "GPL-3.0",
+    "refreshScript": "native/install-mihomo.py",
+    "platforms": {
+      "arm64-v8a": {
+        "archive": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-android-arm64-v8-v1.19.34.gz",
+        "path": "app/src/main/jniLibs/arm64-v8a/libmihomo.so",
+        "sha256": "1369bebba2b7a6fe971fe6ece0cb5aa18c81e49c89dd8340f43e5e7583d3da36",
+        "releaseAssetDigest": "sha256:48a71fc6a68e2909587176e0ab7185d8f2fac298fa96ccdacf30ea86ab2359b5",
+        "publishedDigestVerified": true
+      },
+      "armeabi-v7a": {
+        "archive": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-android-armv7-v1.19.34.gz",
+        "path": "app/src/main/jniLibs/armeabi-v7a/libmihomo.so",
+        "sha256": "5047466f174206ef718a505f09652ca8f17c1f126c4a60639dc1208be990c58d",
+        "releaseAssetDigest": "sha256:a4959825f5af98f5a60c7b6ab0d23e766d647d17795315e3ac57b5b5bed918e7",
+        "publishedDigestVerified": true
+      },
+      "x86": {
+        "archive": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-android-386-v1.19.34.gz",
+        "path": "app/src/main/jniLibs/x86/libmihomo.so",
+        "sha256": "f8ec398bd9fa806473d5266fc7b4149b98811e15612578e6e216f0e686a88c1c",
+        "releaseAssetDigest": "sha256:60dcf0884d05dd4418a57d9cd1a8b859a45487aa259174376b49129ad4ea487a",
+        "publishedDigestVerified": true
+      },
+      "x86_64": {
+        "archive": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-android-amd64-v1.19.34.gz",
+        "path": "app/src/main/jniLibs/x86_64/libmihomo.so",
+        "sha256": "070332fedbc1268df6f1d6f329a072b14b1ba8b102cd45465c3681bd12682fed",
+        "releaseAssetDigest": "sha256:99ce9a0226e12c718e749436d7ae0f35300b6e19f757edd09994efd1eab5d2ff",
+        "publishedDigestVerified": true
+      }
+    }
+  },
+  "naiveproxy": {
+    "version": "v154.0.8037.49-5",
+    "source": "https://github.com/klzgrad/naiveproxy/tree/v154.0.8037.49-5",
+    "refreshScript": "native/install-naive.py",
+    "platforms": {
+      "arm64-v8a": {
+        "archive": "https://github.com/klzgrad/naiveproxy/releases/download/v154.0.8037.49-5/naiveproxy-plugin-v154.0.8037.49-5-arm64-v8a.apk",
+        "path": "app/src/main/jniLibs/arm64-v8a/libnaive.so",
+        "sha256": "23f950b4a813a63456070a7780001658da21e059b352f5a441ae8e66e5c97a74",
+        "releaseAssetDigest": "sha256:3a532e6894d87c1fca5c527d3598892627829c76cb5b75ed831555f384841bd0",
+        "publishedDigestVerified": true
+      },
+      "armeabi-v7a": {
+        "archive": "https://github.com/klzgrad/naiveproxy/releases/download/v154.0.8037.49-5/naiveproxy-plugin-v154.0.8037.49-5-armeabi-v7a.apk",
+        "path": "app/src/main/jniLibs/armeabi-v7a/libnaive.so",
+        "sha256": "e9a0268da4b2e1ba6e89fbac3333ea232c041cc6d5ee75bd2bed2854b0cdac14",
+        "releaseAssetDigest": "sha256:9acbf08afea2d35aad492d5312444b6aecd5fafa41f29d794d4821549f330da5",
+        "publishedDigestVerified": true
+      },
+      "x86": {
+        "archive": "https://github.com/klzgrad/naiveproxy/releases/download/v154.0.8037.49-5/naiveproxy-plugin-v154.0.8037.49-5-x86.apk",
+        "path": "app/src/main/jniLibs/x86/libnaive.so",
+        "sha256": "9ea84dd08e162a2f07b9a1d3a73652ac9e4459be5b0bee017755f88fe7e71149",
+        "releaseAssetDigest": "sha256:82742a51d671778d264fefccd6834d40da94755f2eefb96a494fd2dc5b75fb61",
+        "publishedDigestVerified": true
+      },
+      "x86_64": {
+        "archive": "https://github.com/klzgrad/naiveproxy/releases/download/v154.0.8037.49-5/naiveproxy-plugin-v154.0.8037.49-5-x86_64.apk",
+        "path": "app/src/main/jniLibs/x86_64/libnaive.so",
+        "sha256": "e9119426194f256607ed34a0e92abe2c06b7929129c17e36984d6ebfdb1467b4",
+        "releaseAssetDigest": "sha256:af3e8070e882f0008b6511394ae4d3737ece508e9b34abee94cb2f59ddb5e940",
+        "publishedDigestVerified": true
       }
     }
   }

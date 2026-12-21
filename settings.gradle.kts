@@ -1,3 +1,5 @@
+import java.util.Properties
+
 pluginManagement {
     repositories {
         val dependencyCache = gradle.gradleUserHomeDir.resolve("caches/splate-maven")
@@ -53,3 +55,16 @@ dependencyResolutionManagement {
 rootProject.name = "SplateClient"
 include(":app")
 include(":tor-android")
+
+val localIgareckDir = providers.fileContents(layout.settingsDirectory.file("igareck.local.properties"))
+    .asText.map { contents ->
+        Properties().apply { load(contents.reader()) }.getProperty("splateIgareckDir").orEmpty()
+    }
+val igareckDir = providers.gradleProperty("splateIgareckDir").orElse(localIgareckDir)
+    .orNull?.trim()?.takeIf(String::isNotEmpty)
+if (igareckDir != null) {
+    include(":igareck-android")
+    gradle.beforeProject {
+        if (path == ":igareck-android") extensions.extraProperties["splateIgareckDir"] = igareckDir
+    }
+}

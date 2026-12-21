@@ -28,23 +28,24 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'HEV_SOURCES
 $buildArgs = @(
     '-C', $sourceRoot,
     'NDK_PROJECT_PATH=.', 'APP_BUILD_SCRIPT=Android.mk', 'NDK_APPLICATION_MK=Application.mk',
-    'APP_ABI=x86_64 arm64-v8a armeabi-v7a', 'APP_PLATFORM=android-26',
-    'APP_CFLAGS=-O3 -DPKGNAME=com/v2ray/ang/service -DCLSNAME=TProxyService',
+    'APP_ABI=x86 x86_64 arm64-v8a armeabi-v7a', 'APP_PLATFORM=android-26',
+    'APP_CFLAGS=-O3 -DPKGNAME=com/danieldk/splatevpn/vpn -DCLSNAME=SplateTunBridge',
     'APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true', 'REV_ID=d9dca26-splate-app-identity-v1', '-j4'
 )
 & $ndkBuild @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "HEV build failed with exit code $LASTEXITCODE" }
 
 $readelf = Join-Path $NdkPath 'toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe'
-foreach ($abi in @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
-    foreach ($entry in @(@('libhev-socks5-tunnel.so', 'libhev-socks5-tunnel.so'), @('hev-socks5-tunnel-bin', 'libhevsockstun.so'))) {
-        $builtFile = Join-Path $sourceRoot "libs/$abi/$($entry[0])"
+foreach ($abi in @('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64')) {
+    foreach ($fileName in @('libsplatetun.so')) {
+        $builtFile = Join-Path $sourceRoot "libs/$abi/$fileName"
         $segments = (& $readelf -l $builtFile) | Where-Object { $_ -match '^\s*LOAD\s' }
         if (-not $segments -or ($segments | Where-Object { $_ -notmatch '\s0x4000\s*$' })) {
             throw "Missing 16 KiB ELF load-segment alignment: $builtFile"
         }
         if (-not $SkipInstall) {
-            $destination = Join-Path $projectRoot "app/src/main/jniLibs/$abi/$($entry[1])"
+            $destination = Join-Path $projectRoot "app/src/main/jniLibs/$abi/$fileName"
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
             Copy-Item -LiteralPath $builtFile -Destination $destination -Force
             Get-FileHash -LiteralPath $destination -Algorithm SHA256 | Format-List
         }
