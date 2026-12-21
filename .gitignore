@@ -1,6 +1,7 @@
 *.iml
 .gradle
 /local.properties
+/igareck.local.properties
 /.idea/
 .DS_Store
 /build
@@ -18,15 +19,35 @@ local.properties
 .kotlin/
 *.jks
 *.keystore
+signing.properties
 /debug_cfg.json
 /test_cfg.json
 /app_icon_check.png
+/app_screen.png
 /test_preview.png
+/phone_*.png
+/screen_*.png
+/emulator_*.png
+/*_dump.xml
+/test_settings_ui.xml
+__pycache__/
+*.pyc
 
 # Local signing and private build configuration
 /splate-private.properties
 *.p12
 *.aab
 **/build/
-__pycache__/
-*.pyc
+
+# Module build outputs and release artifacts
+/app/release/
+/igareck-android/build/
+/tor-android/build/
+
+# Local agent config, raw screenshots, and promo assets
+/.agents/
+/screenshots_port/
+/TELEGRAM_*.txt
+/TELEGRAM_*.png
+/SplateVPN-*-cover.png
+/RELEASE_BASELINE_*.json
