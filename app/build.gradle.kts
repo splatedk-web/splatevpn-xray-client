@@ -173,17 +173,17 @@ dependencies {
 
     // Gson
     implementation(libs.gson)
-    implementation("com.google.mlkit:translate:17.0.3")
+    implementation(libs.mlkit.translate)
 
     // WorkManager
     implementation(libs.androidx.work.runtime.ktx)
 
     // Offline QR scanner (no Play Services required).
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation(libs.zxing.android.embedded)
     // Embedded Tor and pluggable transports; all processing stays in this app.
     implementation(project(":tor-android"))
-    implementation("com.netzarchitekten:IPtProxy:5.7.0")
-    implementation("com.google.re2j:re2j:1.8")
+    implementation(libs.ipt.proxy)
+    implementation(libs.re2j)
 
     // QR Code Generator (ZXing Core)
     implementation(libs.zxing.core)
@@ -191,11 +191,11 @@ dependencies {
     // OkHttp for robust HTTP/HTTPS redirects and subscription downloading
     implementation(libs.okhttp)
     // Proxy override is confined to the separate SmartDNS verification process.
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
-    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
-    androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+    testImplementation(libs.okhttp.tls)
+    androidTestImplementation(libs.okhttp.tls)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

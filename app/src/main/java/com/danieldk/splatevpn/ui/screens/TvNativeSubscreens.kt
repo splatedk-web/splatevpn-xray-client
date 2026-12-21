@@ -54,8 +54,9 @@ internal fun TvNativeAppsScreen(
     val selectedPackages by viewModel.perAppPackages.collectAsState()
     val context = LocalContext.current
 
-    val userApps by produceState<List<Pair<String, String>>>(emptyList(), context) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    var userApps by remember(context) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(context) {
+        userApps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val pm = context.packageManager
                 pm.getInstalledApplications(0)

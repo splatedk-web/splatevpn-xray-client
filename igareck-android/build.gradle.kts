@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.library")
+    alias(libs.plugins.android.library)
 }
 
 val prepared = rootProject.file(extra["splateIgareckDir"] as String)
