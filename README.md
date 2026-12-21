@@ -7,7 +7,7 @@
 <p align="center"><strong>Русский</strong> · <a href="README.en.md">English</a></p>
 
 <p align="center">
-  VPN-клиент для Android с поддержкой Xray, AmneziaWG и Tor.
+  VPN-клиент для Android и Android TV с поддержкой Xray, Mihomo, AmneziaWG, NaiveProxy, Anti-DPI и Tor.
 </p>
 
 <p align="center">
@@ -23,6 +23,8 @@
   <a href="#протоколы-и-импорт">Протоколы</a> ·
   <a href="#скриншоты">Скриншоты</a> ·
   <a href="#установка">Установка</a> ·
+  <a href="CHANGELOG.md">История изменений</a> ·
+  <a href="PRIVACY_POLICY.md">Конфиденциальность</a> ·
   <a href="https://github.com/splatedk-web/splatevpn-xray-client/issues">Обратная связь</a>
 </p>
 
@@ -37,12 +39,12 @@
 
 <table>
   <tr>
-    <td width="50%"><b>Подключение</b><br />Серверы и подписки, QR-коды, профили AmneziaWG и мосты Tor.</td>
-    <td width="50%"><b>Автоподбор</b><br />Проверка HTTPS через туннель, выбор по задержке или скорости, переключение на резерв.</td>
+    <td width="50%"><b>Подключение</b><br />Серверы и подписки с зеркалами, QR-коды, WARP, AmneziaWG v3, NaiveProxy, Mieru и мосты Tor.</td>
+    <td width="50%"><b>Автоподбор</b><br />Проверка HTTPS через туннель, профили («Игры», «Видео», «Экономия»), горячий резерв и failover.</td>
   </tr>
   <tr>
-    <td><b>Маршрутизация</b><br />Умный маршрут, правила для сайтов и выбор приложений, использующих VPN.</td>
-    <td><b>DNS и управление</b><br />Smart DNS, DoH, уведомления, виджеты, автоподключение и резервные копии.</td>
+    <td><b>Маршрутизация и Anti-DPI</b><br />Умный маршрут, Multi-Egress (разные серверы для приложений), встроенный Anti-DPI и Telegram-прокси.</td>
+    <td><b>Android TV и защита</b><br />ТВ-интерфейс, LAN-веб-пульт, маскировка иконки, PIN/биометрия и зашифрованные бэкапы (AES-256-GCM).</td>
   </tr>
 </table>
 
@@ -52,14 +54,19 @@
 
 | Протокол или режим | Поддержка |
 | --- | --- |
-| VLESS | TLS, Reality и Vision для совместимых конфигураций. |
+| VLESS | TLS, Reality, Vision и XDNS для совместимых конфигураций. |
 | XDrive | Транспорт VLESS через облачные хранилища: Google Drive, S3 и шаблоны API. Импорт готового JSON-профиля. |
 | VMess | Импорт ссылок и настройка профиля. |
 | Trojan | Подключение с TLS. |
 | Shadowsocks | Импорт ссылок `ss://`. |
 | Hysteria2 | Ссылки `hy2://` и `hysteria2://`, Salamander и смена портов. |
-| AmneziaWG / WireGuard | Импорт `.conf`, ссылки `awg://`, `vpn://` и `wireguard://`, редактор профиля. |
-| Tor | Без мостов либо с обычными мостами, obfs4, WebTunnel и Snowflake. |
+| TUIC | Ссылки `tuic://`. |
+| AnyTLS | Ссылки `anytls://`. |
+| NaiveProxy | Ссылки `naive://`, `naive+https://` и `naive+quic://`. |
+| Mieru / ShadowsocksR | Ссылки `mieru://`, `mierus://` и `ssr://` (через ядро Mihomo). |
+| AmneziaWG / WireGuard | Импорт `.conf`, ссылки `awg://`, `vpn://`, `wireguard://` и `wg://`, поддержка AmneziaWG v3 и редактор профиля. |
+| Cloudflare WARP | Ссылки `warp://`, создание бесплатного аккаунта в один клик и использование в цепочках. |
+| Tor | Без мостов либо с обычными мостами, obfs4, WebTunnel, Snowflake и получением свежих мостов через Tor Moat. |
 | SOCKS5 | Импорт ссылок `socks://` и `socks5://`. |
 
 Для профилей Xray доступны TCP, WebSocket, gRPC, XHTTP, XDrive и другие поддерживаемые ядром транспорты. Параметры клиента должны соответствовать настройкам сервера.
@@ -87,6 +94,14 @@ AmneziaWG поддерживает расширенные параметры п�
     <td><img src="docs/screenshots/appearance.png" alt="Темы" width="250" /></td>
   </tr>
 </table>
+
+## Новое в 1.3.4 – 1.3.5
+
+- **Anti-DPI без VPN-сервера:** режим «Только Anti-DPI» в разделе «Серверы» — трафик обрабатывается локально (внешний IP сохраняется). Поддерживаются Android 8–17 и Android TV (режимы «Без Root», Root и Wi-Fi ADB).
+- **Разные серверы для приложений (Multi-Egress):** с Android 10 можно одновременно назначать отдельные VPN-серверы и DNS для выбранных приложений или категорий (YouTube, AI, Telegram, игры) с автоматическим резервированием.
+- **Встроенный прокси для Telegram:** режимы WebSocket и MTProto прямо в приложении, отдельная плитка в шторке и работа напрямую, через Anti-DPI или поверх VPN.
+- **Android TV, маскировка и защита:** отдельный ТВ-интерфейс, диагностика ADB, LAN-веб-пульт с телефона, зашифрованный экспорт/импорт `.splate` на USB (AES-256-GCM + PBKDF2), 4-стрелочный гостевой замок, маскировка иконки (Калькулятор, Заметки, Погода, Система), PIN/биометрия и тревожная кнопка.
+- **Улучшенные настройки и подписки:** режимы «Лёгкий» и «Профи» с закреплением разделов и поиском переключателей, зеркала встроенных подписок (GitLab/jsDelivr) без отправки HWID на публичные ленты, обновление отключённых подписок.
 
 ## Автоподбор серверов
 
@@ -158,9 +173,11 @@ cd splatevpn-xray-client
 
 В Windows PowerShell используйте `.\gradlew.bat assembleDebug`. APK появятся в `app/build/outputs/apk/debug/`.
 
-Чтобы подписать свою release-сборку, укажите `storeFile` (абсолютный путь), `storePassword`, `keyAlias` и `keyPassword` в локальном `splate-private.properties` в корне проекта. Для обычной сборки этот файл не нужен.
+Чтобы подписать свою release-сборку, задайте `splate.signing.storeFile`, `splate.signing.storePassword`, `splate.signing.keyAlias` и `splate.signing.keyPassword` в локальном `local.properties` / Gradle properties либо через переменные окружения `SPLATE_STORE_FILE`, `SPLATE_STORE_PASSWORD`, `SPLATE_KEY_ALIAS`, `SPLATE_KEY_PASSWORD`. Для `release`-сборки также требуется подготовленный модуль Anti-DPI (`scripts/prepare_igareck_android.py` и свойство `splateIgareckDir`).
 
-Стек: Kotlin, Jetpack Compose, Hilt, Room, WorkManager, Xray и hev-socks5-tunnel. Версии и контрольные суммы компонентов указаны в [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
+Восстановление и проверка закреплённых нативных бинарников выполняются скриптами `native/refresh-xray.py` и `native/install-mihomo.py` по контрольным суммам из [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
+
+Стек: Kotlin, Jetpack Compose, Hilt, Room, WorkManager, Xray, Mihomo, NaiveProxy, AmneziaWG, Tor и hev-socks5-tunnel. Версии и контрольные суммы компонентов указаны в [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
 
 </details>
 
@@ -181,6 +198,9 @@ cd splatevpn-xray-client
   </picture>
 </a>
 
-## Лицензии
+## Конфиденциальность, безопасность и лицензии
 
-Собственный код: [Apache License 2.0](LICENSE). Область действия и лицензии сторонних компонентов описаны в [LICENSING.md](LICENSING.md).
+- [Политика конфиденциальности](PRIVACY_POLICY.md)
+- [Политика безопасности (SECURITY.md)](SECURITY.md)
+- [История изменений (CHANGELOG.md)](CHANGELOG.md)
+- Собственный код: [Apache License 2.0](LICENSE). Область действия и лицензии сторонних компонентов описаны в [LICENSING.md](LICENSING.md).

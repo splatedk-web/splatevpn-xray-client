@@ -7,12 +7,12 @@
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
 <p align="center">
-  An Android VPN client with Xray, AmneziaWG and Tor support.
+  An Android and Android TV VPN client with Xray, Mihomo, AmneziaWG, NaiveProxy, Anti-DPI and Tor support.
 </p>
 
 <p align="center">
   <a href="https://github.com/splatedk-web/splatevpn-xray-client/releases"><img src="https://img.shields.io/badge/Download_APK-8B6FD6?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download APK" /></a>
-  <a href="https://splatevpn.wtpn.pro/"><img src="https://img.shields.io/badge/Website-303545?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
+  <a href="https://spl-project.cyou/"><img src="https://img.shields.io/badge/Website-303545?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
   <a href="https://t.me/splatevpn"><img src="https://img.shields.io/badge/Telegram-2AABEE?style=for-the-badge&amp;logo=telegram&amp;logoColor=white" alt="Telegram" /></a>
   <a href="https://www.donationalerts.com/r/danieldkgt"><img src="https://img.shields.io/badge/Support-D65C78?style=for-the-badge" alt="Support the project" /></a>
 </p>
@@ -23,6 +23,8 @@
   <a href="#protocols-and-import">Protocols</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#installation">Installation</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="PRIVACY_POLICY.md">Privacy</a> ·
   <a href="https://github.com/splatedk-web/splatevpn-xray-client/issues">Feedback</a>
 </p>
 
@@ -37,12 +39,12 @@
 
 <table>
   <tr>
-    <td width="50%"><b>Connections</b><br />Servers and subscriptions, QR codes, AmneziaWG profiles and Tor bridges.</td>
-    <td width="50%"><b>Automatic selection</b><br />HTTPS checks through each tunnel, selection by latency or speed, and failover.</td>
+    <td width="50%"><b>Connections</b><br />Servers and mirrored subscriptions, QR codes, WARP, AmneziaWG v3, NaiveProxy, Mieru and Tor bridges.</td>
+    <td width="50%"><b>Automatic selection</b><br />HTTPS tunnel checks, profiles (Gaming, Video, Saver), hot standby and failover.</td>
   </tr>
   <tr>
-    <td><b>Routing</b><br />Smart routing, site rules and per-app VPN settings.</td>
-    <td><b>DNS and controls</b><br />Smart DNS, DoH, notifications, widgets, automatic connection and backups.</td>
+    <td><b>Routing &amp; Anti-DPI</b><br />Smart routing, Multi-Egress (per-app servers), built-in Anti-DPI and Telegram proxy.</td>
+    <td><b>Android TV &amp; Privacy</b><br />TV interface, LAN web remote, icon disguise, PIN/biometric lock and encrypted backups (AES-256-GCM).</td>
   </tr>
 </table>
 
@@ -52,14 +54,19 @@ Connect using your own server, a subscription, built-in sources or the Tor netwo
 
 | Protocol or mode | Support |
 | --- | --- |
-| VLESS | TLS, Reality and Vision for compatible configurations. |
+| VLESS | TLS, Reality, Vision and XDNS for compatible configurations. |
 | XDrive | VLESS transport over cloud storage: Google Drive, S3 and API templates. Imports a complete JSON profile. |
 | VMess | Connection links and profile editing. |
 | Trojan | Connections with TLS. |
 | Shadowsocks | `ss://` links. |
 | Hysteria2 | `hy2://` and `hysteria2://` links, Salamander and port hopping. |
-| AmneziaWG / WireGuard | `.conf` import, `awg://`, `vpn://` and `wireguard://` links, and a profile editor. |
-| Tor | Direct connections or bridges using vanilla Tor, obfs4, WebTunnel and Snowflake. |
+| TUIC | `tuic://` links. |
+| AnyTLS | `anytls://` links. |
+| NaiveProxy | `naive://`, `naive+https://` and `naive+quic://` links. |
+| Mieru / ShadowsocksR | `mieru://`, `mierus://` and `ssr://` links (powered by Mihomo). |
+| AmneziaWG / WireGuard | `.conf` import, `awg://`, `vpn://`, `wireguard://` and `wg://` links, AmneziaWG v3 and a profile editor. |
+| Cloudflare WARP | `warp://` links, one-click free account setup and chaining support. |
+| Tor | Direct connections or bridges using vanilla Tor, obfs4, WebTunnel, Snowflake and fresh bridge fetching via Tor Moat. |
 | SOCKS5 | `socks://` and `socks5://` links. |
 
 Xray profiles can use TCP, WebSocket, gRPC, XHTTP, XDrive and other transports supported by the core. Client settings must match the server configuration.
@@ -87,6 +94,14 @@ AmneziaWG supports extended profile parameters and `vpn://` links containing a B
     <td><img src="docs/screenshots/appearance.png" alt="Themes" width="250" /></td>
   </tr>
 </table>
+
+## Highlights in 1.3.4 – 1.3.5
+
+- **Standalone Anti-DPI mode:** choose the Anti-DPI tab in Servers to process traffic locally without a VPN server (keeps your ISP IP). Works on Android 8–17 and Android TV (rootless, Root, and Wi-Fi ADB modes).
+- **Per-app servers (Multi-Egress):** on Android 10+, route individual apps or categories (YouTube, AI, Telegram, games) through separate VPN servers and DNS simultaneously with failover.
+- **Built-in Telegram proxy:** WebSocket and MTProto proxy with a Quick Settings tile; runs directly, over Anti-DPI, or chained through the active VPN.
+- **Android TV, disguise & security:** dedicated TV layout, ADB diagnostics, phone-browser LAN web remote, password-encrypted `.splate` USB backups (AES-256-GCM + PBKDF2), 4-arrow guest lock, launcher disguise (Calculator, Notes, Weather, System), PIN/biometric lock, and panic button.
+- **Refreshed settings & subscriptions:** Simple and Pro modes with pinned sections and interactive search, mirrored built-in feeds (GitLab/jsDelivr) without sending HWID to public feeds, and background updates for disabled subscriptions.
 
 ## Automatic server selection
 
@@ -158,9 +173,11 @@ cd splatevpn-xray-client
 
 On Windows PowerShell, use `.\gradlew.bat assembleDebug`. APKs are written to `app/build/outputs/apk/debug/`.
 
-To sign a release build, set `storeFile` (absolute path), `storePassword`, `keyAlias`, and `keyPassword` in a local `splate-private.properties` file at the project root. Debug builds work without this file.
+To sign a release build, set `splate.signing.storeFile`, `splate.signing.storePassword`, `splate.signing.keyAlias`, and `splate.signing.keyPassword` in `local.properties` / Gradle properties, or via environment variables `SPLATE_STORE_FILE`, `SPLATE_STORE_PASSWORD`, `SPLATE_KEY_ALIAS`, and `SPLATE_KEY_PASSWORD`. Release builds also require the prepared Anti-DPI module (`scripts/prepare_igareck_android.py` and `splateIgareckDir`).
 
-Stack: Kotlin, Jetpack Compose, Hilt, Room, WorkManager, Xray and hev-socks5-tunnel. Component versions and checksums are listed in [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
+Pinned native binaries can be restored and verified with `native/refresh-xray.py` and `native/install-mihomo.py` against the checksums in [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
+
+Stack: Kotlin, Jetpack Compose, Hilt, Room, WorkManager, Xray, Mihomo, NaiveProxy, AmneziaWG, Tor and hev-socks5-tunnel. Component versions and checksums are listed in [NATIVE_COMPONENTS.json](NATIVE_COMPONENTS.json).
 
 </details>
 
@@ -181,6 +198,9 @@ When opening an [issue](https://github.com/splatedk-web/splatevpn-xray-client/is
   </picture>
 </a>
 
-## Licenses
+## Privacy, security and licenses
 
-Original code: [Apache License 2.0](LICENSE). Its scope and third-party licenses are described in [LICENSING.md](LICENSING.md).
+- [Privacy Policy](PRIVACY_POLICY.md)
+- [Security Policy (SECURITY.md)](SECURITY.md)
+- [Changelog (CHANGELOG.md)](CHANGELOG.md)
+- Original code: [Apache License 2.0](LICENSE). Its scope and third-party licenses are described in [LICENSING.md](LICENSING.md).
