@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an improvement or new feature for SplateVPN
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / Платформа
+      multiple: true
+      options:
+        - Phone
+        - Tablet
+        - Android TV
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Какую задачу решаем
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / Предлагаемое решение
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / Альтернативы (optional)

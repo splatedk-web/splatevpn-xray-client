@@ -1,0 +1,80 @@
+name: Bug report
+description: Report a bug or connection issue in SplateVPN
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! **Не прикладывайте** ключи, UUID, пароли и приватные ссылки подписок.
+        Thanks for reporting! **Do not include** private keys, UUIDs, passwords, or private subscription URLs.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version / Версия APK
+      placeholder: "1.3.5 (arm64-v8a / universal)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android version & device / Версия Android и устройство
+      placeholder: "Android 15, Pixel 8 / Android TV 12"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Protocol / Mode / Протокол или режим
+      options:
+        - VLESS (TLS / Reality / Vision / XHTTP / XDrive / XDNS)
+        - VMess / Trojan / Shadowsocks
+        - Hysteria2
+        - AmneziaWG / WireGuard / WARP
+        - TUIC / AnyTLS / NaiveProxy
+        - Mieru / ShadowsocksR (Mihomo)
+        - Tor
+        - Anti-DPI only
+        - Telegram Proxy (WS / MTProto)
+        - Other / Другое
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network type / Тип сети
+      options:
+        - Wi-Fi
+        - Mobile data / Мобильная сеть
+        - Ethernet (Android TV)
+        - Mixed / Переключение Wi-Fi ↔ Mobile
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Шаги воспроизведения
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs Actual / Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs / Обезличенные логи (optional)
+      render: text
+  - type: checkboxes
+    id: privacy-check
+    attributes:
+      label: Privacy check / Проверка приватности
+      options:
+        - label: I removed private keys, UUIDs, passwords, and private subscription links / Я удалил ключи, UUID, пароли и приватные ссылки
+          required: true

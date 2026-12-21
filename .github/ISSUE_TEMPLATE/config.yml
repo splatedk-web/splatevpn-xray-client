@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases / Скачать APK
+    url: https://github.com/splatedk-web/splatevpn-xray-client/releases
+    about: Latest APK builds and release notes
+  - name: Telegram
+    url: https://t.me/splatevpn
+    about: News, releases, and community support
