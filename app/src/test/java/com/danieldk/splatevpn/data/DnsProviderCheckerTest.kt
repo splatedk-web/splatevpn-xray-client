@@ -14,6 +14,21 @@ class DnsProviderCheckerTest {
         this[2] = 0x81.toByte(); this[3] = 0x80.toByte(); this[7] = 1
     } + byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192.toByte(), 0, 2, 1)
 
+    @Test fun ipv6QuestionRequiresPublicAaaaRecord() {
+        val q = DnsProbeWire.query(29, true)
+        val aaaa = answer(q).dropLast(14).toByteArray() + byteArrayOf(0,28,0,1,0,0,0,10,0,16) +
+            java.net.InetAddress.getByName("2001:db8::1").address
+        assertEquals(10L, DnsProbeWire.ttl(aaaa, 29, true))
+        assertNull(DnsProbeWire.ttl(aaaa, 29))
+        assertNull(DnsProbeWire.ttl(aaaa.clone().also { it[it.size - 16] = 0xfc.toByte() }, 29, true))
+    }
+    @Test fun ttlAndSuspiciousAnswers() {
+        val response = answer(DnsProbeWire.query(72))
+        assertEquals(60L, DnsProbeWire.ttl(response, 72))
+        for (ip in listOf(byteArrayOf(127,0,0,1), byteArrayOf(10,0,0,1), byteArrayOf(0,0,0,0))) {
+            assertFalse(DnsProbeWire.valid(response.clone().also { ip.copyInto(it, it.size - 4) }, 72))
+        }
+    }
     @Test fun acceptsAResponseAndRejectsWrongIdsErrorsAndTruncation() {
         val query = DnsProbeWire.query(1234)
         val good = answer(query)
@@ -76,6 +91,24 @@ class DnsProviderCheckerTest {
             request.cancelAndJoin()
             assertTrue(closed.await(2, TimeUnit.SECONDS))
             responder.await()
+        }
+    }
+
+    @Test fun resolveHostWithFallbackPrefersLiveDnsAndFallsBackToBootstrapIpv4OnFailure() {
+        val checker = DnsProviderChecker()
+        val liveAddress = java.net.InetAddress.getByName("203.0.113.10")
+        val resolvedLive = checker.resolveHostWithFallback("dns.dns-ai.ru") { listOf(liveAddress) }
+        assertEquals(listOf("203.0.113.10"), resolvedLive.map { it.hostAddress })
+
+        val resolvedFallback = checker.resolveHostWithFallback("dns.dns-ai.ru") {
+            throw java.net.UnknownHostException("simulated DNS failure")
+        }
+        assertEquals(SmartDnsProviders.forAi("dns_ai").bootstrapIpv4, resolvedFallback.map { it.hostAddress })
+
+        assertThrows(java.net.UnknownHostException::class.java) {
+            checker.resolveHostWithFallback("unknown.example") {
+                throw java.net.UnknownHostException("unknown.example")
+            }
         }
     }
 }

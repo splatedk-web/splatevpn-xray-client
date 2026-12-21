@@ -86,6 +86,12 @@ class BackupManager @Inject constructor(
                 "lan_auth_enabled" to settingsManager.isLanAuthenticationEnabled(),
                 "routing_mode" to settingsManager.getRoutingMode(),
                 "routing_region" to settingsManager.getRoutingRegion(),
+                "vpn_mtu_auto" to settingsManager.autoMtuEnabled(),
+                "egress_servers" to settingsManager.getMultiEgressConfig().let {
+                    mapOf("ai" to it.aiServerId, "video" to it.videoServerId, "discord" to it.discordServerId,
+                        "telegram" to it.telegramServerId, "streaming" to it.streamingServerId)
+                },
+                "egress_reserves" to settingsManager.readReserves(),
                 "mtu" to settingsManager.getMtu(),
                 "glass_transparency" to settingsManager.getGlassTransparency(),
                 "glass_blur_enabled" to settingsManager.getGlassBlurEnabled(),
@@ -101,6 +107,7 @@ class BackupManager @Inject constructor(
                 "fake_dns" to settingsManager.isFakeDns(),
                 "enable_sniffing" to settingsManager.isEnableSniffing(),
                 "route_only_sniffing" to settingsManager.isRouteOnlySniffing(),
+                "dns_auto_recovery" to settingsManager.isDnsRecoveryEnabled(),
                 "dns_provider" to settingsManager.getDnsProvider(),
                 "ping_mode" to settingsManager.getPingMode(),
                 "bypass_ai" to settingsManager.isBypassAi(),
@@ -116,7 +123,8 @@ class BackupManager @Inject constructor(
                 "balancer_cooldown_seconds" to settingsManager.getBalancerPreferences().cooldownSeconds,
                 "balancer_improvement_percent" to settingsManager.getBalancerPreferences().improvementPercent,
                 "balancer_metric" to settingsManager.getBalancerPreferences().metric.name,
-                "balancer_goal" to settingsManager.getBalancerPreferences().goal.name,
+                "balancer_goals" to settingsManager.getBalancerPreferences().goals.map { it.name },
+                "balancer_preferred_country" to settingsManager.getBalancerPreferences().preferredCountry,
                 "balancer_warm_standby" to settingsManager.getBalancerPreferences().warmStandby,
                 "balancer_speed_budget_mib" to settingsManager.getBalancerPreferences().speedBudgetMiB,
                 "auto_connect_on_boot" to settingsManager.isAutoConnectOnBoot(),
@@ -125,13 +133,21 @@ class BackupManager @Inject constructor(
                 "subscription_hwid_v1" to settingsManager.subscriptionHwidOverridesJson(),
                 "subscription_ua_overrides_v1" to settingsManager.subscriptionUserAgentsJson(),
                 "tls_fragment_enabled" to settingsManager.isTlsFragmentEnabled(),
-                "connection_profiles_v1" to settingsManager.connectionProfilesJson(),
+                "connection_profiles_v1" to if (password != null) {
+                    settingsManager.connectionProfilesJson()
+                } else {
+                    ConnectionProfiles.redactSecretsFromJson(settingsManager.connectionProfilesJson())
+                },
                 "advanced_routes_v1" to settingsManager.advancedRoutingJson(),
-                "disabled_server_ids" to settingsManager.getDisabledServerIds().sorted().joinToString("\n")
+                "disabled_server_ids" to settingsManager.getDisabledServerIds().sorted().joinToString("\n"),
+                "favorite_server_ids" to settingsManager.getFavoriteServerIds().sorted().joinToString("\n")
             )
             settingsMap.putAll(settingsManager.getNotificationPreferences().values())
-            // LAN credentials and Tor configuration travel only in an authenticated encrypted envelope.
-            if (password != null) settingsMap["lan_password"] = settingsManager.getLanPassword()
+            // LAN credentials, custom HWID profiles and Tor configuration travel only in an authenticated encrypted envelope.
+            if (password != null) {
+                settingsMap["lan_password"] = settingsManager.getLanPassword()
+                settingsMap["subscription_hwid_profiles_v1"] = settingsManager.subscriptionDeviceProfilesJson()
+            }
 
             val backup = BackupData(
                 servers = servers,
@@ -155,6 +171,28 @@ class BackupManager @Inject constructor(
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка экспорта резервной копии", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun isBackupEncrypted(uri: Uri): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val jsonContent = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (output.size() <= MAX_BACKUP_BYTES * 2) {
+                    val count = stream.read(buffer, 0, minOf(buffer.size, MAX_BACKUP_BYTES * 2 + 1 - output.size()))
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                val bytes = output.toByteArray()
+                require(bytes.size <= MAX_BACKUP_BYTES * 2) { "Backup exceeds 16 MB" }
+                bytes.toString(Charsets.UTF_8)
+            } ?: error("Could not open backup")
+            Result.success(BackupCipher.isEncrypted(jsonContent))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }
@@ -193,12 +231,12 @@ class BackupManager @Inject constructor(
                             serverDao.insertServers(backup.servers.map { it.copy(isSelected = it.id == selectedId) })
                             if (selectedId != null) serverDao.setActiveServer(selectedId)
                             settingsManager.setSelectedServerName(serverDao.getSelectedServerSync()?.name.orEmpty())
+                            val importedAppPackages = if (mode == ImportMode.REPLACE) backup.perAppPackages.toSet()
+                                else settingsManager.getPerAppPackages() + backup.perAppPackages
                             if (mode == ImportMode.REPLACE) {
-                                settingsManager.setPerAppPackages(backup.perAppPackages.toSet())
                                 settingsManager.saveCustomRoutes(backup.customRoutes.filter { it.size >= 2 }.map { it[0] to it[1] })
                             } else {
                                 // Merge keeps local selections/rules; Replace restores empty lists too.
-                                settingsManager.setPerAppPackages(settingsManager.getPerAppPackages() + backup.perAppPackages)
                                 backup.customRoutes.forEach { if (it.size >= 2) settingsManager.setCustomRoute(it[0], it[1]) }
                             }
                             if (mode == ImportMode.REPLACE && "advanced_routes_v1" !in backup.settings) settingsManager.storeAdvancedRouting("[]")
@@ -206,10 +244,17 @@ class BackupManager @Inject constructor(
                             (backup.settings["subscription_hwid_v1"] as? String)?.let {
                                 settingsManager.storeSubscriptionHwidOverrides(it, merge = mode == ImportMode.MERGE)
                             }
+                            if (mode == ImportMode.REPLACE && "subscription_hwid_profiles_v1" !in backup.settings) {
+                                settingsManager.storeSubscriptionDeviceProfiles("{}")
+                            }
+                            (backup.settings["subscription_hwid_profiles_v1"] as? String)?.let {
+                                settingsManager.storeSubscriptionDeviceProfiles(it, merge = mode == ImportMode.MERGE)
+                            }
                             (backup.settings["subscription_ua_overrides_v1"] as? String)?.let {
                                 settingsManager.storeSubscriptionUserAgents(it, backup.subscriptions.takeIf { mode == ImportMode.MERGE })
                             }
                             applySettings(backup, mode)
+                            settingsManager.setPerAppPackages(importedAppPackages)
                             backup.torSettings?.let { tor ->
                                 requireNotNull(torRepository) { "Tor configuration storage is unavailable" }.save(tor)
                             }
@@ -320,6 +365,18 @@ class BackupManager @Inject constructor(
 
                     "routing_mode" -> toStringValue(value)?.let { settingsManager.setRoutingMode(it) }
                     "routing_region" -> toStringValue(value)?.let(settingsManager::setRoutingRegion)
+                    "vpn_mtu_auto" -> toBoolean(value)?.let(settingsManager::setAutoMtu)
+                    "egress_servers" -> (value as? Map<*, *>)?.let { servers ->
+                        fun id(key: String) = (servers[key] as? String).orEmpty()
+                        settingsManager.setMultiEgressConfig(MultiEgressConfig(
+                            id("ai"), id("video"), id("discord"), id("telegram"), id("streaming")))
+                    }
+                    "egress_reserves" -> (value as? Map<*, *>)?.let { entries ->
+                        settingsManager.setReserves(entries.entries.mapNotNull {
+                            val key = it.key as? String ?: return@mapNotNull null
+                            key to (it.value as? String ?: return@mapNotNull null)
+                        }.toMap())
+                    }
                     "mtu" -> (value as? Number)?.toInt()?.let(settingsManager::setMtu)
                     "glass_blur_enabled" -> toBoolean(value)?.let { settingsManager.setGlassBlurEnabled(it) }
                     "ui_animations_enabled" -> toBoolean(value)?.let(settingsManager::setUiAnimationsEnabled)
@@ -342,6 +399,7 @@ class BackupManager @Inject constructor(
                     "fake_dns" -> toBoolean(value)?.let { settingsManager.setFakeDns(it) }
                     "enable_sniffing" -> toBoolean(value)?.let { settingsManager.setEnableSniffing(it) }
                     "route_only_sniffing" -> toBoolean(value)?.let { settingsManager.setRouteOnlySniffing(it) }
+                    "dns_auto_recovery" -> toBoolean(value)?.let { settingsManager.setDnsRecoveryEnabled(it) }
                     "dns_provider" -> toStringValue(value)?.let { settingsManager.setDnsProvider(it) }
                     "ping_mode" -> toStringValue(value)?.let { settingsManager.setPingMode(it) }
                     "bypass_ai" -> toBoolean(value)?.let { settingsManager.setBypassAi(it) }
@@ -358,6 +416,7 @@ class BackupManager @Inject constructor(
                     "connection_profiles_v1" -> toStringValue(value)?.let { settingsManager.storeConnectionProfiles(it) }
                     "advanced_routes_v1" -> toStringValue(value)?.let { settingsManager.storeAdvancedRouting(it) }
                     "disabled_server_ids" -> toStringValue(value)?.let { raw -> settingsManager.storeDisabledServerIds(raw.lineSequence().filter { it.isNotBlank() }.toSet()) }
+                    "favorite_server_ids" -> toStringValue(value)?.let { raw -> settingsManager.storeFavoriteServerIds(raw.lineSequence().filter { it.isNotBlank() }.toSet()) }
                 }
             }
 
@@ -375,7 +434,14 @@ class BackupManager @Inject constructor(
                 cooldownSeconds = balancerInt("balancer_cooldown_seconds", previous.cooldownSeconds),
                 improvementPercent = balancerInt("balancer_improvement_percent", previous.improvementPercent),
                 metric = runCatching { BalancerMetric.valueOf(toStringValue(backup.settings["balancer_metric"]).orEmpty()) }.getOrDefault(previous.metric),
-                goal = runCatching { BalancerGoal.valueOf(toStringValue(backup.settings["balancer_goal"]).orEmpty()) }.getOrDefault(previous.goal),
+                goals = when {
+                    backup.settings["balancer_goals"] is Collection<*> -> BalancerPreferences.parseGoals(
+                        (backup.settings["balancer_goals"] as Collection<*>).filterIsInstance<String>())
+                    backup.settings.containsKey("balancer_goal") -> BalancerPreferences.parseGoals(
+                        listOf(toStringValue(backup.settings["balancer_goal"]).orEmpty()))
+                    else -> previous.goals
+                },
+                preferredCountry = toStringValue(backup.settings["balancer_preferred_country"]) ?: previous.preferredCountry,
                 warmStandby = toBoolean(backup.settings["balancer_warm_standby"]) ?: previous.warmStandby,
                 speedBudgetMiB = balancerInt("balancer_speed_budget_mib", previous.speedBudgetMiB)
             ))

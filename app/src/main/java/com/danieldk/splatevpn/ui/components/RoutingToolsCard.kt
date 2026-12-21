@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wifi
 import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -56,19 +58,43 @@ internal fun RoutingToolsCard(viewModel: MainViewModel) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AdvancedRoutingCard(viewModel)
         GlassSettingsCard {
-        Text(r.getString(R.string.network_profiles_title), style = MaterialTheme.typography.titleMedium)
-        GlassSettingsHelp(r.getString(R.string.network_profiles_help))
+        SplateCardHeader(
+            icon = Icons.Default.Wifi,
+            title = r.getString(R.string.network_profiles_title),
+            subtitle = r.getString(R.string.network_profiles_help)
+        )
         listOf("wifi" to R.string.network_wifi, "cellular" to R.string.network_cellular).forEach { (key, title) ->
-            Text("${r.getString(title)}: ${bindings[key]?.takeIf { it.isNotBlank() } ?: r.getString(R.string.network_no_binding)}")
-            Row {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(cornerRadius = 12)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.getString(title), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        bindings[key]?.takeIf { it.isNotBlank() } ?: r.getString(R.string.network_no_binding),
+                        color = if (!bindings[key].isNullOrBlank()) colors.accentCyan else colors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
                 TextButton(onClick = { network = key }) { Text(r.getString(R.string.network_bind)) }
-                if (!bindings[key].isNullOrBlank()) TextButton(onClick = { scope.launch { viewModel.bindNetworkProfile(key, null, "") } }) { Text(r.getString(R.string.network_remove)) }
+                if (!bindings[key].isNullOrBlank()) {
+                    IconButton(onClick = { scope.launch { viewModel.bindNetworkProfile(key, null, "") } }) {
+                        Icon(Icons.Default.DeleteOutline, r.getString(R.string.network_remove), tint = colors.accentCrimson)
+                    }
+                }
             }
         }
         }
         GlassSettingsCard {
-        Text(r.getString(R.string.rules_sites), style = MaterialTheme.typography.titleMedium)
-        GlassSettingsHelp(r.getString(R.string.site_rules_help))
+        SplateCardHeader(
+            icon = Icons.Default.Public,
+            title = r.getString(R.string.rules_sites),
+            subtitle = r.getString(R.string.site_rules_help)
+        )
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             OutlinedTextField(target, { target = it.take(253); inspected = false; error = null }, modifier = Modifier.fillMaxWidth(),
                 label = { Text(r.getString(R.string.route_domain)) }, singleLine = true,
@@ -143,13 +169,41 @@ internal fun RoutingToolsCard(viewModel: MainViewModel) {
         }
     }
     network?.let { selected ->
-        AlertDialog(onDismissRequest = { network = null }, title = { Text(r.getString(R.string.network_bind)) },
-            text = { Column {
-                if (profiles.isEmpty()) Text(r.getString(R.string.network_no_profiles))
-                profiles.forEach { profile -> TextButton(onClick = {
-                    scope.launch { viewModel.bindNetworkProfile(selected, profile.id, profile.name) }
-                    network = null
-                }) { Text(profile.name) } }
-            } }, confirmButton = { TextButton(onClick = { network = null }) { Text(strings.close) } })
+        val colors = LocalAppThemeColors.current
+        AlertDialog(
+            onDismissRequest = { network = null },
+            title = {
+                SplateDialogHeader(
+                    title = r.getString(R.string.network_bind),
+                    subtitle = r.getString(if (selected == "wifi") R.string.network_wifi else R.string.network_cellular),
+                    icon = Icons.Default.Wifi,
+                    accent = colors.accentCyan,
+                    onClose = { network = null }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (profiles.isEmpty()) {
+                        SplateDialogInsetCard {
+                            Text(r.getString(R.string.network_no_profiles), color = colors.textSecondary, fontSize = 12.5.sp)
+                        }
+                    } else {
+                        profiles.forEach { profile ->
+                            SplateDialogOptionRow(
+                                title = profile.name,
+                                icon = Icons.Default.Tune,
+                                accent = colors.accentCyan,
+                                showChevron = true,
+                                onClick = {
+                                    scope.launch { viewModel.bindNetworkProfile(selected, profile.id, profile.name) }
+                                    network = null
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { network = null }) { Text(strings.close) } }
+        )
     }
 }

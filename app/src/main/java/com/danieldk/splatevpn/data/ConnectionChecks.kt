@@ -32,7 +32,7 @@ internal fun classifyHttp(code: Int): CheckOutcome = when (code) {
 internal suspend fun checkHttp(client: OkHttpClient, name: String, url: String, connectivity: Boolean = false): CheckResult =
     suspendCancellableCoroutine { continuation ->
         val start = System.nanoTime()
-        val call = client.newCall(Request.Builder().url(url).header("User-Agent", "SplateVPN/ConnectivityCheck").build())
+        val call = client.newAsyncCall(Request.Builder().url(url).header("User-Agent", "SplateVPN/ConnectivityCheck").build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -57,6 +57,7 @@ internal suspend fun checkHttp(client: OkHttpClient, name: String, url: String, 
 @Singleton
 class ConnectionChecks @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val logs: AppLogManager,
     private val vpn: VpnStatusManager
 ) {
     private val _services = MutableStateFlow(CheckRun())
@@ -65,9 +66,9 @@ class ConnectionChecks @Inject constructor(
     val diagnostics = _diagnostics.asStateFlow()
     private val servicesMutex = Mutex()
     private val diagnosticsMutex = Mutex()
-    private val client = OkHttpClient.Builder()
+    private val client by lazy { com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
+        .callTimeout(8, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build() }
 
     companion object {
         val targets = listOf(
@@ -87,7 +88,7 @@ class ConnectionChecks @Inject constructor(
     private suspend fun http(name: String, url: String, connectivity: Boolean = false): CheckResult =
         try {
             NetworkAccessPolicy.withChecks(context) {
-                checkHttp(com.danieldk.splatevpn.vpn.LocalProxyAccess.client(client), name, url, connectivity)
+                checkHttp(com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client), name, url, connectivity)
             }
         } catch (_: WifiRequiredException) { CheckResult(name, CheckOutcome.SKIPPED, "wifi_required") }
 
@@ -130,20 +131,21 @@ class ConnectionChecks @Inject constructor(
         }
     }
 
-    suspend fun diagnose(node: ServerNode?) {
+    suspend fun diagnose(node: ServerNode?, tor: Boolean) {
         if (!diagnosticsMutex.tryLock()) return
         try {
             if (_diagnostics.value.running) return
             _diagnostics.value = CheckRun(running = true)
-            fun add(result: CheckResult) { _diagnostics.value = _diagnostics.value.copy(results = _diagnostics.value.results + result) }
+            fun add(result: CheckResult) {
+                _diagnostics.value = _diagnostics.value.copy(results = _diagnostics.value.results + result)
+                val elapsed = result.elapsedMs?.let { " (${it} ms)" }.orEmpty()
+                logs.log("Diagnostics", "${result.name}: ${result.outcome} · ${result.detail}$elapsed",
+                    if (result.outcome == CheckOutcome.FAILED) "WARN" else "INFO")
+            }
+            logs.i("Diagnostics", "Проверка соединения · ${if (tor) "Tor" else node?.protocol ?: "VPN"}")
             try {
                 NetworkAccessPolicy.requireChecks(context)
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                val network = cm.activeNetwork?.takeIf {
-                    val caps = cm.getNetworkCapabilities(it)
-                    caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
+                val network = NetworkAccessPolicy.physicalNetwork(context)
                 add(CheckResult("network", if (network != null) CheckOutcome.OK else CheckOutcome.FAILED,
                     if (network != null) "network_ok" else "network_missing"))
                 if (network != null) {
@@ -154,7 +156,11 @@ class ConnectionChecks @Inject constructor(
                         catch (e: CancellationException) { throw e } catch (_: Exception) { false }
                     add(CheckResult("dns", if (dns) CheckOutcome.OK else CheckOutcome.FAILED, if (dns) "dns_ok" else "dns_failed"))
                 } else add(CheckResult("dns", CheckOutcome.SKIPPED, "network_missing"))
-                if (node != null && network != null) {
+                val udpTransport = node?.protocol?.lowercase() in setOf("wireguard", "awg", "warp", "hysteria2", "hy2", "tuic") ||
+                    node?.network.equals("quic", ignoreCase = true)
+                if (tor || udpTransport) {
+                    add(CheckResult("server", CheckOutcome.SKIPPED, if (tor) "tor_circuit" else "udp_transport"))
+                } else if (node != null && network != null) {
                     val socket = network.socketFactory.createSocket()
                     val ping = try {
                         NetworkAccessPolicy.withChecks(context) { BoundedNetworkTask.run(5000, onCancel = { socket.close() }) {
@@ -180,10 +186,11 @@ class ConnectionChecks @Inject constructor(
                 _diagnostics.value = _diagnostics.value.copy(cancelled = true)
                 throw e
             } catch (_: WifiRequiredException) {
-                add(CheckResult("network", CheckOutcome.SKIPPED, "wifi_required"))
+                add(CheckResult("policy", CheckOutcome.SKIPPED, "wifi_required"))
             } catch (_: Exception) {
                 add(CheckResult("HTTPS", CheckOutcome.FAILED, "network"))
             } finally {
+                logs.i("Diagnostics", if (_diagnostics.value.cancelled) "Проверка остановлена" else "Проверка завершена")
                 _diagnostics.value = _diagnostics.value.copy(running = false, completedAt = System.currentTimeMillis())
             }
         } finally {

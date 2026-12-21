@@ -9,6 +9,20 @@ class SubscriptionRetentionTest {
         ServerNode(id, id, "vless", address, 443, uuid = "key", subId = "sub")
     private fun verified(id: String) = node(id).copy(lastVerifiedAt = now - 1000, ping = 50)
 
+    @Test fun shuffledLargeFeedWritesOnlyChangedRows() {
+        val old = (1..5000).map { verified(it.toString()) }
+        val incoming = old.reversed().map { it.copy(id = "new-${it.id}", ping = 0) }
+        val merged = SubscriptionNodeMerger.merge(old, incoming, true, now)
+        val unchanged = SubscriptionNodeMerger.changes(old, merged)
+        assertTrue(unchanged.writes.isEmpty())
+        assertTrue(unchanged.removedIds.isEmpty())
+        val renamed = merged[1].copy(name = "Renamed")
+        val added = node("new")
+        val diff = SubscriptionNodeMerger.changes(old, merged.drop(2) + renamed + added)
+        assertEquals(listOf("5000"), diff.removedIds)
+        assertEquals(listOf(renamed, added), diff.writes)
+    }
+
     @Test fun removedHttpVerifiedNodeIsRetainedButTcpLatencyAloneIsNotEvidence() {
         val old = verified("working").copy(isSelected = true)
         val tcpOnly = node("tcp-only").copy(ping = 1)

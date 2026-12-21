@@ -11,6 +11,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.danieldk.splatevpn.data.BackupManager
 import com.danieldk.splatevpn.data.DeviceTransferManager
 import com.danieldk.splatevpn.data.WebDavSettings
@@ -243,26 +248,45 @@ fun DeviceTransferSettingsCard(manager: DeviceTransferManager, webDav: WebDavSyn
         if (shareDialogOpen) {
             AlertDialog(
                 onDismissRequest = { shareDialogOpen = false },
-                title = { Text(strings.localized("Поделиться конфигурацией", "Share configuration")) },
+                title = {
+                    SplateDialogHeader(
+                        title = strings.localized("Поделиться конфигурацией", "Share configuration"),
+                        icon = Icons.Default.Share,
+                        accent = colors.accentCyan,
+                        onClose = { shareDialogOpen = false }
+                    )
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(strings.localized("Задайте пароль шифрования (от 8 символов) или оставьте поле пустым для обычного JSON-файла.",
-                            "Enter an encryption password (8+ characters) or leave blank for a plain JSON file."), color = colors.textSecondary)
+                        Text(
+                            text = strings.localized(
+                                "Задайте пароль шифрования (от 8 символов) или оставьте поле пустым для обычного JSON-файла.",
+                                "Enter an encryption password (8+ characters) or leave blank for a plain JSON file."
+                            ),
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp
+                        )
                         OutlinedTextField(
                             value = sharePassword,
                             onValueChange = { sharePassword = it.take(1024) },
                             modifier = Modifier.fillMaxWidth(),
+                            shape = SplateDialogFieldShape,
+                            colors = splateOutlinedTextFieldColors(),
                             label = { Text(strings.localized("Пароль (необязательно)", "Password (optional)")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation()
                         )
                         if (sharePassword.isNotEmpty() && sharePassword.length < 8) {
-                            Text(strings.localized("Минимум 8 символов для шифрования.", "Use at least 8 characters for encryption."), color = colors.accentAmber)
+                            Text(
+                                text = strings.localized("Минимум 8 символов для шифрования.", "Use at least 8 characters for encryption."),
+                                color = colors.accentAmber,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         onClick = {
                             val pwd = sharePassword
                             shareDialogOpen = false
@@ -280,14 +304,27 @@ fun DeviceTransferSettingsCard(manager: DeviceTransferManager, webDav: WebDavSyn
         pendingImportUri?.let { uri ->
             AlertDialog(
                 onDismissRequest = { pendingImportUri = null },
-                title = { Text(strings.localized("Файл зашифрован", "Encrypted file")) },
+                title = {
+                    SplateDialogHeader(
+                        title = strings.localized("Файл зашифрован", "Encrypted file"),
+                        icon = Icons.Default.Lock,
+                        accent = colors.accentAmber,
+                        onClose = { pendingImportUri = null }
+                    )
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(strings.localized("Введите пароль, заданный при экспорте файла.", "Enter the password used when exporting this file."), color = colors.textSecondary)
+                        Text(
+                            text = strings.localized("Введите пароль, заданный при экспорте файла.", "Enter the password used when exporting this file."),
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp
+                        )
                         OutlinedTextField(
                             value = importFilePassword,
                             onValueChange = { importFilePassword = it.take(1024) },
                             modifier = Modifier.fillMaxWidth(),
+                            shape = SplateDialogFieldShape,
+                            colors = splateOutlinedTextFieldColors(colors.accentAmber),
                             label = { Text(strings.localized("Пароль файла", "File password")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation()
@@ -295,7 +332,7 @@ fun DeviceTransferSettingsCard(manager: DeviceTransferManager, webDav: WebDavSyn
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         onClick = {
                             val pwd = importFilePassword.toCharArray()
                             pendingImportUri = null
@@ -371,6 +408,7 @@ fun DeviceTransferSettingsCard(manager: DeviceTransferManager, webDav: WebDavSyn
 fun DeviceTransferImportDialog(manager: DeviceTransferManager, vpnActive: Boolean) {
     val preview = manager.pending.collectAsState().value
     val strings = LocalAppStrings.current
+    val colors = LocalAppThemeColors.current
     val scope = rememberCoroutineScope()
     val tvControls = LocalTvControls.current
     val inputMode = LocalInputModeManager.current
@@ -380,31 +418,59 @@ fun DeviceTransferImportDialog(manager: DeviceTransferManager, vpnActive: Boolea
     var error by remember(preview) { mutableStateOf<String?>(null) }
     if (preview != null) AlertDialog(
         onDismissRequest = { if (!busy) scope.launch { manager.dismissPending(preview) } },
-        title = { Text(if (preview?.received == false) strings.localized("Передать настройки устройству?", "Send settings to this device?") else strings.localized("Импорт настроек", "Import settings")) },
+        title = {
+            SplateDialogHeader(
+                title = if (preview?.received == false) strings.localized("Передать настройки устройству?", "Send settings to this device?")
+                else strings.localized("Импорт настроек", "Import settings"),
+                icon = Icons.Default.SwapHoriz,
+                accent = colors.accentCyan
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val value = requireNotNull(preview)
-                Text((if (value.received) strings.localized("Получено из ", "Received from ") else strings.localized("Устройство в локальной сети: ", "Device on your local network: ")) + value.source)
-                Text(strings.localized("Серверов: ", "Servers: ") + value.servers + strings.localized(" · подписок: ", " · subscriptions: ") + value.subscriptions)
-                value.subscriptionUpdateInterval?.let { interval ->
-                    val label = when (interval) {
-                        "off" -> strings.intervalOff
-                        "6h" -> strings.interval6h
-                        "12h" -> strings.interval12h
-                        "24h" -> strings.interval24h
-                        else -> strings.localized("%s ч", "%s h").format(interval.removeSuffix("h"))
+                SplateDialogInsetCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = (if (value.received) strings.localized("Получено из ", "Received from ") else strings.localized("Устройство в локальной сети: ", "Device on your local network: ")) + value.source,
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = strings.localized("Серверов: ", "Servers: ") + value.servers + strings.localized(" · подписок: ", " · subscriptions: ") + value.subscriptions,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        value.subscriptionUpdateInterval?.let { interval ->
+                            val label = when (interval) {
+                                "off" -> strings.intervalOff
+                                "6h" -> strings.interval6h
+                                "12h" -> strings.interval12h
+                                "24h" -> strings.interval24h
+                                else -> strings.localized("%s ч", "%s h").format(interval.removeSuffix("h"))
+                            }
+                            Text(strings.localized("Автообновление подписок: ", "Subscription auto-update: ") + label, color = colors.textSecondary, fontSize = 12.sp)
+                        }
+                        if (value.customRoutes > 0) Text(strings.localized("Правил сайтов: ", "Site rules: ") + value.customRoutes, color = colors.textSecondary, fontSize = 12.sp)
+                        if (!value.encrypted) Text(strings.localized("Обычная JSON-копия без шифрования", "Plain JSON backup without encryption"), color = colors.accentAmber, fontSize = 12.sp)
+                        if (value.advancedRules > 0) Text(strings.localized("Составных правил: ", "Advanced rules: ") + value.advancedRules, color = colors.textSecondary, fontSize = 12.sp)
+                        if (value.includesTor) Text(strings.localized("Включены Tor и мосты", "Includes Tor and bridges"), color = colors.textSecondary, fontSize = 12.sp)
+                        if (value.includesProxyPassword) Text(strings.localized("Включены прокси и пароль раздачи", "Includes proxy settings and sharing password"), color = colors.textSecondary, fontSize = 12.sp)
                     }
-                    Text(strings.localized("Автообновление подписок: ", "Subscription auto-update: ") + label)
                 }
-                if (value.customRoutes > 0) Text(strings.localized("Правил сайтов: ", "Site rules: ") + value.customRoutes)
-                if (!value.encrypted) Text(strings.localized("Обычная JSON-копия без шифрования", "Plain JSON backup without encryption"))
-                if (value.advancedRules > 0) Text(strings.localized("Составных правил: ", "Advanced rules: ") + value.advancedRules)
-                if (value.includesTor) Text(strings.localized("Включены Tor и мосты", "Includes Tor and bridges"))
-                if (value.includesProxyPassword) Text(strings.localized("Включены прокси и пароль раздачи", "Includes proxy settings and sharing password"))
-                if (value.received) Text(strings.localized("Общие настройки будут применены к этому устройству. По умолчанию серверы добавляются к существующим.",
-                    "General settings will be applied to this device. Servers are added to existing entries by default."))
-                else Text(strings.localized("Будут переданы серверы, подписки, настройки Tor и пароль прокси. Продолжайте только для своего устройства, которое показало этот QR.",
-                    "This sends servers, subscriptions, Tor settings and the proxy password. Continue only for your own device that displayed this QR."))
+                Text(
+                    text = if (value.received) strings.localized(
+                        "Общие настройки будут применены к этому устройству. По умолчанию серверы добавляются к существующим.",
+                        "General settings will be applied to this device. Servers are added to existing entries by default."
+                    ) else strings.localized(
+                        "Будут переданы серверы, подписки, настройки Tor и пароль прокси. Продолжайте только для своего устройства, которое показало этот QR.",
+                        "This sends servers, subscriptions, Tor settings and the proxy password. Continue only for your own device that displayed this QR."
+                    ),
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
                 if (value.received) {
                     Row(
                         Modifier.fillMaxWidth().tvFocusOutline(!busy).toggleable(replace, enabled = !busy, role = Role.Checkbox) { replace = it }.padding(vertical = 4.dp),

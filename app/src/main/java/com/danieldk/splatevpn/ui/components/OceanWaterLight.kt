@@ -19,7 +19,13 @@ import kotlin.math.sin
 
 /** Subtle light shafts illuminate open water without stripes through the central controls. */
 @Composable
-internal fun OceanWaterLight(colors: AppThemeColors, modifier: Modifier, phase: () -> Float) {
+internal fun OceanWaterLight(
+    colors: AppThemeColors,
+    modifier: Modifier,
+    phase: () -> Float,
+    connectedLevel: () -> Float = { 0f },
+    connectingLevel: () -> Float = { 0f }
+) {
     Box(modifier.drawWithCache {
         val w = size.width
         val h = size.height
@@ -40,10 +46,13 @@ internal fun OceanWaterLight(colors: AppThemeColors, modifier: Modifier, phase: 
         onDrawBehind {
             if (size.minDimension <= 0f) return@onDrawBehind
             val a = phase() * 2f * PI.toFloat()
-            drawCircle(glow, radius, glowCenter)
+            val connected = connectedLevel()
+            val connecting = connectingLevel()
+            val gain = 1f + connected * 0.45f + connecting * (0.18f + 0.18f * sin(a * 6f))
+            drawCircle(glow, radius * (1f + connected * 0.10f), glowCenter, alpha = (0.9f * gain).coerceAtMost(1f))
             beams.forEachIndexed { i, path ->
                 rotate(sin(a + i * .65f) * 2f, origin) {
-                    drawPath(path, brushes[i], alpha = .68f + .22f * sin(a * 2f + i))
+                    drawPath(path, brushes[i], alpha = ((.68f + .22f * sin(a * 2f + i)) * gain).coerceAtMost(1f))
                 }
             }
         }
@@ -52,7 +61,13 @@ internal fun OceanWaterLight(colors: AppThemeColors, modifier: Modifier, phase: 
 
 /** Connected, irregular light patches travel over the lower reef as a separate foreground layer. */
 @Composable
-internal fun OceanCaustics(colors: AppThemeColors, modifier: Modifier, phase: () -> Float) {
+internal fun OceanCaustics(
+    colors: AppThemeColors,
+    modifier: Modifier,
+    phase: () -> Float,
+    connectedLevel: () -> Float = { 0f },
+    connectingLevel: () -> Float = { 0f }
+) {
     Box(modifier.drawWithCache {
         val w = size.width
         val h = size.height
@@ -74,9 +89,12 @@ internal fun OceanCaustics(colors: AppThemeColors, modifier: Modifier, phase: ()
         val paint = Brush.verticalGradient(listOf(Color.Transparent, colors.accentCyan.copy(alpha = .10f)), h * .72f, h)
         onDrawBehind {
             val a = phase() * 2f * PI.toFloat()
+            val connected = connectedLevel()
+            val connecting = connectingLevel()
+            val gain = 1f + connected * 0.55f + connecting * (0.20f + 0.18f * sin(a * 7f))
             cells.forEachIndexed { i, path ->
                 translate(sin(a * 2f + i * .6f) * w * .015f, cos(a + i) * h * .003f) {
-                    drawPath(path, paint, style = stroke, alpha = .55f + sin(a * 2f + i) * .30f)
+                    drawPath(path, paint, style = stroke, alpha = ((.55f + sin(a * 2f + i) * .30f) * gain).coerceAtMost(1f))
                 }
             }
         }

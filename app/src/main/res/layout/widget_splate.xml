@@ -29,7 +29,9 @@
                     android:includeFontPadding="false" android:maxLines="1" android:text="@string/widget_disconnected"
                     android:textColor="#A8B5C9" android:textSize="10sp" />
                 <TextView android:id="@+id/widget_ping" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
+                    android:layout_marginStart="6dp" android:background="@drawable/bg_widget_ping_badge"
+                    android:paddingHorizontal="6dp" android:paddingVertical="2dp"
+                    android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
                     android:textColor="#94B8C4" android:textSize="10sp" android:visibility="gone" />
             </LinearLayout>
             <TextView android:id="@+id/widget_server" android:layout_width="match_parent" android:layout_height="wrap_content"

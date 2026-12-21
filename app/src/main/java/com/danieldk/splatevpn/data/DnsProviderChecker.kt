@@ -1,6 +1,5 @@
 package com.danieldk.splatevpn.data
 
-import com.danieldk.splatevpn.SplateConstants
 import kotlinx.coroutines.CancellationException
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,6 +15,9 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun dnsProbeBudgetMs(rtt: Long): Int =
+    if (rtt <= 0) 4500 else (3000 + 5 * rtt.coerceAtMost(1000).toInt()).coerceAtMost(7500)
+
 data class DnsProviderEndpoint(val key: String, val label: String, val address: String)
 object DnsProviderCatalog {
     val standard = listOf(
@@ -25,13 +27,15 @@ object DnsProviderCatalog {
         DnsProviderEndpoint("adguard", "AdGuard", "https://94.140.14.14/dns-query"),
         DnsProviderEndpoint("yandex", "Yandex", "tcp://77.88.8.8:53")
     )
+    val encrypted = standard.filter { it.address.startsWith("https://") }
+
     fun endpoints(custom: String) = standard + SmartDnsProviders.all.map {
         DnsProviderEndpoint(it.key, it.label, it.dohUrl)
     } + DnsProviderEndpoint("custom", "", custom.trim())
 }
 
 enum class DnsProviderCheckStatus { WAITING, CHECKING, AVAILABLE, FAILED, INVALID }
-data class DnsProviderCheckResult(val status: DnsProviderCheckStatus, val latencyMs: Long? = null)
+data class DnsProviderCheckResult(val status: DnsProviderCheckStatus, val latencyMs: Long? = null, val ttlSeconds: Long? = null, val aaaa: Boolean? = null)
 data class DnsProviderCheckState(val running: Boolean = false,
     val results: Map<String, DnsProviderCheckResult> = emptyMap(), val viaVpn: Boolean = false, val completedAt: Long = 0)
 
@@ -39,62 +43,85 @@ data class DnsProviderCheckState(val running: Boolean = false,
 @Singleton
 class DnsProviderChecker @Inject constructor() {
     private val random = SecureRandom()
-    private val client = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS)
+    private val client by lazy { com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(4, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS)
         .followRedirects(false).retryOnConnectionFailure(false)
         .dns(object : Dns {
-            override fun lookup(hostname: String): List<java.net.InetAddress> {
-                val preset = SmartDnsProviders.all.firstOrNull { it.host.equals(hostname, true) }
-                return preset?.bootstrapIpv4?.map { java.net.InetAddress.getByName(it) } ?: Dns.SYSTEM.lookup(hostname)
-            }
-        }).build()
+            override fun lookup(hostname: String): List<java.net.InetAddress> =
+                resolveHostWithFallback(hostname) { Dns.SYSTEM.lookup(it) }
+        }).build() }
 
-    suspend fun check(endpoint: DnsProviderEndpoint, viaVpn: Boolean): DnsProviderCheckResult {
+    internal fun resolveHostWithFallback(
+        hostname: String,
+        liveLookup: (String) -> List<java.net.InetAddress>
+    ): List<java.net.InetAddress> {
+        val liveError: java.io.IOException? = try {
+            val live = liveLookup(hostname)
+            if (live.isNotEmpty()) return live
+            null
+        } catch (e: java.io.IOException) {
+            e
+        }
+        val preset = SmartDnsProviders.all.firstOrNull { it.host.equals(hostname, true) }
+        if (preset != null && preset.bootstrapIpv4.isNotEmpty()) {
+            return preset.bootstrapIpv4.map { java.net.InetAddress.getByName(it) }
+        }
+        if (liveError != null) throw liveError
+        throw java.net.UnknownHostException(hostname)
+    }
+
+    suspend fun check(endpoint: DnsProviderEndpoint, viaVpn: Boolean, tunnelRttMs: Long = 0, ipv6: Boolean = false): DnsProviderCheckResult {
+        val budget = dnsProbeBudgetMs(tunnelRttMs)
         val address = endpoint.address
         val uri = runCatching { URI(address) }.getOrNull()
         val doh = uri?.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
         val tcp = runCatching { tcpAddress(address) }.getOrNull()
         if (!doh && tcp == null) return DnsProviderCheckResult(DnsProviderCheckStatus.INVALID)
         val id = random.nextInt(65536)
-        val query = DnsProbeWire.query(id)
+        val query = DnsProbeWire.query(id, ipv6)
         val start = System.nanoTime()
+        var ttl: Long? = null
+        fun accepted(bytes: ByteArray): Boolean {
+            ttl = DnsProbeWire.ttl(bytes, id, ipv6)
+            return ttl != null
+        }
         val valid = try {
             if (doh) {
-                val routed = if (viaVpn) com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client, com.danieldk.splatevpn.vpn.LocalProxyAccess.activeDnsProbePort)
+                val routed = if (viaVpn) com.danieldk.splatevpn.vpn.LocalProxyAccess.dnsCheckSocksClient(client)
                     else client.newBuilder().proxy(Proxy.NO_PROXY).build()
                 val call = routed.newCall(Request.Builder().url(address)
                     .header("Accept", "application/dns-message")
                     .post(query.toRequestBody("application/dns-message".toMediaType())).build())
-                BoundedNetworkTask.run(4500, onCancel = call::cancel) {
+                call.timeout().timeout(budget.toLong(), TimeUnit.MILLISECONDS)
+                BoundedNetworkTask.run(budget, onCancel = call::cancel) {
                     call.execute().use { response ->
                         val body = response.body
                         response.code == 200 && body != null && body.contentLength() <= 65535 &&
-                            DnsProbeWire.valid(body.byteStream().readLimited(65535), id)
+                            accepted(body.byteStream().readLimited(65535))
                     }
                 } == true
             } else {
                 val target = requireNotNull(tcp)
                 val socket = Socket()
                 try {
-                    BoundedNetworkTask.run(4500, onCancel = { socket.close() }) {
-                        socket.soTimeout = 4000
-                        if (viaVpn) com.danieldk.splatevpn.vpn.LocalProxyAccess.connectSocks(socket,
-                            com.danieldk.splatevpn.vpn.LocalProxyAccess.activeDnsProbePort, com.danieldk.splatevpn.vpn.LocalProxyAccess.active,
-                            target.first, target.second, 3000)
+                    BoundedNetworkTask.run(budget, onCancel = { socket.close() }) {
+                        socket.soTimeout = budget
+                        if (viaVpn) com.danieldk.splatevpn.vpn.LocalProxyAccess.connectDnsCheckSocks(
+                            socket, target.first, target.second, 3000)
                         else socket.connect(InetSocketAddress(target.first, target.second), 3000)
                         DataOutputStream(socket.getOutputStream()).apply { writeShort(query.size); write(query); flush() }
                         val input = DataInputStream(socket.getInputStream())
                         val size = input.readUnsignedShort()
                         require(size in 12..65535)
                         val response = ByteArray(size).also(input::readFully)
-                        DnsProbeWire.valid(response, id)
+                        accepted(response)
                     } == true
                 } finally { socket.close() }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { false }
         return DnsProviderCheckResult(if (valid) DnsProviderCheckStatus.AVAILABLE else DnsProviderCheckStatus.FAILED,
-            if (valid) ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1) else null)
+            if (valid) ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1) else null, ttl)
     }
 
     internal fun tcpAddress(value: String): Pair<String, Int>? {
@@ -113,17 +140,18 @@ class DnsProviderChecker @Inject constructor() {
 }
 
 internal object DnsProbeWire {
-    fun query(id: Int): ByteArray {
+    fun query(id: Int, ipv6: Boolean = false): ByteArray {
         val bytes = java.io.ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeShort(id); out.writeShort(0x100); out.writeShort(1)
             repeat(3) { out.writeShort(0) }
             listOf("example", "com").forEach { out.writeByte(it.length); out.writeBytes(it) }
-            out.writeByte(0); out.writeShort(1); out.writeShort(1)
+            out.writeByte(0); out.writeShort(if (ipv6) 28 else 1); out.writeShort(1)
         }
         return bytes.toByteArray()
     }
-    fun valid(message: ByteArray, id: Int): Boolean = runCatching {
+    fun valid(message: ByteArray, id: Int): Boolean = ttl(message, id) != null
+    fun ttl(message: ByteArray, id: Int, ipv6: Boolean = false): Long? = runCatching {
         require(message.size in 12..65535)
         var pos = 0
         fun u16(): Int { require(pos + 2 <= message.size); return ((message[pos++].toInt() and 255) shl 8) or (message[pos++].toInt() and 255) }
@@ -150,14 +178,42 @@ internal object DnsProbeWire {
             }
             error("DNS compression loop")
         }
-        require(name().equals("example.com", true) && u16() == 1 && u16() == 1)
-        var hasAddress = false
+        val requested = if (ipv6) 28 else 1
+        require(name().equals("example.com", true) && u16() == requested && u16() == 1)
+        var ttl = Long.MAX_VALUE
+        val owners = mutableSetOf("example.com")
+        val addresses = mutableSetOf<String>()
         repeat(answers) {
-            name(); val type = u16(); val cls = u16(); u16(); u16(); val length = u16()
-            require(pos + length <= message.size)
-            if (type == 1 && cls == 1 && length == 4) hasAddress = true
-            pos += length
+            val owner = name().lowercase()
+            val type = u16(); val cls = u16()
+            val life = (u16().toLong() shl 16) + u16()
+            val length = u16()
+            val end = pos + length
+            require(end <= message.size)
+            if (cls == 1 && type == 5 && owner in owners) {
+                require(owners.add(name().lowercase()) && pos == end)
+                ttl = minOf(ttl, life)
+            } else if (type == 28 && ipv6 && cls == 1) {
+                require(length == 16 && owner in owners)
+                val ip = java.net.InetAddress.getByAddress(message.copyOfRange(pos, end))
+                require(ip is java.net.Inet6Address && !ip.isAnyLocalAddress && !ip.isLoopbackAddress &&
+                    !ip.isLinkLocalAddress && !ip.isSiteLocalAddress && !ip.isMulticastAddress &&
+                    (message[pos].toInt() and 0xfe) != 0xfc)
+                addresses.add(owner)
+                ttl = minOf(ttl, life)
+            } else if (!ipv6 && type == 1 && cls == 1) {
+                require(length == 4 && owner in owners)
+                val ip = java.net.InetAddress.getByAddress(message.copyOfRange(pos, end))
+                val a = message[pos].toInt() and 255
+                val b = message[pos + 1].toInt() and 255
+                require(!ip.isLoopbackAddress && !ip.isLinkLocalAddress && !ip.isSiteLocalAddress &&
+                    a in 1..223 && !(a == 100 && b in 64..127) && !(a == 198 && b in 18..19))
+                addresses.add(owner)
+                ttl = minOf(ttl, life)
+            }
+            pos = end
         }
-        hasAddress
-    }.getOrDefault(false)
+        require(addresses.isNotEmpty())
+        ttl
+    }.getOrNull()
 }

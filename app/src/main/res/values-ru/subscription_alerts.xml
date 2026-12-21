@@ -1,0 +1,8 @@
+<resources>
+    <string name="subscription_fallback">Резервный URL (необязательно)</string>
+    <string name="subscription_provider_backup">Провайдер также указал запасной адрес</string>
+    <string name="subscription_alerts">Подписки</string>
+    <string name="subscription_soon">Подписка истекает в ближайшие 3 дня</string>
+    <string name="subscription_over">Срок подписки истёк</string>
+    <string name="subscription_percent">Израсходовано %1$d%% трафика</string>
+</resources>

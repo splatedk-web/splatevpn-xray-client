@@ -72,8 +72,8 @@ class BalancerUserIntentTest {
             // search must finish cancelling before a preference-triggered search starts.
             fixture.model.autoSelectFastestServer(enableAutoBalancer = true)
             assertTrue(fixture.model.isPinging.value)
-            fixture.model.setQuickBalancerPreferences(BalancerPreferences(goal = BalancerGoal.TELEGRAM, warmStandby = false))
-            fixture.model.setQuickBalancerPreferences(BalancerPreferences(goal = BalancerGoal.YOUTUBE, warmStandby = false))
+            fixture.model.setQuickBalancerPreferences(BalancerPreferences(goals = setOf(BalancerGoal.TELEGRAM), warmStandby = false))
+            fixture.model.setQuickBalancerPreferences(BalancerPreferences(goals = setOf(BalancerGoal.YOUTUBE), warmStandby = false))
             fixture.model.setAutoSelect(false)
             observer = activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 fixture.model.isAutoSelect.collect { if (it) lateEnables.incrementAndGet() }
@@ -132,7 +132,6 @@ class BalancerUserIntentTest {
             try {
                 settings.completeOnboarding("en", "ru", "global", false)
                 settings.setInitializedPresetSubscriptions(true)
-                settings.setInitializedSponsorSubscription()
                 settings.setAutoConnectOnBoot(false)
                 settings.setAutoUpdateInterval("off")
                 settings.setAutoSelectServer(false)

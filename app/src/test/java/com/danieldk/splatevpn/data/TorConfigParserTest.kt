@@ -117,12 +117,17 @@ class TorConfigParserTest {
 
     @Test fun buildsOnlyLoopbackProxyAndStartedTransports() {
         val settings = TorSettings(useBridges = true, bridges = listOf(obfs4), exitNodes = otherFingerprint)
-        val config = TorConfigParser.buildTorrc(settings, mapOf("obfs4" to 12345))
-        assertTrue(config.contains("SocksPort 127.0.0.1:auto IsolateSOCKSAuth"))
+        val config = TorConfigParser.buildTorrc(settings, mapOf("obfs4" to 12345), dnsPort = 0)
+        assertTrue(config.contains("SocksPort 127.0.0.1:auto IsolateSOCKSAuth IsolateDestAddr"))
+        assertTrue(config.contains("DNSPort 127.0.0.1:auto"))
         assertTrue(config.contains("OptimisticData 1"))
+        assertTrue(config.contains("ConfluxEnabled 1"))
+        assertTrue(config.contains("ConfluxClientUX throughput"))
         assertTrue(config.contains("NumEntryGuards 4"))
-        assertTrue(config.contains("LearnCircuitBuildTimeout 0"))
+        assertTrue(config.contains("LearnCircuitBuildTimeout 1"))
         assertTrue(config.contains("CircuitBuildTimeout 15"))
+        assertTrue(config.contains("EnforceDistinctSubnets 1"))
+        assertTrue(config.contains("DormantClientTimeout 10 minutes"))
         assertTrue(config.contains("KeepalivePeriod 60"))
         assertTrue(config.contains("ClientTransportPlugin obfs4 socks5 127.0.0.1:12345"))
         assertTrue(config.contains("Bridge $obfs4\n"))
@@ -132,10 +137,12 @@ class TorConfigParserTest {
         rejects { TorConfigParser.validate(TorSettings(useBridges = true)) }
     }
 
-    @Test fun rejectsOversizedImportsAndCountrySelectorsWithoutGeoip() {
+    @Test fun rejectsOversizedImportsAndValidatesCountrySelectors() {
         rejects { TorConfigParser.parse(" ".repeat(TorConfigParser.MAX_BYTES + 1)) }
         rejects { TorConfigParser.parse((0..TorConfigParser.MAX_BRIDGES).joinToString("\n") { vanilla }) }
-        rejects { TorConfigParser.validateNodes("{de}") }
+        assertEquals("{de},{nl}", TorConfigParser.validateNodes("{DE}, {nl}"))
+        rejects { TorConfigParser.validateNodes("{de}", allowCountryCodes = false) }
+        rejects { TorConfigParser.validateNodes("{invalid}") }
     }
 
     @Test fun appliesCircuitBuildTimeoutAndCustomBridgeSniSafely() {
@@ -145,11 +152,20 @@ class TorConfigParserTest {
             useBridges = true,
             bridges = listOf(web, snowflake, obfs4),
             circuitBuildTimeout = 25,
+            learnCircuitBuildTimeout = false,
             customBridgeSni = "cdn.custom.example"
         )
-        val config = TorConfigParser.buildTorrc(settings, mapOf("webtunnel" to 10001, "snowflake" to 10002, "obfs4" to 10003))
+        val config = TorConfigParser.buildTorrc(
+            settings,
+            mapOf("webtunnel" to 10001, "snowflake" to 10002, "obfs4" to 10003),
+            geoipPath = "/data/tor/geoip",
+            geoip6Path = "/data/tor/geoip6"
+        )
         assertTrue(config.contains("LearnCircuitBuildTimeout 0\n"))
-        assertTrue(config.contains("CircuitBuildTimeout 25\n"))
+        // Snowflake raises effective build timeout floor to 35s to avoid aborting slow WebRTC handshakes.
+        assertTrue(config.contains("CircuitBuildTimeout 35\n"))
+        assertTrue(config.contains("GeoIPFile /data/tor/geoip\n"))
+        assertTrue(config.contains("GeoIPv6File /data/tor/geoip6\n"))
         assertTrue(config.contains("Bridge $web servername=cdn.custom.example\n"))
         assertTrue(config.contains("Bridge snowflake 192.0.2.4:1 $fingerprint url=https://broker.example.com/ front=cdn.custom.example\n"))
         assertTrue(config.contains("Bridge $obfs4\n"))
@@ -159,6 +175,74 @@ class TorConfigParserTest {
 
         rejects { TorConfigParser.validate(settings.copy(customBridgeSni = "bad host")) }
         rejects { TorConfigParser.validate(settings.copy(customBridgeSni = "evil.com\nSocksPort 0.0.0.0:9050")) }
+    }
+
+    @Test fun parseSavedSettingsMigratesLegacyJsonWithoutLosingBridges() {
+        val validBridge = "192.0.2.10:443 $fingerprint"
+        val legacyJson = """
+            {
+              "enabled": true,
+              "useBridges": true,
+              "bridges": ["$validBridge", "not-a-valid-bridge"],
+              "subscriptionUrl": "https://example.com/tor-bridges.txt"
+            }
+        """.trimIndent()
+
+        val migrated = TorConfigParser.parseSavedSettings(legacyJson)
+        assertTrue(migrated.enabled)
+        assertTrue(migrated.useBridges)
+        assertEquals(listOf(validBridge), migrated.bridges)
+        assertEquals(1, migrated.bridgeSubscriptions.size)
+        assertEquals("https://example.com/tor-bridges.txt", migrated.bridgeSubscriptions.first().url)
+        assertEquals(listOf(validBridge), migrated.bridgeSubscriptions.first().bridges)
+        assertEquals("auto", migrated.bridgeTransport)
+        assertEquals("latency", migrated.bridgeSelectionMetric)
+        assertEquals("", migrated.customBridgeSni)
+    }
+
+    @Test fun favoriteBridgesPersistPruneAndTakePriorityInForConnection() {
+        val web = "webtunnel 192.0.2.3:1 $fingerprint url=https://bridge.example.com/secret ver=0.0.1"
+        val sub = TorBridgeSubscription(TOR_TOP100_SUBSCRIPTION, listOf(vanilla, web))
+        val settings = TorSettings(useBridges = true)
+            .withBridgeSources(sources = listOf(sub), manual = listOf(obfs4))
+            .copy(useBridges = true, favoriteBridges = listOf(web, obfs4))
+
+        assertEquals(listOf(web), settings.forConnection().bridges)
+        assertEquals("Tor TOP-100", settings.sourceLabelForBridge(web, isRu = true))
+        assertEquals("Ручные мосты", settings.sourceLabelForBridge(obfs4, isRu = true))
+        assertEquals("Manual bridges", settings.sourceLabelForBridge(obfs4, isRu = false))
+
+        val rawJson = com.google.gson.Gson().toJson(settings)
+        val restored = TorConfigParser.parseSavedSettings(rawJson)
+        assertEquals(listOf(web, obfs4), restored.favoriteBridges)
+
+        val afterSubRemoved = restored.withBridgeSources(sources = emptyList(), manual = listOf(obfs4))
+        assertEquals(listOf(obfs4), afterSubRemoved.favoriteBridges)
+    }
+
+    @Test fun removingAndClearingManualBridgesPreservesSubscriptionsAndCleansSelectionAndFavorites() {
+        val otherManual = "198.51.100.4:443 $otherFingerprint"
+        val sub = TorBridgeSubscription(TOR_TOP100_SUBSCRIPTION, listOf(vanilla))
+        val settings = TorSettings(useBridges = true)
+            .withBridgeSources(sources = listOf(sub), manual = listOf(obfs4, otherManual))
+            .copy(useBridges = true, selectedBridge = obfs4, favoriteBridges = listOf(obfs4, vanilla))
+
+        val afterSingleRemove = settings.withBridgeSources(
+            manual = settings.manualBridges().filterNot { it == obfs4 }
+        )
+        assertEquals(listOf(otherManual), afterSingleRemove.manualBridges())
+        assertEquals(setOf(otherManual, vanilla), afterSingleRemove.bridges.toSet())
+        assertEquals("", afterSingleRemove.selectedBridge)
+        assertEquals(listOf(vanilla), afterSingleRemove.favoriteBridges)
+
+        val afterClear = afterSingleRemove.withBridgeSources(manual = emptyList())
+        assertTrue(afterClear.manualBridges().isEmpty())
+        assertEquals(listOf(vanilla), afterClear.bridges)
+
+        val gson = com.google.gson.Gson()
+        val reloaded = TorConfigParser.validate(gson.fromJson(gson.toJson(afterClear), TorSettings::class.java))
+        assertTrue(reloaded.manualBridges().isEmpty())
+        assertEquals(listOf(vanilla), reloaded.bridges)
     }
 
     private fun rejects(block: () -> Any?) {

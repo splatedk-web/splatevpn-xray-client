@@ -178,6 +178,22 @@ class LinkParserTest {
     }
 
     @Test
+    fun shadowsocksDecodesPercentEscapesBeforeBase64() {
+        val links = listOf(
+            "ss://YWVzLTI1Ni1nY206YWI%2BY2Q%2FeA%3D%3D@example.com:443",
+            "ss://YWVzLTI1Ni1nY206YWI+Y2Q%2feA%3d%3d@example.com:443",
+            "ss://YWVzLTI1Ni1nY206YWI%2BY2Q%2FeEBleGFtcGxlLmNvbTo0NDM%3D/#Legacy",
+        )
+        for (link in links) {
+            val node = requireNotNull(LinkParser.parse(link)) { link }
+            assertEquals("aes-256-gcm", node.encryption)
+            assertEquals("ab>cd?x", node.uuid)
+            assertEquals("example.com", node.address)
+            assertEquals(443, node.port)
+        }
+    }
+
+    @Test
     fun testParseBatch_multipleLinks() {
         val link1 = "vless://00000000-0000-0000-0000-000000000000@node1.com:443?security=reality&pbk=key1#Node1"
         val link2 = "trojan://pass2@node2.com:443?security=tls#Node2"
@@ -222,5 +238,76 @@ class LinkParserTest {
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             LinkParser.parseSubscription(link.repeat(LinkParser.MAX_SUBSCRIPTION_NODES + 1))
         }
+    }
+
+    @Test
+    fun parseClashYamlDecodesHexAndUnicodeEscapedStrings() {
+        val yaml = """
+            proxies:
+              - name: "Igareck Node 102"
+                type: vmess
+                server: "\x31\x34\x32\x2e\x32\x30\x32\x2e\x35\x31\x2e\x34\x32"
+                port: 1270
+                uuid: "5c395a96-1cea-41c2-9fdd-8fa8e5fa9392"
+                tls: true
+                servername: "\x65\x78\x61\x6d\x70\x6c\x65\x2e\x63\x6f\x6d"
+              - {name: "Inline \u004Eode", type: vless, server: "\x31\x2e\x32\x2e\x33\x2e\x34", port: 443, uuid: "5c395a96-1cea-41c2-9fdd-8fa8e5fa9392"}
+              - name: "SingleQuoted"
+                type: vless
+                server: '\x33\x31\x2e\x35\x38\x2e\x32\x31\x32\x2e\x37\x36'
+                port: 8443
+                uuid: "5c395a96-1cea-41c2-9fdd-8fa8e5fa9392"
+              - name: "Unquoted"
+                type: vless
+                server: \x31\x36\x38\x2e\x31\x31\x33\x2e\x31\x34\x31\x2e\x31\x34\x32 # trailing comment
+                port: 443
+                uuid: "5c395a96-1cea-41c2-9fdd-8fa8e5fa9392"
+              - name: "DoubleEscaped"
+                type: vless
+                server: "\\x31\\x30\\x2e\\x30\\x2e\\x30\\x2e\\x31"
+                port: 443
+                uuid: "5c395a96-1cea-41c2-9fdd-8fa8e5fa9392"
+        """.trimIndent()
+        val nodes = LinkParser.parseSubscription(yaml, "sub-clash", "ClashSub")
+        assertEquals(5, nodes.size)
+        assertEquals("142.202.51.42", nodes[0].address)
+        assertEquals(1270, nodes[0].port)
+        assertEquals("example.com", nodes[0].sni)
+        assertEquals("Inline Node", nodes[1].name)
+        assertEquals("1.2.3.4", nodes[1].address)
+        assertEquals("31.58.212.76", nodes[2].address)
+        assertEquals("168.113.141.142", nodes[3].address)
+        assertEquals("10.0.0.1", nodes[4].address)
+    }
+
+    @Test
+    fun parseClashYamlPreservesNestedAlpnListAndXhttpOpts() {
+        val yaml = """
+            proxies:
+            - name: Igareck Node 015
+              type: vless
+              server: "\x31\x36\x38\x2e\x31\x31\x33\x2e\x31\x34\x31\x2e\x31\x32\x37"
+              port: 443
+              uuid: "5b801d3d-c835-4ecf-a0bf-1b462e350d9e"
+              tls: true
+              servername: "example.uk"
+              alpn:
+              - h2
+              client-fingerprint: firefox
+              network: xhttp
+              xhttp-opts:
+                path: /custom
+                host: cdn.example.uk
+                mode: packet-up
+        """.trimIndent()
+        val nodes = LinkParser.parseSubscription(yaml, "sub-xhttp", "ClashXhttp")
+        assertEquals(1, nodes.size)
+        val n = nodes[0]
+        assertEquals("168.113.141.127", n.address)
+        assertEquals("xhttp", n.network)
+        assertEquals("firefox", n.fingerprint)
+        assertEquals("/custom", n.path)
+        assertEquals("cdn.example.uk", n.host)
+        assertEquals("packet-up", n.mode)
     }
 }

@@ -7,8 +7,8 @@ import org.junit.Test
 import java.io.IOException
 
 class TorBridgeSelectionTest {
-    @Test fun measuredLatencyWinsOverAnOlderSuccessfulBridge() {
-        val plan = TorBridgeSelection.plan(settings, lastSuccessful = "v0",
+    @Test fun measuredLatencyRanksBridgesWhenThereIsNoRecentSuccessfulConnection() {
+        val plan = TorBridgeSelection.plan(settings,
             delays = mapOf("v0" to 800L, "webtunnel w0" to 70L, "obfs4 o0" to 160L))
         assertEquals("webtunnel w0", plan.candidates.first().bridge)
         assertEquals(3, plan.candidates.take(3).map { it.transport }.distinct().size)
@@ -31,7 +31,7 @@ class TorBridgeSelectionTest {
     @Test fun autoAlternatesTransportsAndNeverExpandsToDirectTor() {
         val plan = TorBridgeSelection.plan(settings)
         assertTrue(plan.automatic)
-        assertEquals(listOf("v0", "webtunnel w0", "obfs4 o0", "v1", "webtunnel w1", "obfs4 o1"),
+        assertEquals(listOf("webtunnel w0", "obfs4 o0", "v0", "webtunnel w1", "obfs4 o1", "v1", "v2"),
             plan.candidates.map { it.bridge })
         plan.candidates.forEach { assertEquals(listOf(it.bridge), it.settings(settings).bridges); assertTrue(it.settings(settings).useBridges) }
         assertEquals(bridges, settings.bridges)
@@ -48,10 +48,11 @@ class TorBridgeSelectionTest {
     }
 
     @Test fun previousSuccessIsPreferredWithoutDuplicatesAndNewSearchRotates() {
-        val preferred = TorBridgeSelection.plan(settings, "webtunnel w1")
+        val preferred = TorBridgeSelection.plan(settings, "webtunnel w1",
+            delays = mapOf("v0" to 1L, "webtunnel w1" to 150L))
         assertEquals("webtunnel w1", preferred.candidates.first().bridge)
         assertEquals(preferred.candidates.size, preferred.candidates.distinct().size)
-        assertEquals("v1", TorBridgeSelection.plan(settings, rotation = 1).candidates.first().bridge)
+        assertEquals("webtunnel w1", TorBridgeSelection.plan(settings, rotation = 1).candidates.first().bridge)
     }
 
     @Test fun fastTcpProbesCannotCrowdOutOtherTransportsAndFailedBridgeIsDeferred() {
@@ -61,11 +62,32 @@ class TorBridgeSelectionTest {
         val settings = settings.copy(bridges = vanilla + listOf(web, obfs))
         val failed = vanilla.first()
         val plan = TorBridgeSelection.plan(settings, lastSuccessful = failed,
-            delays = vanilla.withIndex().associate { it.value to it.index + 1L }, recentlyFailed = failed)
-        assertEquals(listOf("v1", web, obfs), plan.candidates.take(3).map { it.bridge })
-        assertFalse(plan.candidates.any { it.bridge == failed })
+            delays = vanilla.withIndex().associate { it.value to it.index + 1L }, recentlyFailed = setOf(failed))
+        assertEquals(listOf(web, obfs, "v1"), plan.candidates.take(3).map { it.bridge })
+        assertEquals(failed, plan.candidates.last().bridge)
         assertEquals(failed, TorBridgeSelection.plan(settings.copy(selectedBridge = failed),
-            recentlyFailed = failed).candidates.single().bridge)
+            recentlyFailed = setOf(failed)).candidates.single().bridge)
+    }
+
+    @Test fun autoModePrefersObfuscatedTransportsOverFasterVanillaTcpPing() {
+        val plan = TorBridgeSelection.plan(
+            settings,
+            delays = mapOf("v0" to 12L, "v1" to 15L, "webtunnel w0" to 210L, "obfs4 o0" to 95L),
+            scores = mapOf("v0" to 0.90, "webtunnel w0" to 0.55, "obfs4 o0" to 0.62)
+        )
+        assertEquals(listOf("obfs4 o0", "webtunnel w0"), plan.candidates.take(2).map { it.bridge })
+        assertEquals("v0", plan.candidates[2].bridge)
+
+        // When all obfuscated bridges failed TCP/TLS probing, vanilla still steps in as fallback.
+        val fallback = TorBridgeSelection.plan(
+            settings,
+            delays = mapOf("v0" to 25L, "webtunnel w0" to -1L, "webtunnel w1" to -1L, "obfs4 o0" to -1L, "obfs4 o1" to -1L)
+        )
+        assertEquals("v0", fallback.candidates.first().bridge)
+
+        // An explicitly favorited vanilla bridge is still respected.
+        val favorited = TorBridgeSelection.plan(settings.copy(favoriteBridges = listOf("v1")))
+        assertEquals("v1", favorited.candidates.first().bridge)
     }
 
     @Test fun retryStopsAtTheFirstSuccessfulTorConnection() = runBlocking {
@@ -115,13 +137,15 @@ class TorBridgeSelectionTest {
         assertEquals(1, attempts)
     }
 
-    @Test fun onlyAnEarlyHandshakeStallIsEligibleForTheShorterWait() {
+    @Test fun lateBootstrapGetsMoreTimeButCanAlsoMoveOnWhenStalled() {
         val timings = TorBridgeTimings()
         assertFalse(timings.shouldLeaveEarly(14, 11))
         assertTrue(timings.shouldLeaveEarly(10, 12))
         assertTrue(timings.shouldLeaveEarly(14, 13))
-        assertFalse(timings.shouldLeaveEarly(25, 70))
-        assertFalse(timings.shouldLeaveEarly(95, 100))
+        assertFalse(timings.shouldLeaveEarly(25, 29))
+        assertTrue(timings.shouldLeaveEarly(25, 30))
+        assertFalse(timings.shouldLeaveEarly(95, 59, isPreviousSuccess = true))
+        assertTrue(timings.shouldLeaveEarly(95, 60, isPreviousSuccess = true))
     }
 
     @Test fun explicitEarlyRefusalCanMoveOnWithoutCuttingSlowSuccessfulBootstrap() {
@@ -147,5 +171,27 @@ class TorBridgeSelectionTest {
         // Known previous successful bridge gets extra grace time (+10s)
         assertFalse(timings.shouldLeaveEarly(progress = 10, stalledSeconds = 21, transport = "vanilla", isPreviousSuccess = true))
         assertTrue(timings.shouldLeaveEarly(progress = 10, stalledSeconds = 22, transport = "vanilla", isPreviousSuccess = true))
+    }
+
+    @Test fun favoriteBridgesArePrioritizedInAutoPlanWhileRespectingFailedDeferral() {
+        val withFavorites = settings.copy(favoriteBridges = listOf("obfs4 o1", "webtunnel w1"))
+        val plan = TorBridgeSelection.plan(withFavorites)
+        assertTrue(plan.automatic)
+        assertEquals(setOf("obfs4 o1", "webtunnel w1"), plan.candidates.take(2).map { it.bridge }.toSet())
+
+        val afterFailure = TorBridgeSelection.plan(withFavorites, recentlyFailed = setOf("obfs4 o1"))
+        assertEquals("webtunnel w1", afterFailure.candidates.first().bridge)
+        assertEquals("obfs4 o1", afterFailure.candidates.last().bridge)
+    }
+
+    @Test fun retryStartsWithUntestedBridgesEvenWhenTheFirstPortsRespondedFastest() {
+        val bridges = (1..97).map { "v$it" }
+        val delays = bridges.withIndex().associate { it.value to it.index + 1L }
+        val failed = bridges.take(8).toSet()
+        val plan = TorBridgeSelection.plan(settings.copy(bridges = bridges, bridgeSelectionMetric = "speed"),
+            delays = delays, recentlyFailed = failed, speeds = failed.associateWith { 5.0 })
+        assertEquals("v9", plan.candidates.first().bridge)
+        assertEquals(bridges.toSet(), plan.candidates.map { it.bridge }.toSet())
+        assertEquals(failed.toList(), plan.candidates.takeLast(failed.size).map { it.bridge })
     }
 }

@@ -1,0 +1,10 @@
+<resources>
+    <string name="shortcut_toggle_vpn_short">VPN</string>
+    <string name="shortcut_toggle_vpn_long">开启或关闭 VPN</string>
+    <string name="shortcut_toggle_tgws_short">TGWS</string>
+    <string name="shortcut_toggle_tgws_long">开启或关闭 TGWS</string>
+    <string name="shortcut_scan_qr_short">扫描二维码</string>
+    <string name="shortcut_scan_qr_long">通过二维码导入服务器</string>
+    <string name="shortcut_panic_short">紧急断开</string>
+    <string name="shortcut_panic_long">立即断开所有连接</string>
+</resources>

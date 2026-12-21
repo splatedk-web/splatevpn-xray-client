@@ -143,8 +143,10 @@ class SubscriptionRoutingRulesTest {
     @Test fun sourceMatchingSemanticsAreNeverBroadenedOrNarrowedSilently() {
         val mixed = SubscriptionRoutingRules.parse("""{"outbounds":[{"tag":"vpn","type":"vless"}],"route":{"rules":[{"domain":"example.com","ip_cidr":"198.51.100.0/24","outbound":"vpn"}],"final":"vpn"}}""")
         assertEquals(1, mixed.skipped)
-        val unresolved = SubscriptionRoutingRules.parse("rules:\n  - IP-CIDR,198.51.100.0/24,DIRECT,no-resolve\n  - MATCH,DIRECT")
-        assertEquals(1, unresolved.skipped)
+        val noResolve = SubscriptionRoutingRules.parse("rules:\n  - IP-CIDR,198.51.100.0/24,DIRECT,no-resolve\n  - GEOIP,RU,DIRECT,no-resolve\n  - MATCH,DIRECT")
+        assertEquals(0, noResolve.skipped)
+        val unsupportedFlag = SubscriptionRoutingRules.parse("rules:\n  - IP-CIDR,198.51.100.0/24,DIRECT,src\n  - MATCH,DIRECT")
+        assertEquals(1, unsupportedFlag.skipped)
         val suffix = SubscriptionRoutingRules.parse("""{"outbounds":[{"tag":"local","type":"direct"}],"route":{"rules":[{"domain_suffix":".example.com","outbound":"local"}]}}""")
         assertEquals(0, suffix.skipped)
         val value = SubscriptionRoutingRules.rules(suffix.json)[0].getAsJsonArray("domain")[0].asString
@@ -218,5 +220,89 @@ class SubscriptionRoutingRulesTest {
         assertEquals("tcp,udp", rule["network"].asString)
         assertEquals("443,80-81", rule["port"].asString)
         assertEquals(normalized, SubscriptionRoutingRules.validateStored(normalized))
+    }
+
+    @Test fun clashRuleProvidersExpandDomainIpCidrAndClassicalRuleSets() {
+        val yaml = """
+            proxies:
+              - name: Node A
+                type: vless
+                server: vpn.example
+            rule-providers:
+              youtube:
+                type: http
+                behavior: domain
+                format: yaml
+                url: "https://rules.example.com/youtube.yaml"
+              ru_cidrs: {type: http, behavior: ipcidr, format: text, url: "https://rules.example.com/ru.txt"}
+              mixed_rules:
+                type: http
+                behavior: classical
+                url: "https://rules.example.com/classical.yaml"
+              unused:
+                type: http
+                behavior: domain
+                url: "https://rules.example.com/unused.yaml"
+              insecure:
+                type: http
+                behavior: domain
+                url: "http://rules.example.com/insecure.yaml"
+            rules:
+              - RULE-SET,youtube,Node A
+              - RULE-SET,ru_cidrs,DIRECT,no-resolve
+              - RULE-SET,mixed_rules,REJECT
+              - MATCH,Node A
+        """.trimIndent()
+
+        val extracted = SubscriptionRoutingRules.extractClashRuleProviders(yaml)
+        assertEquals(listOf("youtube", "ru_cidrs", "mixed_rules"), extracted.map { it.name })
+
+        val payloads = mapOf(
+            "youtube" to "payload:\n  - '+.youtube.com'\n  - 'youtu.be'\n",
+            "ru_cidrs" to "# RU subnets\n198.51.100.0/24\n203.0.113.0/24\n",
+            "mixed_rules" to "payload:\n  - DOMAIN-SUFFIX,ads.example\n  - IP-CIDR,192.0.2.0/24,no-resolve\n"
+        )
+        val parsed = SubscriptionRoutingRules.parse(yaml, payloads)
+        assertEquals(parsed.toString(), 0, parsed.skipped)
+        val rules = SubscriptionRoutingRules.rules(parsed.json)
+        assertEquals(listOf("proxy", "direct", "block", "block", "proxy"), rules.map { it["outboundTag"].asString })
+        assertEquals(listOf("domain:youtube.com", "full:youtu.be"), rules[0].getAsJsonArray("domain").map { it.asString })
+        assertEquals(listOf("198.51.100.0/24", "203.0.113.0/24"), rules[1].getAsJsonArray("ip").map { it.asString })
+
+        // Missing provider payload must fail closed (skipped > 0)
+        val incomplete = SubscriptionRoutingRules.parse(yaml, payloads - "ru_cidrs")
+        assertEquals(1, incomplete.skipped)
+        assertTrue(SubscriptionRoutingRules.activeFor(node(), listOf(subscription(incomplete.json, skipped = incomplete.skipped))).isEmpty())
+    }
+
+    @Test fun clashMihomoIncludeAllGroupsAndDomainRegexParseCleanly() {
+        val yaml = """
+            proxies:
+              - name: Igareck Node 001
+                type: vless
+                server: "\x33\x31\x2e\x35\x38\x2e\x32\x31\x32\x2e\x37\x36"
+            proxy-groups:
+              - name: "Igareck Auto Select (Автоподключение)"
+                type: url-test
+                include-all: true
+                exclude-type: "Direct|Reject|RejectDrop|Compatible|Pass|Dns"
+              - name: "Igareck Manual (Ручное Подключение)"
+                type: select
+                proxies:
+                  - "Igareck Auto Select (Автоподключение)"
+                include-all: true
+                exclude-type: "Direct|Reject|RejectDrop|Compatible|Pass|Dns"
+            rules:
+              - DOMAIN-SUFFIX,localhost,DIRECT
+              - "DOMAIN-REGEX,^[^.]+$,DIRECT"
+              - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+              - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+              - "MATCH,Igareck Manual (Ручное Подключение)"
+        """.trimIndent()
+        val parsed = SubscriptionRoutingRules.parse(yaml)
+        assertEquals(parsed.toString(), 0, parsed.skipped)
+        val rules = SubscriptionRoutingRules.rules(parsed.json)
+        assertEquals(listOf("direct", "direct", "direct", "direct", "proxy"), rules.map { it["outboundTag"].asString })
+        assertEquals("regexp:^[^.]+$", rules[1].getAsJsonArray("domain")[0].asString)
     }
 }

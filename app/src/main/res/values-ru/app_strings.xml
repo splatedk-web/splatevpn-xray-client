@@ -12,7 +12,7 @@
     <string name="app_tabnodes" formatted="false">Серверы</string>
     <string name="app_tabrouting" formatted="false">Приложения</string>
     <string name="app_tabconfig" formatted="false">Настройки</string>
-    <string name="app_standbyunprotected" formatted="false">Ожидание • не защищено</string>
+    <string name="app_standbyunprotected" formatted="false">Ожидание</string>
     <string name="app_encryptedsession" formatted="false">Подключено • %s</string>
     <string name="app_resolvinglocation" formatted="false">Определение местоположения…</string>
     <string name="app_protectedgateway" formatted="false">Защищённый туннель</string>
@@ -77,7 +77,7 @@
     <string name="app_activesubsheader" formatted="false">Активные подписки:</string>
     <string name="app_serverscountsub" formatted="false">%d серверов</string>
     <string name="app_subbuiltintag" formatted="false">Предустановленная</string>
-    <string name="app_subupdatedsuccess" formatted="false">Обновлено: %d серверов</string>
+    <string name="app_subupdatedsuccess" formatted="false">Обновлено узлов: %d</string>
     <string name="app_subdeletedsuccess" formatted="false">Подписка удалена</string>
     <string name="app_addnewsubheader" formatted="false">Добавить новую подписку:</string>
     <string name="app_servertoolsfolders" formatted="false">Папки</string>
@@ -160,9 +160,9 @@
     <string name="app_uicamera" formatted="false">Камера</string>
     <string name="app_uiautoimport" formatted="false">Автоимпорт</string>
     <string name="app_uilinkhint" formatted="false">vless://…, vmess://… или https://…</string>
-    <string name="app_uipresetharvester" formatted="false">Harvester (Рабочие узлы)</string>
-    <string name="app_uipresetcidr" formatted="false">Белый список (CIDR RU)</string>
-    <string name="app_uipresetuniversal" formatted="false">Белый список (Universal)</string>
+    <string name="app_uipresetharvester" formatted="false">Harvester · Рабочие узлы</string>
+    <string name="app_uipresetcidr" formatted="false">Igareck · Белый список (CIDR)</string>
+    <string name="app_uipresetuniversal" formatted="false">zieng2 · Белый список</string>
     <string name="app_approutingconnected" formatted="false">VPN подключён. Для приложений действуют выбранные правила маршрутизации.</string>
     <string name="app_approutingdisconnected" formatted="false">VPN отключён. Подключитесь на главной вкладке, чтобы применить маршрутизацию.</string>
     <string name="app_fieldaddresserror" formatted="false">Введите домен или IP-адрес без протокола, пути и пробелов</string>
@@ -234,13 +234,17 @@
     <string name="app_themeamoled" formatted="false">AMOLED</string>
     <string name="app_themelight" formatted="false">Светлая</string>
     <string name="app_themesystem" formatted="false">Системная</string>
+    <string name="app_themecyberpunk" formatted="false">Киберпанк</string>
+    <string name="app_themewinterauto" formatted="false">Зима (авто)</string>
     <string name="app_themewinter" formatted="false">Зима тёмная</string>
     <string name="app_themewinterlight" formatted="false">Зима светлая</string>
+    <string name="app_themenewyear" formatted="false">Новый год</string>
     <string name="app_themered" formatted="false">Red</string>
     <string name="app_themeaurora" formatted="false">Северное сияние</string>
     <string name="app_themeocean" formatted="false">Океан</string>
     <string name="app_themesakura" formatted="false">Сакура</string>
     <string name="app_themepony" formatted="false">Пони</string>
+    <string name="app_themesnowleopard" formatted="false">Снежный барс</string>
     <string name="app_themewinx" formatted="false">Винкс · Блум</string>
     <string name="app_glasstransparencytitle" formatted="false">Прозрачность карточек</string>
     <string name="app_glasstransparencysubtitle" formatted="false">Прозрачность карточек и нижнего дока. Текст и кнопки остаются чёткими.</string>
@@ -299,7 +303,7 @@
     <string name="app_coreprotocols" formatted="false">Протоколы</string>
     <string name="app_corefakedns" formatted="false">FakeDNS Pool</string>
     <string name="app_sectiondiagnostics" formatted="false">Диагностика и отладка</string>
-    <string name="app_diagnosticsdesc" formatted="false">Журнал работы ядра Xray, событий VPN и сетевых ошибок. Позволяет скопировать или отправить диагностический отчёт.</string>
+    <string name="app_diagnosticsdesc" formatted="false">События VPN, Tor и DNS сохраняются на устройстве. В журнале можно найти ошибку и сохранить отчёт в файл.</string>
     <string name="app_openlogsbutton" formatted="false">Открыть журнал</string>
     <string name="app_logsdialogtitle" formatted="false">Журнал событий</string>
     <string name="app_copyreport" formatted="false">Скопировать отчёт</string>
@@ -392,7 +396,7 @@
     <string name="app_killswitchstepthree" formatted="false">Включите «Блокировать соединения без VPN».</string>
     <string name="app_killswitchconfigure" formatted="false">Настроить защиту</string>
     <string name="app_killswitchmanage" formatted="false">Управление защитой</string>
-    <string name="app_killswitchexcludedapps" formatted="false">Приложения, исключённые из VPN, потеряют доступ к интернету при включённой блокировке.</string>
+    <string name="app_killswitchexcludedapps" formatted="false">При включённой блокировке Android отключает сеть для приложений, исключённых из VPN, и может заблокировать прямой доступ к локальной сети, например для LocalSend. Чтобы разрешить локальный обмен, отключите «Блокировать подключения без VPN» в настройках Android. Постоянный VPN можно оставить включённым.</string>
     <string name="app_killswitchtitle" formatted="false">Kill Switch</string>
     <string name="app_sectionappupdates" formatted="false">Обновления приложения</string>
     <string name="app_sectionquicksettings" formatted="false">Быстрые настройки (шторка)</string>

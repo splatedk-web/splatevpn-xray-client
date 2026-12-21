@@ -19,7 +19,11 @@ class AdFilterUpdateWorker(context: Context, params: WorkerParameters) : Corouti
         if (!deps.settings().isAdBlocker()) return Result.success()
         if (!NetworkAccessPolicy.updatesAllowed(applicationContext)) return Result.retry()
         // A background update does not interrupt the VPN; the next connection loads the new base.
-        return if (deps.filters().refresh()) Result.success() else Result.retry()
+        return when {
+            deps.filters().refresh() -> Result.success()
+            runAttemptCount < 2 -> Result.retry()
+            else -> Result.failure()
+        }
     }
     companion object {
         fun schedule(context: Context) {

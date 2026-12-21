@@ -13,13 +13,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** A denied check is not evidence that a server failed. Keep this distinct from network failures. */
-class WifiRequiredException : IOException("Wi-Fi is required by your network settings / В настройках выбран доступ только по Wi-Fi")
+class WifiRequiredException : IOException("Wi-Fi is required by your network settings / В настройках выбран доступ только по Wi-Fi"), ExpectedOperationalError
 
 internal data class NetworkRouteState(
     val internet: Boolean,
@@ -37,6 +39,9 @@ internal fun wifiRouteAllowed(default: NetworkRouteState?, vpnUnderlying: Networ
 }
 
 private class WifiPolicyCancellation : CancellationException("Wi-Fi-only operation paused")
+
+internal fun OkHttpClient.newAsyncCall(request: Request): Call =
+    com.danieldk.splatevpn.di.SharedNetworkPools.activeClient(this).newCall(request)
 
 /** Consuming the body stays inside the call's cancellation lifetime, including a stalled download. */
 internal suspend fun <T> Call.awaitConsumedResponse(read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
@@ -84,31 +89,48 @@ object NetworkAccessPolicy {
     @Volatile private var vpnUnderlyingNetwork: Network? = null
 
     /** Called by our VPN when its real upstream changes, including on older Android releases. */
-    internal fun awgUnderlyingNetwork(): Network? = vpnUnderlyingNetwork
+    internal fun underlyingVpnNetwork(): Network? = vpnUnderlyingNetwork
 
     fun setVpnUnderlyingNetwork(network: Network?) { vpnUnderlyingNetwork = network }
 
-    internal fun physicalNetworkKey(context: Context): Long? = runCatching {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-        fun isValid(net: Network?): Boolean {
-            if (net == null) return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
-            return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    fun hasPhysicalInternet(context: Context): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val explicit = vpnUnderlyingNetwork
+        val networks = buildList {
+            if (explicit != null) add(explicit)
+            cm.activeNetwork?.let(::add)
+            addAll(cm.allNetworks)
+        }.distinct()
+        networks.any { net ->
+            val caps = cm.getNetworkCapabilities(net) ?: return@any false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
+                (Build.VERSION.SDK_INT < 28 || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED))
         }
-        fun isPhysical(net: Network?): Boolean {
-            if (net == null) return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
+    } catch (_: Exception) {
+        true
+    }
+
+    internal fun physicalNetworkKey(context: Context): Long? =
+        physicalNetwork(context)?.let { it.networkHandle.takeIf { key -> key != 0L } ?: 1L }
+
+    internal fun physicalNetwork(context: Context): Network? = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        fun usable(network: Network): Boolean {
+            val caps = cm.getNetworkCapabilities(network) ?: return false
             return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
+                (Build.VERSION.SDK_INT < 28 || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED))
         }
-        val explicit = vpnUnderlyingNetwork?.takeIf(::isValid) ?: vpnUnderlyingNetwork?.takeIf(::isPhysical)
-        val active = cm.activeNetwork?.takeIf(::isValid)
-        val candidate = explicit ?: active ?: cm.allNetworks.firstOrNull(::isValid) ?: cm.allNetworks.firstOrNull(::isPhysical) ?: return 1L
-        candidate.networkHandle
-    }.getOrDefault(1L)
+        vpnUnderlyingNetwork?.takeIf(::usable) ?: cm.activeNetwork?.takeIf(::usable)
+            ?: cm.allNetworks.firstOrNull(::usable)
+    }.getOrNull()
 
     private fun snapshot(cm: ConnectivityManager, network: Network?): NetworkRouteState? {
         val caps = network?.let(cm::getNetworkCapabilities) ?: return null

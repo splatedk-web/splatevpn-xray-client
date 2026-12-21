@@ -7,11 +7,44 @@ import kotlinx.coroutines.flow.Flow
 interface ServerDao {
     // Selection only changes the highlight; keep list keys in the same order.
     // id makes equally named subscription nodes deterministic as well.
+    // The list can span multiple CursorWindows. Keep one snapshot while a subscription is refreshed.
+    @Transaction
     @Query("SELECT * FROM servers ORDER BY name ASC, id ASC")
     fun getAllServers(): Flow<List<ServerNode>>
 
+    @Transaction
     @Query("SELECT * FROM servers ORDER BY name ASC, id ASC")
     suspend fun getAllServersSync(): List<ServerNode>
+
+    @Query("SELECT * FROM servers ORDER BY name ASC, id ASC LIMIT :limit OFFSET :offset")
+    suspend fun readServerPage(limit: Int, offset: Int): List<ServerNode>
+
+    // Only used if the platform cursor fails while refilling a window. Keep all pages
+    // in one transaction so a concurrent subscription refresh cannot shift the offsets.
+    @Transaction
+    suspend fun readServerPages(): List<ServerNode> {
+        val result = ArrayList<ServerNode>()
+        val limit = 64
+        do {
+            val page = readServerPage(limit, result.size)
+            result.addAll(page)
+        } while (page.size == limit)
+        return result
+    }
+
+    @Query("SELECT COUNT(*) FROM servers")
+    suspend fun countServers(): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM servers WHERE subId = :subId)")
+    suspend fun hasServersInSubscription(subId: String): Boolean
+
+    @Query("""
+        SELECT id FROM servers
+        ORDER BY EXISTS(SELECT 1 FROM subscriptions WHERE subscriptions.id = servers.subId AND enabled = 1) DESC,
+            name ASC, id ASC
+        LIMIT 1
+    """)
+    suspend fun getFirstPresetSelectionId(): String?
 
     @Query("""
         SELECT * FROM servers
@@ -47,10 +80,13 @@ interface ServerDao {
     @Query("DELETE FROM servers WHERE id IN (:ids)")
     suspend fun deleteServers(ids: List<String>)
 
+    @Query("SELECT * FROM servers WHERE id IN (:ids)")
+    suspend fun getServersByIds(ids: List<String>): List<ServerNode>
+
     @Query("DELETE FROM servers")
     suspend fun clearAll()
 
-    @Query("UPDATE servers SET isSelected = 0")
+    @Query("UPDATE servers SET isSelected = 0 WHERE isSelected = 1")
     suspend fun clearSelection()
 
     @Query("UPDATE servers SET isSelected = 1 WHERE id = :id")

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,8 +55,12 @@ fun AddConfigBottomSheet(
     val clipboardManager = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var inputLink by remember { mutableStateOf(initialText) }
-    val scanQr = com.danieldk.splatevpn.ui.components.rememberQrImporter { inputLink = it.trim() }
+    var inputLink by rememberSaveable(initialText) { mutableStateOf(initialText) }
+    var inlineError by remember { mutableStateOf<String?>(null) }
+    val scanQr = com.danieldk.splatevpn.ui.components.rememberQrImporter {
+        inputLink = it.trim()
+        inlineError = null
+    }
     val importScope = rememberCoroutineScope()
     val pickAwg = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importScope.launch {
@@ -66,14 +71,38 @@ fun AddConfigBottomSheet(
                     require(count <= 65536) { "AWG profile exceeds 64 KiB" }
                     bytes.copyOf(count).toString(Charsets.UTF_8).also { com.danieldk.splatevpn.data.AmneziaWg.parse(it) }
                 } ?: error("Cannot read AWG file")
-            } }.onSuccess { inputLink = it }.onFailure { Toast.makeText(context, it.message ?: strings.invalidLinkFormat, Toast.LENGTH_LONG).show() }
+            } }.onSuccess {
+                inputLink = it
+                inlineError = null
+            }.onFailure {
+                inlineError = if (it is com.danieldk.splatevpn.data.AmneziaApiKeyUnsupportedException) {
+                    context.getString(com.danieldk.splatevpn.R.string.profile_import_amnezia_api_key_unsupported)
+                } else {
+                    it.message ?: strings.invalidLinkFormat
+                }
+            }
         }
     }
-    var subscriptionName by remember { mutableStateOf("") }
+    var subscriptionName by rememberSaveable { mutableStateOf("") }
     var isOperating by remember { mutableStateOf(false) }
     var userAgent by remember(inputLink) { mutableStateOf(viewModel.getSubscriptionUserAgent(inputLink)) }
     val hwidEligible = remember(inputLink) { viewModel.canSendSubscriptionHwid(inputLink) }
-    var hwidEnabled by remember(inputLink) { mutableStateOf(viewModel.isSubscriptionHwidEnabled(inputLink)) }
+    val canonicalHwidKey = remember(inputLink) { com.danieldk.splatevpn.data.SubscriptionHwidPolicy.key(inputLink) }
+    var hwidEnabled by remember(canonicalHwidKey) { mutableStateOf(viewModel.isSubscriptionHwidEnabled(inputLink)) }
+    var deviceDefaults by remember(canonicalHwidKey, hwidEligible) { mutableStateOf<com.danieldk.splatevpn.data.SubscriptionDeviceDefaults?>(null) }
+    LaunchedEffect(canonicalHwidKey, hwidEligible) {
+        deviceDefaults = if (hwidEligible) viewModel.loadSubscriptionDeviceDefaults(inputLink) else null
+    }
+    var deviceDraft by remember(canonicalHwidKey, deviceDefaults) {
+        mutableStateOf(
+            deviceDefaults?.let { defaults ->
+                com.danieldk.splatevpn.ui.components.SubscriptionDeviceProfileDraft.from(
+                    defaults = defaults,
+                    saved = viewModel.getSubscriptionDeviceProfile(inputLink)
+                )
+            }
+        )
+    }
 
     val detectedType = remember(inputLink) {
         val trimmed = inputLink.trim()
@@ -105,14 +134,21 @@ fun AddConfigBottomSheet(
 
     fun executeImport() {
         val trimmed = inputLink.trim()
-        if (trimmed.isBlank() || isOperating) return
+        val draftValid = detectedType != DetectedPayloadType.SUBSCRIPTION_URL ||
+            !hwidEligible || !hwidEnabled || (deviceDraft?.isValid ?: true)
+        if (trimmed.isBlank() || isOperating || !draftValid) return
 
+        inlineError = null
         isOperating = true
         if (detectedType == DetectedPayloadType.SUBSCRIPTION_URL) {
+            val hwidProfile = if (hwidEligible && hwidEnabled && deviceDefaults != null && deviceDraft != null) {
+                deviceDraft!!.toProfile(deviceDefaults!!)
+            } else null
             viewModel.importSubscription(
                 url = trimmed,
                 title = subscriptionName.takeIf { it.isNotBlank() },
                 hwid = hwidEnabled.takeIf { hwidEligible },
+                hwidProfile = hwidProfile,
                 userAgent = userAgent
             ) { result ->
                 isOperating = false
@@ -124,17 +160,13 @@ fun AddConfigBottomSheet(
                     ).show()
                     onDismissRequest()
                 }.onFailure { err ->
-                    Toast.makeText(
-                        context,
-                        String.format(strings.errorPrefix, err.localizedMessage ?: err.message ?: ""),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    inlineError = String.format(strings.errorPrefix, err.localizedMessage ?: err.message ?: "")
                 }
             }
         } else {
             viewModel.addServersFromLinks(trimmed, onImportError = { message ->
                 isOperating = false
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                inlineError = message
             }) { count ->
                 isOperating = false
                 if (count > 0) {
@@ -146,38 +178,27 @@ fun AddConfigBottomSheet(
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     onDismissRequest()
                 } else {
-                    Toast.makeText(context, strings.invalidLinkFormat, Toast.LENGTH_SHORT).show()
+                    inlineError = strings.invalidLinkFormat
                 }
             }
         }
     }
 
-    ModalBottomSheet(
+    com.danieldk.splatevpn.ui.components.SplateModalBottomSheet(
         onDismissRequest = { if (!isOperating) onDismissRequest() },
         sheetState = sheetState,
-        containerColor = colors.background,
-        dragHandle = null
+        modifier = Modifier.statusBarsPadding(),
+        maxHeightFraction = 0.92f
     ) {
-        com.danieldk.splatevpn.ui.components.rememberAndApplyPopupWindowBlur(blurBehind = true, backgroundBlur = false)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 36.dp),
+                .padding(top = 8.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Drag Indicator
-            Box(
-                modifier = Modifier
-                    .width(42.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.borderMedium)
-                    .align(Alignment.CenterHorizontally)
-            )
-
             // Header with title and close button
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -242,9 +263,10 @@ fun AddConfigBottomSheet(
                             val clip = clipboardManager.getText()?.text
                             if (!clip.isNullOrBlank()) {
                                 inputLink = clip.trim()
+                                inlineError = null
                                 Toast.makeText(context, strings.pasteLink, Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, strings.clipboardEmpty, Toast.LENGTH_SHORT).show()
+                                inlineError = strings.clipboardEmpty
                             }
                         }
                         .padding(horizontal = 12.dp, vertical = 14.dp),
@@ -272,7 +294,7 @@ fun AddConfigBottomSheet(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = strings.uiAutoImport,
+                            text = strings.localized("Из буфера", "From clipboard"),
                             color = colors.accentCyan,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
@@ -339,7 +361,10 @@ fun AddConfigBottomSheet(
                 // Link / Config Input Field
                 OutlinedTextField(
                     value = inputLink,
-                    onValueChange = { inputLink = it },
+                    onValueChange = {
+                        inputLink = it
+                        inlineError = null
+                    },
                     placeholder = {
                         Text(
                             text = strings.uiLinkHint,
@@ -389,8 +414,14 @@ fun AddConfigBottomSheet(
                         DetectedPayloadType.SUBSCRIPTION_URL -> Pair(strings.detectedSubscription, colors.accentAmber)
                         DetectedPayloadType.SINGLE_SERVER -> Pair(strings.detectedServerNode, colors.accentCyan)
                         DetectedPayloadType.MULTIPLE_SERVERS -> {
-                            val count = inputLink.lines().count { it.isNotBlank() }
-                            Pair(String.format(strings.detectedMultipleNodes, count), colors.accentEmerald)
+                            val trimmed = inputLink.trim()
+                            val count = trimmed.lines().count { it.isNotBlank() }
+                            val label = if (count <= 1 && com.danieldk.splatevpn.data.LinkParser.isBase64Content(trimmed)) {
+                                strings.localized("Найдены серверы (Base64)", "Servers detected (Base64)")
+                            } else {
+                                String.format(strings.detectedMultipleNodes, count)
+                            }
+                            Pair(label, colors.accentEmerald)
                         }
                         DetectedPayloadType.NONE -> Pair("", Color.Transparent)
                     }
@@ -408,6 +439,28 @@ fun AddConfigBottomSheet(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !inlineError.isNullOrBlank(),
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    inlineError?.let { errorMessage ->
+                        Surface(
+                            color = colors.accentCrimson.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.accentCrimson.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = colors.accentCrimson,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 }
 
@@ -450,12 +503,27 @@ fun AddConfigBottomSheet(
 
             if (detectedType == DetectedPayloadType.SUBSCRIPTION_URL && hwidEligible) {
                 com.danieldk.splatevpn.ui.components.SubscriptionHwidSetting(
-                    hwidEnabled, { hwidEnabled = it }, enabled = !isOperating)
+                    checked = hwidEnabled,
+                    onCheckedChange = { hwidEnabled = it },
+                    enabled = !isOperating,
+                    deviceDefaults = deviceDefaults,
+                    deviceDraft = deviceDraft,
+                    onDeviceDraftChange = { deviceDraft = it }
+                )
             }
 
             if (detectedType == DetectedPayloadType.SUBSCRIPTION_URL) {
                 userAgent?.let {
-                    com.danieldk.splatevpn.ui.components.SubscriptionUserAgentSetting(it, { userAgent = it }, !isOperating)
+                    val resolvedAuto = remember(canonicalHwidKey) {
+                        viewModel.getLastResolvedSubscriptionUserAgent(inputLink)
+                    }
+                    com.danieldk.splatevpn.ui.components.SubscriptionUserAgentSetting(
+                        agent = it,
+                        onSelect = { userAgent = it },
+                        enabled = !isOperating,
+                        deviceBound = hwidEligible && hwidEnabled,
+                        resolvedAutoAgent = resolvedAuto
+                    )
                 }
             }
 
@@ -481,7 +549,9 @@ fun AddConfigBottomSheet(
                 }
             }
 
-            val isButtonEnabled = inputLink.isNotBlank() && !isOperating
+            val isHwidProfileValid = detectedType != DetectedPayloadType.SUBSCRIPTION_URL ||
+                !hwidEligible || !hwidEnabled || (deviceDraft?.isValid ?: true)
+            val isButtonEnabled = inputLink.isNotBlank() && !isOperating && isHwidProfileValid
             val buttonAccentColor = when (detectedType) {
                 DetectedPayloadType.SUBSCRIPTION_URL -> colors.accentAmber
                 DetectedPayloadType.MULTIPLE_SERVERS -> colors.accentEmerald

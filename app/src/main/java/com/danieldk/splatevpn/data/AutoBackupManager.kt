@@ -29,9 +29,19 @@ class AutoBackupManager @Inject constructor(
 ) {
     private val TAG = "AutoBackupManager"
     private val VAULT_FILE_NAME = "auto_backup_vault.json"
+    private val DAILY_DIR_NAME = "daily_backups"
+    private val MAX_DAILY_BACKUPS = 7
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
     private val vaultMutex = Mutex()
     private val metadata = context.getSharedPreferences("vault_metadata", Context.MODE_PRIVATE)
+
+    data class DailyBackupEntry(
+        val dateKey: String,
+        val updatedAt: Long,
+        val serverCount: Int,
+        val subscriptionCount: Int,
+        val sizeBytes: Long
+    )
 
     /** Persist before deleting: an interrupted delete must never resurrect credentials. */
     fun prepareForDeletion() {
@@ -59,8 +69,47 @@ class AutoBackupManager @Inject constructor(
 
     private fun getVaultFile(): File = File(context.filesDir, VAULT_FILE_NAME)
 
+    private fun getDailyBackupsDir(): File = File(context.noBackupFilesDir, DAILY_DIR_NAME)
+
+    internal fun currentDateKey(): String = java.time.LocalDate.now().toString()
+
+    private fun listDailyBackupFilesLocked(): List<File> {
+        val dir = getDailyBackupsDir()
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        return dir.listFiles { f -> f.isFile && f.name.endsWith(".json") && !f.name.endsWith(".bak") }
+            ?.sortedByDescending { it.name }
+            .orEmpty()
+    }
+
+    private fun saveDailySnapshotLocked(json: String, payload: VaultPayload) {
+        // Never overwrite a daily snapshot with an empty database so accidental wipes
+        // never destroy the 7-day rolling recovery history.
+        if (payload.servers.isEmpty() && payload.subscriptions.isEmpty()) return
+        val dir = getDailyBackupsDir()
+        if (!dir.exists()) dir.mkdirs()
+        val dailyFile = File(dir, "${currentDateKey()}.json")
+        val atomic = AtomicFile(dailyFile)
+        val output = atomic.startWrite()
+        try {
+            output.write(json.toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(output)
+        } catch (error: Exception) {
+            atomic.failWrite(output)
+            throw error
+        }
+        // Keep only the latest 7 calendar days
+        val allDaily = listDailyBackupFilesLocked()
+        if (allDaily.size > MAX_DAILY_BACKUPS) {
+            allDaily.drop(MAX_DAILY_BACKUPS).forEach { old ->
+                runCatching { old.delete() }
+                runCatching { File(old.path + ".bak").delete() }
+            }
+        }
+    }
+
     /**
-     * Сохраняет текущее состояние серверов и подписок в защищённый локальный файл-снапшот.
+     * Сохраняет текущее состояние серверов и подписок в защищённый локальный файл-снапшот
+     * и обновляет ежедневную ротацию за последние 7 дней.
      */
     suspend fun backupToVault() = withContext(Dispatchers.IO) { vaultMutex.withLock { backupLocked() } }
 
@@ -75,8 +124,12 @@ class AutoBackupManager @Inject constructor(
             val output = file.startWrite()
             try { output.write(json.toByteArray(Charsets.UTF_8)); file.finishWrite(output) }
             catch (error: Exception) { file.failWrite(output); throw error }
-            if (payload.servers.isNotEmpty()) metadata.edit().putBoolean("intentional_deletion", false).commit()
-            Log.d(TAG, "Снапшот базы данных сохранён (${payload.servers.size} узлов)")
+            runCatching { saveDailySnapshotLocked(json, payload) }
+                .onFailure { Log.w(TAG, "Не удалось сохранить ежедневный автобэкап: ${it.message}") }
+            if (payload.servers.isNotEmpty() || payload.subscriptions.isNotEmpty()) {
+                metadata.edit().putBoolean("intentional_deletion", false).commit()
+            }
+            Log.d(TAG, "Снапшот базы данных сохранён (${payload.servers.size} узлов, ${payload.subscriptions.size} подписок)")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -85,23 +138,71 @@ class AutoBackupManager @Inject constructor(
     }
 
     /**
-     * Проверяет наличие сохранённого снапшота.
+     * Возвращает список доступных ежедневных автобэкапов (до 7 дней, от новых к старым).
      */
-    fun hasVaultBackup(): Boolean {
-        val file = getVaultFile()
-        return file.exists() || File(file.path + ".bak").exists()
+    suspend fun listDailyBackups(): List<DailyBackupEntry> = withContext(Dispatchers.IO) {
+        vaultMutex.withLock {
+            listDailyBackupFilesLocked().mapNotNull { file ->
+                runCatching {
+                    val content = AtomicFile(file).openRead().use { it.readLimited(32 * 1024 * 1024).toString(Charsets.UTF_8) }
+                    val document = AwgLocalVault.open(JsonParser.parseString(content).asJsonObject)
+                    val servers = document.getAsJsonArray("servers")?.size() ?: 0
+                    val subs = document.getAsJsonArray("subscriptions")?.size() ?: 0
+                    val updatedAt = document.get("updatedAt")?.asLong ?: file.lastModified()
+                    DailyBackupEntry(
+                        dateKey = file.name.removeSuffix(".json"),
+                        updatedAt = updatedAt,
+                        serverCount = servers,
+                        subscriptionCount = subs,
+                        sizeBytes = file.length()
+                    )
+                }.getOrNull()
+            }
+        }
     }
 
     /**
-     * Восстанавливает узлы и подписки из локального снапшота.
+     * Восстанавливает данные из конкретного ежедневного автобэкапа (формат yyyy-MM-dd).
      */
-    suspend fun restoreFromVault(): Result<Int> = withContext(Dispatchers.IO) { vaultMutex.withLock { restoreLocked() } }
+    suspend fun restoreFromDailyBackup(dateKey: String): Result<Int> = withContext(Dispatchers.IO) {
+        vaultMutex.withLock {
+            val safeKey = dateKey.trim()
+            if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(safeKey)) {
+                return@withLock Result.failure(IllegalArgumentException("Некорректная дата резервной копии"))
+            }
+            val file = File(getDailyBackupsDir(), "$safeKey.json")
+            restoreFromFileLocked(file, onlyIfEmpty = false)
+        }
+    }
 
-    private suspend fun restoreLocked(onlyIfEmpty: Boolean = false): Result<Int> {
+    /**
+     * Проверяет наличие сохранённого снапшота (основного или ежедневного).
+     */
+    fun hasVaultBackup(): Boolean {
+        val file = getVaultFile()
+        if (file.exists() || File(file.path + ".bak").exists()) return true
+        return listDailyBackupFilesLocked().isNotEmpty()
+    }
+
+    /**
+     * Восстанавливает узлы и подписки из локального снапшота (с автоматическим откатом к ежедневным копиям за 7 дней).
+     */
+    suspend fun restoreFromVault(): Result<Int> = withContext(Dispatchers.IO) {
+        vaultMutex.withLock {
+            val primary = restoreFromFileLocked(getVaultFile(), onlyIfEmpty = false)
+            if (primary.isSuccess && (primary.getOrNull() ?: 0) > 0) return@withLock primary
+            for (daily in listDailyBackupFilesLocked()) {
+                val res = restoreFromFileLocked(daily, onlyIfEmpty = false)
+                if (res.isSuccess && (res.getOrNull() ?: 0) > 0) return@withLock res
+            }
+            primary
+        }
+    }
+
+    private suspend fun restoreFromFileLocked(file: File, onlyIfEmpty: Boolean = false): Result<Int> {
         try {
-            val file = getVaultFile()
-            if (!file.exists()) {
-                if (!File(file.path + ".bak").exists()) return Result.failure(Exception("Файл резервной автокопии не найден"))
+            if (!file.exists() && !File(file.path + ".bak").exists()) {
+                return Result.failure(Exception("Файл резервной автокопии не найден"))
             }
 
             val content = AtomicFile(file).openRead().use { it.readLimited(32 * 1024 * 1024).toString(Charsets.UTF_8) }
@@ -111,59 +212,92 @@ class AutoBackupManager @Inject constructor(
             document.add("settings", JsonObject())
             document.add("perAppPackages", com.google.gson.JsonArray())
             document.add("customRoutes", com.google.gson.JsonArray())
-            val validated = BackupValidation.decode(document.toString())
-            val payload = gson.fromJson(document, VaultPayload::class.java)
-                ?: return Result.failure(Exception("Не удалось прочитать резервную автокопию"))
+
+            // Try strict validation first; fall back to tolerant legacy recovery so a single
+            // older record from 1.2.x never blocks restoring all remaining servers/subscriptions.
+            val (serversToRestore, subsToRestore) = runCatching {
+                val validated = BackupValidation.decode(document.toString())
+                validated.servers to validated.subscriptions
+            }.getOrElse {
+                val payload = gson.fromJson(document, VaultPayload::class.java)
+                    ?: return Result.failure(Exception("Не удалось прочитать резервную автокопию"))
+                val safeServers = payload.servers.filter {
+                    !it.id.isNullOrBlank() && !it.name.isNullOrBlank() &&
+                        !it.protocol.isNullOrBlank() && !it.address.isNullOrBlank() &&
+                        it.port in 1..65535
+                }
+                val safeSubs = payload.subscriptions.filter {
+                    !it.id.isNullOrBlank() && !it.name.isNullOrBlank()
+                }
+                val retiredIds = retiredWtpnIds(safeSubs)
+                safeServers.filterNot { it.subId in retiredIds } to safeSubs.filterNot { it.id in retiredIds }
+            }
 
             var restoredCount = 0
             database.withTransaction {
-            if (onlyIfEmpty && serverDao.getAllServersSync().isNotEmpty()) return@withTransaction
-            if (validated.servers.isNotEmpty()) {
-                val selected = serverDao.getSelectedServerSync()?.id ?: validated.servers.firstOrNull { it.isSelected }?.id
-                serverDao.insertServers(validated.servers.map { it.copy(isSelected = it.id == selected) })
-                restoredCount += payload.servers.size
-            }
-            if (payload.subscriptions.isNotEmpty()) {
-                subscriptionDao.insertSubscriptions(validated.subscriptions)
-            }
+                if (onlyIfEmpty && serverDao.getAllServersSync().isNotEmpty()) return@withTransaction
+                if (serversToRestore.isNotEmpty()) {
+                    val selected = serverDao.getSelectedServerSync()?.id ?: serversToRestore.firstOrNull { it.isSelected }?.id
+                    serverDao.insertServers(serversToRestore.map { it.copy(isSelected = it.id == selected) })
+                    restoredCount += serversToRestore.size
+                }
+                if (subsToRestore.isNotEmpty()) {
+                    subscriptionDao.insertSubscriptions(subsToRestore)
+                }
             }
 
-            appLogManager.i(TAG, "Восстановлено из автокопии: $restoredCount серверов, ${payload.subscriptions.size} подписок")
+            appLogManager.i(TAG, "Восстановлено из автокопии (${file.name}): $restoredCount серверов, ${subsToRestore.size} подписок")
             return Result.success(restoredCount)
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка восстановления из автокопии: ${e.message}", e)
+            Log.e(TAG, "Ошибка восстановления из автокопии (${file.name}): ${e.message}", e)
             return Result.failure(e)
         }
     }
 
     /**
      * Аварийное самовосстановление: вызывается при инициализации, если база данных пуста.
-     * Проверяет снапшот, а если его нет — пытается спасти узел из последнего конфига Xray.
+     * Проверяет основной снапшот, затем ротацию ежедневных автобэкапов за 7 дней,
+     * а если их нет — пытается спасти узел из последнего конфига Xray.
      */
     suspend fun tryAutoRestoreIfEmpty(): Int = withContext(Dispatchers.IO) { vaultMutex.withLock {
         try {
             val currentServers = serverDao.getAllServersSync()
-            if (currentServers.isNotEmpty()) {
-                // База не пуста, обновляем снапшот на всякий случай
-                backupLocked()
+            val currentSubs = subscriptionDao.getAllSubscriptionsSync()
+            if (currentServers.isNotEmpty() || currentSubs.isNotEmpty()) {
+                // База не пуста: пропускаем лишние двойные fsync-записи при холодном старте, если сегодняшний снапшот уже актуален.
+                val primaryExists = getVaultFile().isFile && getVaultFile().length() > 0L
+                val todayDaily = File(getDailyBackupsDir(), "${currentDateKey()}.json")
+                if (!primaryExists || !todayDaily.isFile || todayDaily.length() == 0L) {
+                    backupLocked()
+                }
                 return@withLock 0
             }
             if (metadata.getBoolean("intentional_deletion", false)) return@withLock 0
 
-            // 1. Попытка восстановить из vault-снапшота
-            if (hasVaultBackup()) {
-                val res = restoreLocked(onlyIfEmpty = true)
+            // 1. Попытка восстановить из основного vault-снапшота
+            val primaryFile = getVaultFile()
+            if (primaryFile.exists() || File(primaryFile.path + ".bak").exists()) {
+                val res = restoreFromFileLocked(primaryFile, onlyIfEmpty = true)
                 if (res.isSuccess && (res.getOrNull() ?: 0) > 0) {
                     val count = res.getOrNull() ?: 0
                     appLogManager.w(TAG, "🛡️ База данных была пуста. Автоматически восстановлено $count серверов из резервной автокопии!")
                     return@withLock count
                 }
-                // A valid empty snapshot records an intentionally empty database.
-                if (res.isSuccess) return@withLock 0
             }
 
-            // 2. Если автокопии нет (первый запуск после неудачной миграции), ищем последний рабочий xray_config.json
+            // 2. Если основной снапшот пуст/повреждён — проверяем ежедневные автобэкапы (до 7 дней)
+            for (dailyFile in listDailyBackupFilesLocked()) {
+                val res = restoreFromFileLocked(dailyFile, onlyIfEmpty = true)
+                if (res.isSuccess && (res.getOrNull() ?: 0) > 0) {
+                    val count = res.getOrNull() ?: 0
+                    appLogManager.w(TAG, "🛡️ База данных была пуста. Автоматически восстановлено $count серверов из ежедневной копии ${dailyFile.name}!")
+                    backupLocked()
+                    return@withLock count
+                }
+            }
+
+            // 3. Если автокопий нет (первый запуск после неудачной миграции), ищем последний рабочий xray_config.json
             val rescuedServer = rescueFromXrayConfig()
             if (rescuedServer != null) {
                 val inserted = database.withTransaction {

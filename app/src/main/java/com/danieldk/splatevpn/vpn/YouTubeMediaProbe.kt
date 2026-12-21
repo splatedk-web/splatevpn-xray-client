@@ -2,6 +2,7 @@ package com.danieldk.splatevpn.vpn
 
 import com.danieldk.splatevpn.data.CandidatePerformanceRepository
 import com.danieldk.splatevpn.data.awaitConsumedResponse
+import com.danieldk.splatevpn.data.newAsyncCall
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -57,7 +58,7 @@ internal object YouTubeMediaProbe {
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
             .header("Accept-Encoding", "identity").header("Cache-Control", "no-cache")
         checkAllowed()
-        val html = client.newCall(request(WATCH_URL.toHttpUrlOrNull()!!).build()).also(onCall).awaitConsumedResponse { response ->
+        val html = client.newAsyncCall(request(WATCH_URL.toHttpUrlOrNull()!!).build()).also(onCall).awaitConsumedResponse { response ->
             if (response.code != 200) null else response.body?.byteStream()?.let {
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -75,7 +76,7 @@ internal object YouTubeMediaProbe {
         // CDN redirects are common; never follow them to an arbitrary host or downgrade TLS.
         repeat(4) {
             checkAllowed()
-            val (downloaded, location) = client.newCall(request(media).header("Range", "bytes=0-${SAMPLE_BYTES - 1}").build())
+            val (downloaded, location) = client.newAsyncCall(request(media).header("Range", "bytes=0-${SAMPLE_BYTES - 1}").build())
                 .also(onCall)
                 .awaitConsumedResponse { response ->
                     readMedia(response) to if (response.code in listOf(301, 302, 303, 307, 308)) response.header("Location") else null

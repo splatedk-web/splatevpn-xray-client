@@ -113,12 +113,17 @@ class AmneziaWgNativeTest {
             assertTrue(LocalProxyAccess.isAvailable)
             kotlinx.coroutines.delay(3500) // include a real stats notification refresh
             val nm = app.getSystemService(android.app.NotificationManager::class.java)
-            val notice = nm.activeNotifications.first { it.id == 1 }.notification
+            assertTrue("Enable notification permission on the isolated emulator", nm.areNotificationsEnabled())
+            val notice = withTimeout(15_000) {
+                while (nm.activeNotifications.none { it.id == VpnNotificationController.NOTIFICATION_ID })
+                    kotlinx.coroutines.delay(100)
+                nm.activeNotifications.first { it.id == VpnNotificationController.NOTIFICATION_ID }.notification
+            }
             assertEquals("SplateVPN", notice.extras.getString(android.app.Notification.EXTRA_TITLE))
             assertFalse(notice.extras.getBoolean(android.app.Notification.EXTRA_SHOW_CHRONOMETER))
             assertFalse(notice.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("↓"))
             val auth = LocalProxyAccess.active
-            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1",10808))
+            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", LocalProxyAccess.activeSocksPort))
             assertTrue("Main core did not carry AWG HTTPS", TunnelProbe.measure(proxy,"https://awg-test.invalid/generate_204",12000,credentials=auth,client=client)>0)
         } finally {
             try {

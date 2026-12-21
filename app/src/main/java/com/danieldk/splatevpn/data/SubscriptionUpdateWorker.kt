@@ -32,13 +32,12 @@ class SubscriptionUpdateWorker(
             val serverRepo = entryPoint.subscriptionRepository()
             val logger = entryPoint.appLogManager()
             val settings = entryPoint.settingsManager()
-            if (!NetworkAccessPolicy.updatesAllowed(applicationContext)) return Result.retry()
             if (!SubscriptionUpdatePolicy.canRun(settings.getAutoUpdateInterval(),
                     settings.needsOnboarding.value, settings.canUseNetworkSettings())) return Result.success()
+            if (!serverRepo.hasDueSubscriptions()) return Result.success()
 
             logger.i("SubscriptionWorker", "Запуск фонового обновления подписок...")
-            val report = serverRepo.refreshSubscriptions(manual = false, retryOnly = runAttemptCount > 0,
-                dueOnly = inputData.getBoolean(DUE_ONLY, false))
+            val report = serverRepo.refreshSubscriptions(manual = false, dueOnly = true)
             val count = report.updated
             logger.i("SubscriptionWorker", "Фоновое обновление подписок завершено (обновлено: $count)")
             if (report.failures.isNotEmpty()) logger.w("SubscriptionWorker", "Не обновлено: ${report.failures.size}; временных ошибок: ${report.retryableFailures}")
@@ -47,6 +46,8 @@ class SubscriptionUpdateWorker(
                 report.failures.isNotEmpty() -> Result.failure()
                 else -> Result.success()
             }
+        } catch (_: WifiRequiredException) {
+            Result.retry()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             Log.e("SubscriptionWorker", "Ошибка при фоновом обновлении подписок", e)
@@ -57,7 +58,6 @@ class SubscriptionUpdateWorker(
     companion object {
         private const val WORK_NAME = "splate_subscription_auto_update"
         private const val CATCH_UP_WORK_NAME = "splate_subscription_catch_up"
-        private const val DUE_ONLY = "due_only"
 
         fun schedule(context: Context, interval: String) {
             val workManager = WorkManager.getInstance(context)
@@ -70,14 +70,17 @@ class SubscriptionUpdateWorker(
             }
 
             val hours = requireNotNull(SubscriptionUpdatePolicy.intervalHours(interval))
+            // Check hourly so RKP subscriptions refresh every hour
+            // by default while all other subscriptions strictly follow the user's configured interval.
+            val checkPeriodHours = minOf(hours, 1L)
 
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val workRequest = PeriodicWorkRequestBuilder<SubscriptionUpdateWorker>(hours, TimeUnit.HOURS)
+            val workRequest = PeriodicWorkRequestBuilder<SubscriptionUpdateWorker>(checkPeriodHours, TimeUnit.HOURS)
                 .setConstraints(constraints)
-                .setInitialDelay(hours, TimeUnit.HOURS)
+                .setInitialDelay(checkPeriodHours, TimeUnit.HOURS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, SubscriptionUpdatePolicy.RETRY_DELAY_MINUTES, TimeUnit.MINUTES)
                 .build()
 
@@ -87,7 +90,7 @@ class SubscriptionUpdateWorker(
                 workRequest
             )
             enqueueCatchUp(context, interval)
-            Log.d("SubscriptionWorker", "Scheduled auto-update every $hours hours")
+            Log.d("SubscriptionWorker", "Scheduled auto-update check every ${checkPeriodHours}h (user interval: ${hours}h, RKP: 1h)")
         }
 
         /** Rechecks the database at execution time; fresh sources cause no network request. */
@@ -98,7 +101,6 @@ class SubscriptionUpdateWorker(
                 return
             }
             val request = OneTimeWorkRequestBuilder<SubscriptionUpdateWorker>()
-                .setInputData(workDataOf(DUE_ONLY to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, SubscriptionUpdatePolicy.RETRY_DELAY_MINUTES, TimeUnit.MINUTES)
                 .build()

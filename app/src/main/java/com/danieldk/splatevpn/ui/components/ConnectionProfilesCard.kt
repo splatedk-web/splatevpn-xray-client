@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,21 +68,22 @@ internal fun ConnectionProfilesCard(viewModel: MainViewModel) {
         draft = savedMode; profileId = null; myProfiles = false; error = false; opened = true
     }
 
-    if (opened) ModalBottomSheet(
+    if (opened) SplateModalBottomSheet(
         onDismissRequest = { if (!busy) opened = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.textTertiary) }
+        maxHeightFraction = 0.85f
     ) {
-        rememberAndApplyPopupWindowBlur(blurBehind = true, backgroundBlur = false)
-        Column(Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.85f)) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.localized("Режим подключения", "Connection mode"), color = colors.textPrimary,
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { opened = false }, enabled = !busy) {
-                    Icon(Icons.Default.Close, strings.localized("Закрыть", "Close"), tint = colors.textSecondary)
-                }
-            }
+        Column(Modifier.fillMaxWidth()) {
+            SplateDialogHeader(
+                title = strings.localized("Режим подключения", "Connection mode"),
+                subtitle = strings.localized("Маршрутизация и сохранённые профили", "Routing and saved profiles"),
+                icon = Icons.Default.Tune,
+                accent = colors.accentCyan,
+                onClose = { if (!busy) opened = false },
+                closeContentDescription = strings.localized("Закрыть", "Close"),
+                modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
+            )
+            HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.45f))
+            Spacer(Modifier.height(12.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RoutingModeOptions(selectedMode = if (profileId == null) draft else null, currentMode = savedMode, enabled = !busy) {
@@ -101,11 +103,20 @@ internal fun ConnectionProfilesCard(viewModel: MainViewModel) {
                         Text(strings.localized("Профиль сохраняет все сетевые настройки, включая приложения и DNS.", "A profile saves all network settings, including applications and DNS."),
                             color = colors.textSecondary, fontSize = 12.sp)
                         profiles.forEach { profile ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton(onClick = { profileId = profile.id }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                                    if (profileId == profile.id) { Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-                                    Text(profile.name)
-                                }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SplateDialogOptionRow(
+                                    title = profile.name,
+                                    onClick = { profileId = profile.id },
+                                    modifier = Modifier.weight(1f),
+                                    icon = Icons.Default.BookmarkBorder,
+                                    accent = colors.accentCyan,
+                                    selected = profileId == profile.id,
+                                    enabled = !busy
+                                )
                                 IconButton(enabled = !busy, onClick = {
                                     busy = true
                                     scope.launch {
@@ -148,18 +159,45 @@ internal fun ConnectionProfilesCard(viewModel: MainViewModel) {
             }
         }
     }
-    if (saving) AlertDialog(onDismissRequest = { if (!busy) saving = false }, containerColor = colors.surface,
-        title = { Text(strings.localized("Новый профиль", "New profile")) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = name, onValueChange = { name = it.take(48) }, singleLine = true,
-                enabled = !busy, label = { Text(strings.localized("Название", "Name")) })
-            if (error) Text(strings.localized("Не удалось сохранить профиль.", "Could not save profile."), color = colors.accentCrimson)
-        } },
-        confirmButton = { TextButton(enabled = !busy && name.isNotBlank(), onClick = {
-            busy = true
-            scope.launch { error = viewModel.saveConnectionProfile(name).isFailure; busy = false; if (!error) saving = false }
-        }) { Text(strings.localized("Сохранить", "Save")) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { saving = false }) { Text(strings.localized("Отмена", "Cancel")) } })
+    if (saving) AlertDialog(
+        onDismissRequest = { if (!busy) saving = false },
+        containerColor = colors.surface,
+        title = {
+            SplateDialogHeader(
+                title = strings.localized("Новый профиль", "New profile"),
+                subtitle = strings.localized("Сохранить текущие сетевые настройки", "Save current network settings"),
+                icon = Icons.Default.BookmarkAdd,
+                accent = colors.accentCyan
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(48) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !busy,
+                    shape = SplateDialogFieldShape,
+                    colors = splateOutlinedTextFieldColors(),
+                    label = { Text(strings.localized("Название", "Name")) }
+                )
+                if (error) Text(strings.localized("Не удалось сохранить профиль.", "Could not save profile."), color = colors.accentCrimson, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && name.isNotBlank(),
+                onClick = {
+                    busy = true
+                    scope.launch { error = viewModel.saveConnectionProfile(name).isFailure; busy = false; if (!error) saving = false }
+                }
+            ) { Text(strings.localized("Сохранить", "Save"), fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = { saving = false }) { Text(strings.localized("Отмена", "Cancel")) }
+        }
+    )
 }
 
 @Composable
@@ -207,6 +245,6 @@ internal fun ConnectionModeRow(smart: Boolean, updating: Boolean, enabled: Boole
             if (updating) Text(strings.localized("Применяется…", "Updating…"), color = colors.accentAmber, fontSize = 11.sp)
         }
         Text(strings.localized("Изменить", "Change"), color = colors.accentCyan, fontSize = 13.sp)
-        Icon(Icons.Default.ChevronRight, null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
     }
 }

@@ -120,11 +120,16 @@ fun EditServerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val protocols = listOf("vless", "vmess", "trojan", "shadowsocks", "hysteria2")
+                        val protocols = listOf("vless", "vmess", "trojan", "shadowsocks", "hysteria2", "warp", "wireguard")
                         protocols.forEach { p ->
                             val selected = protocol == p
                             SelectChip(
-                                label = when (p) { "shadowsocks" -> "SS"; "hysteria2" -> "HY2"; else -> p.uppercase() },
+                                label = when (p) {
+                                    "shadowsocks" -> "SS"
+                                    "hysteria2" -> "HY2"
+                                    "wireguard" -> "WG"
+                                    else -> p.uppercase()
+                                },
                                 isSelected = selected,
                                 modifier = Modifier.defaultMinSize(minWidth = 52.dp)
                             ) {
@@ -167,6 +172,55 @@ fun EditServerDialog(
                     }
                 }
 
+                val isWireGuardFamily = protocol == "warp" || protocol == "wireguard"
+                if (isWireGuardFamily) {
+                    HorizontalDivider(color = colors.borderSubtle)
+                    Text(
+                        strings.localized("Параметры WireGuard / WARP", "WireGuard / WARP settings"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary
+                    )
+                    EditTextField(
+                        label = strings.localized("Приватный ключ (PrivateKey)", "Private Key"),
+                        value = uuid,
+                        onValueChange = { uuid = it },
+                        placeholder = "Base64 private key"
+                    )
+                    EditTextField(
+                        label = strings.localized("Публичный ключ пира (PublicKey)", "Peer Public Key"),
+                        value = publicKey,
+                        onValueChange = { publicKey = it },
+                        placeholder = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+                    )
+                    EditTextField(
+                        label = strings.localized("Локальные адреса (IPv4, IPv6)", "Local addresses (IPv4, IPv6)"),
+                        value = path,
+                        onValueChange = { path = it },
+                        placeholder = "172.16.0.2/32,2606:4700:110:8a36::2/128"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            EditTextField(
+                                label = strings.localized("Reserved (3 байта)", "Reserved bytes"),
+                                value = shortId,
+                                onValueChange = { shortId = it },
+                                placeholder = "12,34,56"
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            EditTextField(
+                                label = "MTU",
+                                value = flow,
+                                onValueChange = { flow = it },
+                                keyboardType = KeyboardType.Number,
+                                placeholder = "1280"
+                            )
+                        }
+                    }
+                } else {
                 // Network Transport (type)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -304,6 +358,7 @@ fun EditServerDialog(
                     onValueChange = { fingerprint = it },
                     placeholder = "chrome"
                 )
+                }
             }
         }
 

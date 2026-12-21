@@ -9,15 +9,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -48,14 +45,15 @@ internal fun QuickServerPickerDialog(viewModel: MainViewModel, onDismiss: () -> 
     val proofs by viewModel.verifiedServerDelays.collectAsState()
     val measurements by viewModel.candidateMeasurements.collectAsState()
     val preferences by viewModel.balancerPreferences.collectAsState()
+    val networkPreferences by viewModel.networkPreferences.collectAsState()
     val disabled by viewModel.disabledServerIds.collectAsState()
     val selected by viewModel.selectedServer.collectAsState()
     val tor by viewModel.torSettings.collectAsState()
     var source by remember { mutableStateOf(viewModel.quickServerSource()) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var revision by remember { mutableIntStateOf(0) }
-    var snapshot by remember(source, preferences.goal, preferences.metric) { mutableStateOf<QuickServerListSnapshot?>(null) }
-    var displayedRevision by remember(source, preferences.goal, preferences.metric) { mutableIntStateOf(-1) }
+    var snapshot by remember(source, preferences.goals, preferences.metric, preferences.preferredCountry) { mutableStateOf<QuickServerListSnapshot?>(null) }
+    var displayedRevision by remember(source, preferences.goals, preferences.metric, preferences.preferredCountry) { mutableIntStateOf(-1) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -70,12 +68,12 @@ internal fun QuickServerPickerDialog(viewModel: MainViewModel, onDismiss: () -> 
             now = System.currentTimeMillis()
         }
     }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    val projection by key(source, preferences.goal, preferences.metric) {
-        produceState(QuickPickerProjection(), nodes, proofs, measurements, preferences, now, subscriptions, disabled, revision) {
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val projection by key(source, preferences.goals, preferences.metric, preferences.preferredCountry) {
+        produceState(QuickPickerProjection(), nodes, proofs, measurements, preferences, networkPreferences, now, subscriptions, disabled, revision) {
             val generation = revision
             value = QuickPickerProjection(
-                viewModel.quickServerCandidates(nodes, proofs, source, now, subscriptions),
+                viewModel.quickServerCandidates(nodes, proofs, source, System.currentTimeMillis(), subscriptions),
                 viewModel.quickCandidateMeasurements(nodes), generation
             )
         }
@@ -115,14 +113,15 @@ internal fun QuickServerPickerDialog(viewModel: MainViewModel, onDismiss: () -> 
         }
     }
     ToolDialog(onDismissRequest = onDismiss) {
-        QuickServerPickerContent(displayed, source, if (tor.enabled) null else selected?.id, tor.enabled, busy, error,
+        val subscriptionNames = remember(subscriptions) { subscriptions.associate { it.id to it.name } }
+        val labeled = displayed.map { it.copy(server = it.server.copy(subName = subscriptionNames[it.server.subId] ?: it.server.subName)) }
+        QuickServerPickerContent(labeled, source, if (tor.enabled) null else selected?.id, tor.enabled, busy, error,
             onSource = { source = it; viewModel.setQuickServerSource(it) }, onSelect = ::choose,
             onRefresh = ::doRefresh, onAllServers = onAllServers, onDismiss = onDismiss,
             availableIds = available, measurements = projection.measurements, isRefreshing = isPinging, metric = preferences.metric, speedBudgetResumesAt = viewModel.speedBudgetResumesAt())
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun ColumnScope.QuickServerPickerContent(
     candidates: List<QuickServerCandidate>, source: QuickServerSource, selectedId: String?, torMode: Boolean,
@@ -135,10 +134,8 @@ internal fun ColumnScope.QuickServerPickerContent(
     speedBudgetResumesAt: Long? = null
 ) {
     val tv = LocalTvControls.current
-    val initialFocus = remember { FocusRequester() }
-    val input = LocalInputModeManager.current
+    val initialFocus = rememberTvInitialFocus(enabled = tv)
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-        LaunchedEffect(tv) { if (tv) { input.requestInputMode(InputMode.Keyboard); withFrameNanos { }; initialFocus.requestFocus() } }
         if (maxHeight < 360.dp) {
             LazyColumn(Modifier.fillMaxWidth().testTag("quickServerList"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { QuickServerHeader(busy, isRefreshing, false, onRefresh, onDismiss, metric == BalancerMetric.DOWNLOAD, speedBudgetResumesAt) }
@@ -178,6 +175,13 @@ private fun QuickServerHeader(busy: Boolean, isRefreshing: Boolean, showDescript
                 Icon(Icons.Default.Close, s.localized("Закрыть", "Close"), tint = c.textSecondary)
             }
         }
+        if (isRefreshing) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.5.dp),
+                color = c.accentCyan,
+                trackColor = c.borderSubtle
+            )
+        }
         if (speedMode && speedBudgetResumesAt != null) {
             val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(speedBudgetResumesAt))
             Text(String.format(s.localized("Лимит трафика для замеров исчерпан. Новые замеры после %s. Лимит можно увеличить в настройках балансировщика.",
@@ -190,7 +194,7 @@ private fun QuickServerHeader(busy: Boolean, isRefreshing: Boolean, showDescript
 }
 
 @Composable
-private fun QuickServerSources(source: QuickServerSource, busy: Boolean, initialFocus: FocusRequester,
+private fun QuickServerSources(source: QuickServerSource, busy: Boolean, initialFocus: Modifier,
     onSource: (QuickServerSource) -> Unit) {
     val s = LocalAppStrings.current
     val c = LocalAppThemeColors.current
@@ -210,7 +214,7 @@ private fun QuickServerSources(source: QuickServerSource, busy: Boolean, initial
                 border = BorderStroke(1.dp, if (active) c.accentCyan.copy(alpha = .7f) else c.borderSubtle),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = if (active) c.accentCyan else c.textSecondary),
                 modifier = Modifier.weight(1f).fillMaxHeight()
-                    .then(if (option == QuickServerSource.ALL) Modifier.focusRequester(initialFocus) else Modifier)
+                    .then(if (option == QuickServerSource.ALL) initialFocus else Modifier)
                     .testTag("quickSource:${option.name}").semantics { selected = option == source }) {
                 // Box bounds text width inside RowScope so word-wrap works at large font scales.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -246,25 +250,42 @@ private fun QuickServerRow(candidate: QuickServerCandidate, selectedId: String?,
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(candidate.server.name, color = if (available) c.textPrimary else c.textTertiary, style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            measurement?.country?.let { country ->
-                val countryName = remember(country, locale) { java.util.Locale("", country).getDisplayCountry(locale) }
-                val flag = country.map { Character.toChars(0x1F1E6 + it.code - 'A'.code).concatToString() }.joinToString("")
-                Text("$flag $countryName", color = c.textSecondary, style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            ExitCountry.normalize(measurement?.country)?.let { normalized ->
+                val countryName = remember(normalized, locale) { java.util.Locale("", normalized).getDisplayCountry(locale) }
+                val label = "${ExitCountry.flag(normalized)} $countryName"
+                if (label.isNotBlank()) {
+                    Text(s.localized("Выходной IP: ", "Exit IP: ") + label, color = c.textSecondary, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } ?: Text(s.localized("Страна выходного IP не определена", "Exit IP country unknown"),
+                color = c.textTertiary, style = MaterialTheme.typography.bodySmall)
+            val sourceLabel = if (candidate.server.subName.isNotBlank())
+                subscriptionDisplayName(candidate.server.subId, candidate.server.subName, s)
+                else if (QuickServerSelection.isPersonal(candidate.server)) s.localized("Личный сервер", "Personal server")
+                else s.localized("Подписка без названия", "Unnamed subscription")
+            Text(sourceLabel, Modifier.testTag("quickSubscription:${candidate.server.id}"), color = c.textSecondary,
+                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (active) Icon(Icons.Default.CheckCircle, null, Modifier.size(14.dp), tint = c.accentCyan)
-                Text(candidate.server.protocol.uppercase() + " · " + if (available) time else s.localized("Нужна проверка", "Needs verification"), color = c.textSecondary,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val transport = candidate.server.network.takeIf { it.isNotBlank() }?.uppercase()
+                val protoLabel = if (transport != null && !transport.equals(candidate.server.protocol, ignoreCase = true)) {
+                    "${candidate.server.protocol.uppercase()} · $transport"
+                } else {
+                    candidate.server.protocol.uppercase()
+                }
+                Text(protoLabel + " · " + if (available) time else s.localized("Нужна проверка", "Needs verification"), color = c.textSecondary,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
         val mbps = measurement?.freshDownload()?.takeIf { available }
         if (mbps != null) {
-            Text(String.format(locale, "%.1f Mbps", mbps), color = c.accentCyan, style = MaterialTheme.typography.labelMedium)
+            Text(String.format(locale, "%.1f Mbps", mbps), color = c.accentEmerald, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        } else if (speedMode && available) {
+            Text(s.localized("Пинг ок · без Mbps", "Ping OK · no Mbps"), color = c.textSecondary, style = MaterialTheme.typography.labelSmall)
         } else if (speedMode) {
-            Text(s.localized("Нет замера Mbps", "Mbps not measured"), color = c.textSecondary, style = MaterialTheme.typography.labelSmall)
+            Text(s.localized("Нет замера Mbps", "Mbps not measured"), color = c.textTertiary, style = MaterialTheme.typography.labelSmall)
         }
         Text(if (available) s.localized("%d мс", "%d ms").format(candidate.delayMs) else "—", Modifier.widthIn(min = 48.dp),
             color = if (active) c.accentCyan else c.textPrimary, style = MaterialTheme.typography.labelMedium,
@@ -279,9 +300,9 @@ private fun QuickServerActions(torMode: Boolean, busy: Boolean, onSelect: (Strin
     val c = LocalAppThemeColors.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SplateOutlinedButton(onClick = { onSelect(null) }, enabled = !busy,
-            modifier = Modifier.weight(1f).fillMaxHeight().semantics { selected = torMode },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
-            Icon(if (torMode) Icons.Default.CheckCircle else Icons.Default.Public, null, Modifier.size(18.dp))
+            Icon(if (torMode) Icons.Default.Shield else Icons.Default.Public, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(if (torMode) "VPN" else "Tor")
         }

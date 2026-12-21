@@ -19,3 +19,15 @@ enum class AppRoutingMode {
         }
     }
 }
+
+internal data class AppRoutingSelection(
+    val mode: AppRoutingMode,
+    val included: Set<String> = emptySet(),
+    val excluded: Set<String> = emptySet()
+) {
+    fun packages(mode: AppRoutingMode = this.mode): Set<String> = when (mode) {
+        AppRoutingMode.ALL -> emptySet()
+        AppRoutingMode.INCLUDE -> included
+        AppRoutingMode.EXCLUDE -> excluded
+    }
+}

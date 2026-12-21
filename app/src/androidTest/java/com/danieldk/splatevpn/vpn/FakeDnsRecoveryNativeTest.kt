@@ -46,11 +46,15 @@ class FakeDnsRecoveryNativeTest {
                             val query = ByteArray(input.readUnsignedShort()).also(input::readFully)
                             dnsRequests.incrementAndGet()
                             val ok = available()
+                            // Resolver health probes for example.com must never accept loopback.
+                            // The separate FakeDNS application name still resolves to our local origin.
+                            val probe = query.size > 19 && query[19] == 'e'.code.toByte()
                             val answer = query.copyOf().apply {
                                 this[2] = 0x81.toByte(); this[3] = if (ok) 0x80.toByte() else 0x82.toByte()
                                 this[7] = if (ok) 1 else 0
                             } + if (!ok) byteArrayOf() else byteArrayOf(
-                                0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4, 127, 0, 0, 4)
+                                0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4) +
+                                (if (probe) byteArrayOf(192.toByte(), 0, 2, 4) else byteArrayOf(127, 0, 0, 4))
                             out.writeShort(answer.size); out.write(answer); out.flush()
                         }
                     } } }
@@ -108,17 +112,20 @@ class FakeDnsRecoveryNativeTest {
                 check(System.nanoTime() < deadline) { log.readText() }
                 Thread.sleep(40)
             }
-            access = LocalProxyAccess.publish(null) { child.isAlive }
+            // Publish the same two listeners that were actually configured in the test core.
+            access = LocalProxyAccess.publish(null, socksPort = port,
+                dnsProbePort = SplateConstants.DNS_CHECK_SOCKS_PORT) { child.isAlive }
             fun fakeIp(): String {
                 val id = java.security.SecureRandom().nextInt(65536)
-                val query = DnsProbeWire.query(id)
+                val query = DnsProbeWire.query(id).apply { this[19] = 'x'.code.toByte() }
                 return Socket().use { socket ->
                     socket.soTimeout = 4000
                     LocalProxyAccess.connectSocks(socket, port, null, SplateConstants.TUN_DNS_ADDRESS, 53, 3000, false)
                     DataOutputStream(socket.getOutputStream()).apply { writeShort(query.size); write(query); flush() }
                     val input = DataInputStream(socket.getInputStream())
                     val response = ByteArray(input.readUnsignedShort()).also(input::readFully)
-                    check(DnsProbeWire.valid(response, id) && response[6] == 0.toByte() && response[7] == 1.toByte())
+                    check(response.size >= query.size + 16 && response[0] == query[0] && response[1] == query[1] &&
+                        response[3].toInt() and 15 == 0 && response[6] == 0.toByte() && response[7] == 1.toByte())
                     // The AI relay validator deliberately rejects FakeIPs. This is a single A answer.
                     response.takeLast(4).joinToString(".") { (it.toInt() and 255).toString() }
                 }.also { assertTrue("FakeDNS did not return a FakeIP: $it", it.startsWith("198.18.") || it.startsWith("198.19.")) }
@@ -138,7 +145,12 @@ class FakeDnsRecoveryNativeTest {
             val checker = DnsProviderChecker()
             val diagnosis = confirmDnsFailure(selected, listOf(alternate), { child.isAlive }) { checker.check(it, viaVpn = true) }
             assertEquals("Resolver diagnosis must work even while ordinary traffic fails: ${log.readText()}", alternate, diagnosis?.endpoint)
+            suspend fun checkPrimary() = primaryDnsRecovered(selected, { child.isAlive }, pause = {}) {
+                checker.check(it, viaVpn = true)
+            }
+            assertFalse(checkPrimary())
             healthy.set(true)
+            assertTrue(checkPrimary())
             assertEquals("ok", exchange(fakeIp()))
             assertEquals(1, originRequests.get())
         } finally {

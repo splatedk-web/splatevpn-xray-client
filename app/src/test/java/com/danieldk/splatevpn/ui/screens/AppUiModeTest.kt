@@ -17,6 +17,24 @@ class AppUiModeTest {
         assertEquals(AppUiMode.PRO, AppUiMode.fromId(" PRO "))
     }
 
+    @Test fun tvKeepsConnectionFirstAndDnsAvailableInBothModes() {
+        AppUiMode.entries.forEach { mode ->
+            val categories = visibleSettingsCategories(mode, tv = true)
+            assertEquals(SettingsCategory.CONNECTION, categories.first())
+            assertTrue(SettingsCategory.NETWORK in categories)
+            assertEquals(categories.size, categories.distinct().size)
+            assertFalse(SettingsCategory.PRIVACY in categories)
+        }
+    }
+
+    @Test fun plainLanguageSearchFindsRealDestinations() {
+        assertTrue(SettingsCategory.APPS.matches("не работает банк"))
+        assertTrue(SettingsCategory.CONNECTION.matches("чтобы сам включался"))
+        assertTrue(SettingsCategory.PROTECTION.matches("убрать рекламу"))
+        assertTrue(SettingsCategory.DIAGNOSTICS.matches("VPN сам отключается"))
+        assertTrue(SettingsCategory.PRIVACY.matches("отпечаток"))
+    }
+
     @Test
     fun simpleModeShowsOnlyHomeAndSettingsTabs() {
         assertEquals(listOf(AppTab.HOME, AppTab.SETTINGS), visibleAppTabs(AppUiMode.SIMPLE))
@@ -27,7 +45,17 @@ class AppUiModeTest {
     fun simpleModeFiltersAdvancedSettingsCategories() {
         val simpleCategories = visibleSettingsCategories(AppUiMode.SIMPLE)
         assertEquals(
-            listOf(SettingsCategory.APPEARANCE, SettingsCategory.PROTECTION, SettingsCategory.ABOUT),
+            listOf(
+                SettingsCategory.CONNECTION,
+                SettingsCategory.APPS,
+                SettingsCategory.PROTECTION,
+                SettingsCategory.NOTIFICATIONS,
+                SettingsCategory.PRIVACY,
+                SettingsCategory.APPEARANCE,
+                SettingsCategory.BACKUP,
+                SettingsCategory.DIAGNOSTICS,
+                SettingsCategory.ABOUT
+            ),
             simpleCategories
         )
         assertFalse(SettingsCategory.ADVANCED in simpleCategories)

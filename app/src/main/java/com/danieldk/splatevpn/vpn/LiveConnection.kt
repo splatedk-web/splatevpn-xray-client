@@ -40,7 +40,9 @@ data class LiveConnection(
     val hitCount: Int = 1,
     val isActive: Boolean = true,
     val protocolHint: String = "",
-    val serverName: String = ""
+    val serverName: String = "",
+    val appPackage: String = "",
+    val appName: String = ""
 ) {
     val endpointKey: String
         get() = "$network:$destination:$port"

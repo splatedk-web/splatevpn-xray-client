@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -69,6 +70,19 @@ fun ShareLanInstructionsDialog(endpoints: List<LanEndpoint>, onDismiss: () -> Un
             if (visible) TextButton(onClick = { clipboard.setText(AnnotatedString(password)) },
                 modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text(resources.getString(com.danieldk.splatevpn.R.string.tool_copy_password))
+            }
+        }
+        val pacHost = endpoints.firstOrNull()?.ipAddress
+        if (!pacHost.isNullOrBlank()) {
+            val pacUrl = "http://$pacHost:${com.danieldk.splatevpn.vpn.LanRemoteControlServer.DEFAULT_PORT}/proxy.pac"
+            TextButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(pacUrl))
+                    Toast.makeText(context, app.uiCopied, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Text("PAC: $pacUrl", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
             }
         }
         Box(Modifier.weight(1f, fill = false)) {
@@ -259,7 +273,7 @@ internal fun LanGuideContent(endpoints: List<LanEndpoint>, vpnConnected: Boolean
             if (stage > 0) OutlinedButton(onClick = { stage-- }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("lanBack")) { Text(s.back) }
             Button(onClick = { if (stage < 2) stage++ else onDismiss() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("lanNext")) {
                 Text(if (stage == 2) s.done else s.next)
-                if (stage < 2) Icon(Icons.Default.ChevronRight, null, modifier = Modifier.padding(start = 6.dp).size(18.dp))
+                if (stage < 2) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.padding(start = 6.dp).size(18.dp))
             }
         }
     }
@@ -318,12 +332,12 @@ private fun LanConnectionPicture(platform: LanGuidePlatform) {
             Text("SplateVPN", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(s.phone, color = c.textSecondary, fontSize = 11.sp)
         }
-        Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.WifiTethering, null, tint = c.accentCyan, modifier = Modifier.size(28.dp))
             Text(s.via, color = c.textSecondary, fontSize = 10.sp, lineHeight = 14.sp)
         }
-        Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(lanPlatformIcon(platform), null, tint = c.accentCyan, modifier = Modifier.size(36.dp))
             Text(if (platform == LanGuidePlatform.APPS) s.apps else platform.label, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)

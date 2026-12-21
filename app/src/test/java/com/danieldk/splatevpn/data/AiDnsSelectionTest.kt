@@ -173,4 +173,50 @@ class AiDnsSelectionTest {
             candidate.copy(targets = listOf(AiDnsTargetResult("Gemini", AiDnsOutcome.GEO_BLOCKED, detail = AiDnsDetail.JS_GEO)))
         })
     }
+
+    @Test fun bestOverallSelectionPicksProviderWithMostAccessibleAiServicesWithoutRequiringGemini() = runBlocking {
+        val chatGptAndClaude = AiDnsCandidateResult(
+            AiDnsChoice("geohide_us", false),
+            listOf(
+                AiDnsTargetResult("ChatGPT", AiDnsOutcome.ACCESSIBLE, 120),
+                AiDnsTargetResult("Gemini", AiDnsOutcome.LIMITED, 150, AiDnsDetail.HTTP_REPLY, 302),
+                AiDnsTargetResult("Claude", AiDnsOutcome.ACCESSIBLE, 140),
+                AiDnsTargetResult("Copilot", AiDnsOutcome.ACCESSIBLE, 130)
+            )
+        )
+        val geminiOnly = AiDnsCandidateResult(
+            AiDnsChoice("dns_ai", false),
+            listOf(
+                AiDnsTargetResult("ChatGPT", AiDnsOutcome.FAILED, 0),
+                AiDnsTargetResult("Gemini", AiDnsOutcome.ACCESSIBLE, 200),
+                AiDnsTargetResult("Claude", AiDnsOutcome.FAILED, 0),
+                AiDnsTargetResult("Copilot", AiDnsOutcome.FAILED, 0)
+            )
+        )
+        val winner = confirmBestAiDns(listOf(geminiOnly, chatGptAndClaude), requiredService = null, allowLimitedFallback = true) { choice ->
+            if (choice == chatGptAndClaude.choice) chatGptAndClaude else geminiOnly
+        }
+        assertEquals(chatGptAndClaude, winner)
+    }
+
+    @Test fun limitedFallbackAcceptsNonGeoblockedProviderWhenAllSitesGateBehindSignInOrChallenge() = runBlocking {
+        val cleanLimited = AiDnsCandidateResult(
+            AiDnsChoice("geohide_us", false),
+            listOf(
+                AiDnsTargetResult("ChatGPT", AiDnsOutcome.LIMITED, 110, AiDnsDetail.HTTP_REPLY, 403),
+                AiDnsTargetResult("Gemini", AiDnsOutcome.LIMITED, 130, AiDnsDetail.HTTP_REPLY, 302)
+            )
+        )
+        val geoBlocked = AiDnsCandidateResult(
+            AiDnsChoice("dns_ai", false),
+            listOf(
+                AiDnsTargetResult("ChatGPT", AiDnsOutcome.GEO_BLOCKED, 80, AiDnsDetail.HTTP_REPLY, 403),
+                AiDnsTargetResult("Gemini", AiDnsOutcome.LIMITED, 90, AiDnsDetail.HTTP_REPLY, 302)
+            )
+        )
+        val winner = confirmBestAiDns(listOf(geoBlocked, cleanLimited), requiredService = null, allowLimitedFallback = true) { choice ->
+            if (choice == cleanLimited.choice) cleanLimited else geoBlocked
+        }
+        assertEquals(cleanLimited, winner)
+    }
 }

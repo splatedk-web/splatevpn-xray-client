@@ -24,6 +24,8 @@ object DatabaseModule {
             "splatevpn.db"
         )
         .addMigrations(
+            com.danieldk.splatevpn.data.DatabaseMigrations.MIGRATION_12_13,
+            com.danieldk.splatevpn.data.DatabaseMigrations.MIGRATION_11_12,
             com.danieldk.splatevpn.data.DatabaseMigrations.MIGRATION_10_11,
             com.danieldk.splatevpn.data.DatabaseMigrations.MIGRATION_9_10,
             com.danieldk.splatevpn.data.DatabaseMigrations.MIGRATION_8_9,

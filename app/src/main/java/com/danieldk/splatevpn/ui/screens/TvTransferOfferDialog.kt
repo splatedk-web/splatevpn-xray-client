@@ -9,8 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import com.danieldk.splatevpn.ui.components.rememberTvInitialFocus
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -34,7 +33,7 @@ internal fun TvTransferOfferDialog(
 ) {
     val colors = LocalAppThemeColors.current
     val strings = LocalAppStrings.current
-    val receiveFocus = remember { FocusRequester() }
+    val receiveFocus = rememberTvInitialFocus(!busy)
     val inputMode = LocalInputModeManager.current
     Dialog(onDismissRequest = { if (!busy) onLater() }, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnClickOutside = false
@@ -51,7 +50,7 @@ internal fun TvTransferOfferDialog(
                 ), color = colors.textSecondary, fontSize = 18.sp, lineHeight = 26.sp)
                 error?.let { Text(it, color = colors.accentCrimson, fontSize = 17.sp) }
                 TvActionButton(strings.localized("Получить по QR-коду", "Receive using QR code"), onReceive,
-                    modifier = Modifier.focusRequester(receiveFocus), enabled = !busy, tag = "tvTransferOffer:receive", prominent = true)
+                    modifier = receiveFocus, enabled = !busy, tag = "tvTransferOffer:receive", prominent = true)
                 TvActionButton(strings.localized("Настроить позже", "Set up later"), onLater,
                     enabled = !busy, tag = "tvTransferOffer:later")
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -59,8 +58,6 @@ internal fun TvTransferOfferDialog(
         }
         LaunchedEffect(receiveFocus, inputMode) {
             inputMode.requestInputMode(InputMode.Keyboard)
-            withFrameNanos { }
-            receiveFocus.requestFocus()
         }
     }
 }

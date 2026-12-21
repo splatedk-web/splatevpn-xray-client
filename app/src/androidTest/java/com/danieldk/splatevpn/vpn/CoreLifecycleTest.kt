@@ -10,6 +10,41 @@ import java.io.File
 import java.util.UUID
 
 class CoreLifecycleTest {
+    @Test fun occupiedDynamicSocksPortIsReplacedBeforeStartingNativeCore() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "core-port-retry-${UUID.randomUUID()}").apply { mkdirs() }
+        val context = object : ContextWrapper(app) {
+            override fun getFilesDir() = directory
+            override fun getSharedPreferences(name: String, mode: Int) = app.getSharedPreferences("${directory.name}-$name", mode)
+        }
+        val status = VpnStatusManager(context)
+        val manager = XrayCoreManager(context, AppLogManager(context), status, LiveConnectionTracker(), testHealthAdvisor(context, status))
+        val host = java.net.InetAddress.getByName("127.0.0.1")
+        fun config(port: Int) = """{"inbounds":[{"tag":"socks-in","listen":"127.0.0.1","port":$port,"protocol":"socks"}],"outbounds":[{"protocol":"freedom"}]}"""
+        try {
+            java.net.ServerSocket(0, 1, host).use { blocker ->
+                val replacementPort = java.net.ServerSocket(0, 1, host).use { it.localPort }
+                var retries = 0
+                assertTrue(manager.startCore(config(blocker.localPort)) { busyPort ->
+                    assertEquals(blocker.localPort, busyPort)
+                    retries++
+                    config(replacementPort)
+                })
+                assertEquals(1, retries)
+                assertTrue(manager.isRunning())
+                assertNotEquals(VpnState.FAILED, status.state.value)
+                assertFalse(manager.isPortFree(blocker.localPort))
+                manager.stopCore()
+                assertTrue(manager.isPortFree(replacementPort))
+                assertFalse(manager.isPortFree(blocker.localPort))
+            }
+        } finally {
+            manager.stopCore()
+            directory.deleteRecursively()
+            app.deleteSharedPreferences("${directory.name}-xray_assets_prefs")
+        }
+    }
+
     @Test fun bundledNativeVersionMatchesTheReviewedSecurityRelease() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val status = VpnStatusManager(context)

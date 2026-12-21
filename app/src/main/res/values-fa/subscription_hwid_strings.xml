@@ -4,4 +4,17 @@
     <string name="subscription_hwid_hint">شناسهٔ این نصب فقط برای همین اشتراک ارسال شود؛ بدون IMEI یا نشانی MAC. نصب دوباره یا پاک کردن داده‌های برنامه شناسه را تغییر می‌دهد و شاید ارائه‌دهنده لازم باشد سهم دستگاه را بازنشانی کند.</string>
     <string name="subscription_hwid_required">این اشتراک به HWID نیاز دارد. اتصال دستگاه را در تنظیمات اشتراک فعال کنید و دوباره به‌روزرسانی کنید.</string>
     <string name="subscription_hwid_device_limit">تعداد دستگاه‌های اشتراک به سقف مجاز رسیده است. از ارائه‌دهنده بخواهید دستگاه بلااستفاده را حذف کند. سرورهای ذخیره‌شده حفظ شده‌اند.</string>
+    <string name="subscription_hwid_profile_title">اطلاعات دستگاه</string>
+    <string name="subscription_hwid_profile_reset">بازنشانی</string>
+    <string name="subscription_hwid_field_id">HWID (X-HWID)</string>
+    <string name="subscription_hwid_field_os">سیستم‌عامل (X-Device-OS)</string>
+    <string name="subscription_hwid_field_os_ver">نسخه سیستم‌عامل (X-Ver-OS)</string>
+    <string name="subscription_hwid_field_model">مدل (X-Device-Model)</string>
+    <string name="subscription_hwid_original_hint">مقدار اصلی: %s</string>
+    <string name="subscription_hwid_default_note">شناسهٔ اصلی برای این اشتراک</string>
+    <string name="subscription_hwid_copy">کپی HWID</string>
+    <string name="subscription_hwid_copied">HWID کپی شد</string>
+    <string name="subscription_hwid_randomize">تولید HWID تصادفی</string>
+    <string name="subscription_hwid_invalid_id">۴ تا ۱۲۸ نویسهٔ ASCII بدون فاصله</string>
+    <string name="subscription_hwid_invalid_header">۱ تا ۶۴ نویسهٔ قابل چاپ ASCII</string>
 </resources>

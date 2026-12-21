@@ -21,15 +21,23 @@ class AiDnsVpnProbeConfigTest {
         assertEquals("ForceIPv4", relay.getAsJsonObject("streamSettings").getAsJsonObject("sockopt")["domainStrategy"].asString)
         assertEquals("proxy", relay.getAsJsonObject("streamSettings").getAsJsonObject("sockopt")["dialerProxy"].asString)
         assertFalse(relay.getAsJsonObject("settings").has("fragment"))
+        assertFalse(relay.getAsJsonObject("streamSettings").has("finalmask"))
         val rules = config.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
         assertEquals("proxy", rules.last()["outboundTag"].asString)
         assertTrue(rules.none { it["outboundTag"].asString in setOf("direct", "dns-probe") })
         assertEquals("proxy", rules.first()["outboundTag"].asString)
         val dns = config.getAsJsonObject("dns")
         assertTrue(dns["disableFallbackIfMatch"].asBoolean)
+        assertFalse(dns.getAsJsonObject("hosts")?.has("dns.dns-ai.ru") == true)
         val local = dns.getAsJsonArray("servers").filter { it.isJsonObject && it.asJsonObject["address"]?.asString == "localhost" }
         assertEquals(1, local.size)
         assertEquals(listOf("full:vpn.example"), local.single().asJsonObject.getAsJsonArray("domains").map { it.asString })
+        val bootstrap = dns.getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject["finalQuery"]?.asBoolean == true
+        }.asJsonObject
+        assertEquals("https://1.1.1.1/dns-query", bootstrap["address"].asString)
+        assertTrue(bootstrap["skipFallback"].asBoolean)
+        assertEquals(listOf("full:dns.dns-ai.ru"), bootstrap.getAsJsonArray("domains").map { it.asString })
         assertEquals("127.0.0.1", config.getAsJsonArray("inbounds")[0].asJsonObject["listen"].asString)
     }
 
@@ -47,8 +55,13 @@ class AiDnsVpnProbeConfigTest {
         val outbounds = config.getAsJsonArray("outbounds").map { it.asJsonObject }.associateBy { it["tag"].asString }
         assertEquals("stream-one", outbounds.getValue("proxy").getAsJsonObject("streamSettings")
             .getAsJsonObject("xhttpSettings")["mode"].asString)
-        assertEquals("51-52", outbounds.getValue("fragment").getAsJsonObject("settings")
-            .getAsJsonObject("fragment")["length"].asString)
+        val fragmentOutbound = outbounds.getValue("fragment")
+        assertFalse(fragmentOutbound.getAsJsonObject("settings").has("fragment"))
+        val fragmentEntry = fragmentOutbound.getAsJsonObject("streamSettings")
+            .getAsJsonObject("finalmask")
+            .getAsJsonArray("tcp")[0].asJsonObject
+        assertEquals("fragment", fragmentEntry["type"].asString)
+        assertEquals("51-52", fragmentEntry.getAsJsonObject("settings").getAsJsonArray("lengths")[0].asString)
     }
 
     @Test fun importedJsonKeepsItsReachableChainWhileAppOwnsDnsRoutingAndListeners() {

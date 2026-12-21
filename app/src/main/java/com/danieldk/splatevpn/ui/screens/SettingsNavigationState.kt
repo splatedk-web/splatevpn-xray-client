@@ -15,9 +15,15 @@ internal class SettingsNavigationState {
     var query by mutableStateOf("")
         private set
 
+    val fromSearch get() = category != null && query.isNotBlank()
+
+    fun back() {
+        if (category == null) query = ""
+        category = null
+    }
+
     fun open(category: SettingsCategory) {
         this.category = category
-        query = ""
     }
 
     fun search(query: String) {

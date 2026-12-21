@@ -8,13 +8,23 @@
     <string name="connection_tor_limit">Tor reconnect limit reached</string>
     <string name="connection_tor_changed">Tor configuration changed</string>
     <string name="connection_tor_failed">Tor reconnect failed</string>
+    <string name="connection_vpn_tor_timeout">Tor did not connect through this VPN server in time. Try another VPN server.</string>
     <string name="folder_update">Update subscription</string>
     <string name="folder_ping">Test ping</string>
-    <string name="preset_lte_name">Allowlist (LTE Checked)</string>
-    <string name="preset_black_name">Blacklist (Black VLESS)</string>
+    <string name="preset_lte_name">hussaroff · Allowlist (LTE)</string>
+    <string name="preset_black_name">Igareck · Blacklist</string>
+    <string name="preset_rkp_wl_name">RKP · Allowlist</string>
+    <string name="preset_rkp_bl_name">RKP · Blacklist</string>
     <string name="release_translating">Translating release notes… The language model may need to download.</string>
     <string name="release_translation_failed">Translation is unavailable. Showing the original text.</string>
     <string name="release_original">Show original</string>
     <string name="release_translated">Show translation</string>
     <string name="release_machine_translation">Automatic translation</string>
+    <string name="connection_igareck_starting">Anti-DPI: starting…</string>
+    <string name="connection_igareck_tuning">Anti-DPI: finding a strategy…</string>
+    <string name="connection_igareck_setup">Connect Anti-DPI from Home</string>
+    <string name="connection_igareck_pending">Anti-DPI: the module is still connecting.</string>
+    <string name="connection_igareck_failed">Anti-DPI: the saved strategy could not start.</string>
+    <string name="connection_igareck_wifi_required">Anti-DPI is waiting for trusted Wi-Fi.</string>
+    <string name="connection_igareck_debugging_off">VPN is waiting for Anti-DPI. Check Wireless debugging in Developer options.</string>
 </resources>

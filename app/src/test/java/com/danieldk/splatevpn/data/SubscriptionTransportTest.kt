@@ -47,4 +47,17 @@ class SubscriptionTransportTest {
         assertFalse(isRetryableSubscriptionFailure(IllegalArgumentException("invalid body")))
         assertEquals("Network error", subscriptionFailureLabel(java.io.IOException("https://private/token")))
     }
+
+    @Test fun tlsConnectionResetCanRetryWithoutTreatingItAsACertificateFailure() {
+        val reset = javax.net.ssl.SSLHandshakeException("Remote host terminated the handshake").apply {
+            initCause(java.io.EOFException("TLS peer closed the connection"))
+        }
+        assertTrue("A transport reset during TLS is retryable with certificate validation intact", isRetryableSubscriptionFailure(reset))
+        assertEquals("Network error", subscriptionFailureLabel(reset))
+        val certificateFailure = javax.net.ssl.SSLHandshakeException("TLS handshake failed").apply {
+            initCause(java.security.cert.CertificateException("Untrusted certificate"))
+        }
+        assertFalse(isRetryableSubscriptionFailure(certificateFailure))
+        assertFalse(isRetryableSubscriptionFailure(javax.net.ssl.SSLPeerUnverifiedException("Hostname mismatch")))
+    }
 }

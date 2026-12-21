@@ -26,18 +26,35 @@ import java.io.File
 import android.graphics.Bitmap
 
 class QuickServerPickerTest {
+    @Test fun rowShowsMeasuredExitFlagAndSubscriptionEvenWhenNameHasAnotherFlag() {
+        val now = System.currentTimeMillis()
+        val server = ServerNode("geo", "🇺🇸 Server", "vless", "192.0.2.1", 443, subId = "provider", subName = "My subscription")
+        val candidate = QuickServerCandidate(server, 100, now)
+        val proof = CandidateMeasurement(QuickServerSelection.profile(server), 1, emptyList(), now, emptySet(), true, country = "DE")
+        compose.setContent { SplateVPNTheme(languageSetting = "en") { ToolDialog({}) {
+            QuickServerPickerContent(listOf(candidate), QuickServerSource.ALL, null, false, false, null,
+                {}, {}, {}, {}, {}, measurements = mapOf(server.id to proof))
+        } } }
+        compose.onNodeWithText("Exit IP: 🇩🇪 Germany", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("quickSubscription:geo", useUnmergedTree = true).assertTextEquals("My subscription")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        File(context.cacheDir, "quick-country-subscription.png").outputStream().use {
+            compose.onNodeWithTag("quickServerList", useUnmergedTree = true).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
     @Test fun speedModeShowsEveryMeasuredCandidateAndMarksMissingSamples() {
         val now = System.currentTimeMillis()
         val nodes = (1..3).map { QuickServerCandidate(ServerNode("$it", "Node $it", "vless", "192.0.2.1", 443), 100, now) }
         val measured = nodes.take(2).mapIndexed { index, candidate -> candidate.server.id to CandidateMeasurement(
-            QuickServerSelection.profile(candidate.server), 1, emptyList(), now, BalancerGoal.GENERAL, true, if (index == 0) 2.8 else 55.5) }.toMap()
+            QuickServerSelection.profile(candidate.server), 1, emptyList(), now, emptySet(), true, if (index == 0) 2.8 else 55.5) }.toMap()
         compose.setContent { SplateVPNTheme(languageSetting = "en") { ToolDialog({}) {
             QuickServerPickerContent(nodes, QuickServerSource.ALL, "1", false, false, null,
                 {}, {}, {}, {}, {}, measurements = measured, metric = BalancerMetric.DOWNLOAD)
         } } }
         compose.onNodeWithText("2.8 Mbps").assertIsDisplayed()
         compose.onNodeWithText("55.5 Mbps").assertIsDisplayed()
-        compose.onNodeWithText("Mbps not measured").assertIsDisplayed()
+        compose.onNodeWithTag("quickServerList", useUnmergedTree = true).performScrollToNode(hasTestTag("quickServer:3"))
+        compose.onNodeWithText("Ping OK · no Mbps").assertIsDisplayed()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.cacheDir, "quick-speed-results.png").outputStream().use {
             compose.onNodeWithTag("quickServerList", useUnmergedTree = true).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
@@ -97,7 +114,8 @@ class QuickServerPickerTest {
         compose.onNodeWithContentDescription("Refresh list").performClick()
         compose.runOnIdle { assertEquals(1, refreshes); busy.value = true }
         compose.onNodeWithTag("quickSource:ALL").assertIsNotEnabled()
-        compose.onNodeWithText("All servers").assertIsNotEnabled()
+        // Navigating out remains available while selection is busy.
+        compose.onNodeWithText("All servers").assertIsEnabled()
     }
     @OptIn(ExperimentalTestApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Test fun tvHasInitialFocusAndRemoteCanChooseAServer() {
@@ -119,6 +137,47 @@ class QuickServerPickerTest {
         compose.runOnIdle { assertEquals("one", selected) }
     }
 
+    @OptIn(ExperimentalTestApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+    @Test fun tvRemoteNavigatesSourcesAndRowsWithoutFocusTrap() {
+        var dismissed = false
+        var selected: String? = null
+        val source = mutableStateOf(QuickServerSource.ALL)
+        val candidate = QuickServerCandidate(ServerNode("one", "One", "vless", "192.0.2.1", 443), 50, 1000000)
+        compose.setContent {
+            SplateVPNTheme(languageSetting = "en") { CompositionLocalProvider(LocalTvControls provides true) {
+                ToolDialog(onDismissRequest = { dismissed = true }) {
+                    QuickServerPickerContent(listOf(candidate), source.value, null, false, false,
+                        null, { source.value = it }, { selected = it }, {}, {}, { dismissed = true })
+                }
+            } }
+        }
+        compose.waitUntil(5000) {
+            runCatching { compose.onNodeWithTag("quickSource:ALL").assertIsFocused() }.isSuccess
+        }
+        compose.onAllNodes(hasAnyDescendant(hasTestTag("quickServerList")) and isFocusable()).assertCountEquals(0)
+        compose.onNodeWithTag("quickSource:ALL").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.onNodeWithTag("quickSource:ALL").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { assertFalse(dismissed); assertEquals(QuickServerSource.ALL, source.value) }
+        compose.onNodeWithTag("quickSource:ALL")
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithTag("quickSource:SUBSCRIPTIONS").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithTag("quickSource:PERSONAL").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("quickServer:one").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionUp) }
+        compose.runOnIdle { assertFalse(dismissed) }
+        compose.onAllNodes(hasTestTag("quickSource:ALL") or hasTestTag("quickSource:SUBSCRIPTIONS") or hasTestTag("quickSource:PERSONAL"))
+            .filterToOne(isFocused())
+            .assertIsDisplayed()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("quickServer:one").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { assertEquals("one", selected); assertFalse(dismissed) }
+    }
+
     @Test fun narrowRussianLayoutKeepsFiltersAndFooterAlignedWithLargeText() {
         val nodes = listOf(
             QuickServerCandidate(ServerNode("first", "Очень длинное название импортированного сервера для проверки переноса", "vless", "192.0.2.1", 443), 176, 1000000),
@@ -138,7 +197,7 @@ class QuickServerPickerTest {
         val filters = QuickServerSource.entries.map { compose.onNodeWithTag("quickSource:${it.name}").assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
         filters.forEach { assertEquals(filters.first().width, it.width, 1f); assertEquals(filters.first().top, it.top, 1f) }
         compose.onNodeWithTag("quickSource:ALL").assertIsSelected()
-        val bitmap = compose.onNodeWithTag("toolDialogViewport").captureToImage().asAndroidBitmap()
+        val bitmap = compose.onNodeWithTag("toolDialogViewport", useUnmergedTree = true).captureToImage().asAndroidBitmap()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         File(context.getExternalFilesDir(null), "quick-picker-layout-ru.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)

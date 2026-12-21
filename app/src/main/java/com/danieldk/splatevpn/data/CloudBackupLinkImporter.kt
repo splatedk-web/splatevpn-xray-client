@@ -26,8 +26,8 @@ class CloudBackupLinkImporter @Inject constructor(
     private val settings: SettingsManager,
     private val transfer: DeviceTransferManager
 ) {
-    private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
+    private val client by lazy { com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build() }
     private val gate = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var expiry: Job? = null
@@ -40,7 +40,7 @@ class CloudBackupLinkImporter @Inject constructor(
         try {
             val key = CloudBackupLinks.https(raw).toString()
             val document = cached?.takeIf { it.first == key } ?: NetworkAccessPolicy.withUpdates(context) {
-                val network = if (settings.isSourceDownloadsViaVpn()) LocalProxyAccess.client(client) else client
+                val network = if (settings.isSourceDownloadsViaVpn()) LocalProxyAccess.socksClient(client) else client
                 val (text, source) = CloudBackupLinks.load(raw) { url, limit -> fetch(network, url, limit) }
                 Triple(key, text, source).also { downloaded ->
                     cached = downloaded; expiry?.cancel()
@@ -64,13 +64,15 @@ class CloudBackupLinkImporter @Inject constructor(
     } }
 
     private suspend fun fetch(client: OkHttpClient, url: String, limit: Int): BackupLinkResponse = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(Request.Builder().url(url).header("User-Agent", "SplateVPN-Backup/1.0").get().build())
+        val call = client.newAsyncCall(Request.Builder().url(url).header("User-Agent", "SplateVPN-Backup/1.0").get().build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: IOException) { continuation.resumeWithException(error) }
+            override fun onFailure(call: Call, error: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
             override fun onResponse(call: Call, response: Response) {
-                try {
-                    val result = response.use {
+                val result = try {
+                    response.use {
                         if (it.code in setOf(301, 302, 303, 307, 308)) BackupLinkResponse(it.code, "", it.header("Location"))
                         else {
                             val body = requireNotNull(it.body)
@@ -78,8 +80,11 @@ class CloudBackupLinkImporter @Inject constructor(
                             BackupLinkResponse(it.code, body.byteStream().use { stream -> stream.readLimited(limit).toString(Charsets.UTF_8) })
                         }
                     }
-                    continuation.resume(result)
-                } catch (error: Exception) { continuation.resumeWithException(error) }
+                } catch (error: Exception) {
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                    return
+                }
+                if (continuation.isActive) continuation.resume(result)
             }
         })
     }

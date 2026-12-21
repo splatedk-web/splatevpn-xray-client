@@ -5,10 +5,10 @@ import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.danieldk.splatevpn.di.SharedNetworkPools
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,11 +27,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,7 +45,9 @@ data class UpdateInfo(
     val isDirectApk: Boolean = true,
     val apkFileName: String? = null,
     val apkSize: Long? = null,
-    val apkSha256: String? = null
+    val apkSha256: String? = null,
+    val fallbackDownloadUrl: String? = null,
+    val extraFallbackDownloadUrls: List<String> = emptyList()
 )
 
 sealed interface UpdateCheckResult {
@@ -89,119 +93,141 @@ class UpdateManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val gson = Gson()
-    private val apiUrl = "https://api.github.com/repos/splatedk-web/splatevpn-xray-client/releases/latest"
+    private val versionPattern = Regex("[0-9]+(?:\\.[0-9]+)*(?:[-+][A-Za-z0-9.+_-]+)?")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
     private val downloadMutex = Mutex()
-    private data class VerifiedApk(val path: String, val length: Long, val modifiedAt: Long, val version: String)
-    @Volatile private var verifiedApk: VerifiedApk? = null
-
     private val _downloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val downloadState: StateFlow<UpdateDownloadState> = _downloadState.asStateFlow()
 
+    private fun getInstalledVersionName(): String {
+        val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }
+        return pInfo.versionName?.removePrefix("v")?.trim() ?: ""
+    }
+
+    private val releaseClient by lazy {
+        SharedNetworkPools.baseOkHttpClient.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .followSslRedirects(false)
+            .build()
+    }
+
     suspend fun checkUpdate(): UpdateCheckResult = withContext(Dispatchers.IO) {
         if (!NetworkAccessPolicy.updatesAllowed(context)) return@withContext UpdateCheckResult.WifiRequired
-        var connection: HttpURLConnection? = null
-        val activeConnection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
-        val routeWatcher = scope.launch {
-            while (isActive) {
-                delay(200)
-                if (!NetworkAccessPolicy.updatesAllowed(context)) { runCatching { activeConnection.get()?.disconnect() }; break }
+        val currentVersion = getInstalledVersionName()
+        if (!versionPattern.matches(currentVersion)) return@withContext UpdateCheckResult.Failed
+
+        val result = try {
+            NetworkAccessPolicy.withUpdates(context) {
+                checkReleaseSources { apiUrl ->
+                    NetworkAccessPolicy.requireUpdates(context)
+                    fetchRelease(apiUrl, currentVersion)
+                }
             }
-        }
-        try {
-            NetworkAccessPolicy.requireUpdates(context)
-            val url = URL(apiUrl)
-            connection = url.openConnection() as HttpURLConnection
-            activeConnection.set(connection)
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 5000
-            connection.readTimeout = 5000
-            connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
-            connection.setRequestProperty("User-Agent", "SplateVPN-Client")
-
-            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-                NetworkAccessPolicy.requireUpdates(context)
-                val release = gson.fromJson(responseText, GithubRelease::class.java)
-
-                val remoteVersion = release.tagName.removePrefix("v").trim()
-                val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    context.packageManager.getPackageInfo(
-                        context.packageName,
-                        android.content.pm.PackageManager.PackageInfoFlags.of(0)
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    context.packageManager.getPackageInfo(context.packageName, 0)
-                }
-                val currentVersion = pInfo.versionName?.removePrefix("v")?.trim() ?: ""
-
-                val versionPattern = Regex("[0-9]+(?:\\.[0-9]+)*(?:[-+][A-Za-z0-9.+_-]+)?")
-                if (!versionPattern.matches(remoteVersion) || !versionPattern.matches(currentVersion)) {
-                    return@withContext UpdateCheckResult.Failed
-                }
-                if (isNewerVersion(currentVersion, remoteVersion)) {
-                    val apkAsset = selectBestApkAsset(release.assets)
-                    val downloadUrl = apkAsset?.browserDownloadUrl ?: release.htmlUrl
-                    val isApk = apkAsset != null || downloadUrl.endsWith(".apk", ignoreCase = true)
-                    val apkFileName = apkAsset?.name ?: "splatevpn_${remoteVersion}.apk"
-
-                    val existingFile = getDownloadedApkFile(remoteVersion, apkFileName)
-                    if (existingFile != null && _downloadState.value !is UpdateDownloadState.Downloading) {
-                        _downloadState.value = UpdateDownloadState.Completed(existingFile)
-                    } else if (existingFile == null && _downloadState.value is UpdateDownloadState.Completed) {
-                        _downloadState.value = UpdateDownloadState.Idle
-                    }
-
-                    return@withContext UpdateCheckResult.Available(UpdateInfo(
-                        version = remoteVersion,
-                        changelog = release.body ?: "",
-                        downloadUrl = downloadUrl,
-                        releaseUrl = release.htmlUrl,
-                        isDirectApk = isApk,
-                        apkFileName = apkFileName,
-                        apkSize = apkAsset?.size?.takeIf { it > 0 },
-                        apkSha256 = UpdateFilePolicy.sha256FromAsset(apkAsset?.digest)
-                    ))
-                }
-                return@withContext UpdateCheckResult.UpToDate
-            }
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: WifiRequiredException) {
             return@withContext UpdateCheckResult.WifiRequired
+        }
+        // Only the winning response may touch the APK cache. Never queue behind a download.
+        if (result is UpdateCheckResult.Available && downloadMutex.tryLock()) {
+            try {
+                val info = result.info
+                val existing = info.apkSha256?.let { getDownloadedApkFile(info.version, info.apkFileName, it) }
+                if (existing != null && _downloadState.value !is UpdateDownloadState.Downloading) {
+                    _downloadState.value = UpdateDownloadState.Completed(existing)
+                } else if (existing == null && _downloadState.value is UpdateDownloadState.Completed) {
+                    _downloadState.value = UpdateDownloadState.Idle
+                }
+            } finally {
+                downloadMutex.unlock()
+            }
+        }
+        result
+    }
+
+    private suspend fun fetchRelease(apiUrl: String, currentVersion: String): UpdateCheckResult {
+        val request = Request.Builder().url(apiUrl)
+            .header("Accept", "application/vnd.github.v3+json, application/json")
+            .header("User-Agent", "SplateVPN-Client")
+            .build()
+        val started = System.nanoTime()
+        fun elapsedMs() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        return try {
+            val text = releaseClient.newAsyncCall(request).awaitConsumedResponse { response ->
+                if (response.code != 200) throw IOException("HTTP ${response.code}")
+                response.body?.string() ?: throw IOException("Empty release response")
+            }
+            val release = gson.fromJson(text, GithubRelease::class.java) ?: throw IOException("Empty release")
+            val result = releaseResult(currentVersion, release)
+            Log.i("UpdateManager", "Release check ${request.url.host} completed in ${elapsedMs()} ms")
+            result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w("UpdateManager", "Update check failed", e)
-        } finally {
-            routeWatcher.cancel()
-            connection?.disconnect()
+            Log.w("UpdateManager", "Release check ${request.url.host} failed in ${elapsedMs()} ms: ${e.javaClass.simpleName}")
+            UpdateCheckResult.Failed
         }
-        if (NetworkAccessPolicy.updatesAllowed(context)) UpdateCheckResult.Failed else UpdateCheckResult.WifiRequired
     }
 
-    private fun getUpdatesDir(): File {
-        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-        return File(baseDir, "updates").apply { mkdirs() }
+    private fun releaseResult(currentVersion: String, release: GithubRelease): UpdateCheckResult {
+        val rawTag = release.tagName.orEmpty()
+        val remoteVersion = rawTag.removePrefix("v").trim()
+        if (!versionPattern.matches(remoteVersion)) throw IOException("Invalid remote version")
+        if (!isNewerVersion(currentVersion, remoteVersion)) return UpdateCheckResult.UpToDate
+
+        val apkAsset = selectBestApkAsset(release.assets)
+        val apkSha256 = UpdateFilePolicy.sha256FromAsset(apkAsset?.digest)
+        val isApk = apkAsset != null && apkSha256 != null
+        val apkFileName = apkAsset?.name ?: "splatevpn_${remoteVersion}.apk"
+        val downloadUrl = if (isApk) apkAsset.browserDownloadUrl else release.htmlUrl
+        val fallbackUrls = if (isApk) {
+            UpdateFilePolicy.githubFallbackAssetUrls(rawTag, apkAsset.name, downloadUrl)
+        } else {
+            emptyList()
+        }
+        return UpdateCheckResult.Available(UpdateInfo(
+            version = remoteVersion,
+            changelog = release.body ?: "",
+            downloadUrl = downloadUrl,
+            releaseUrl = release.htmlUrl,
+            isDirectApk = isApk,
+            apkFileName = apkFileName,
+            apkSize = apkAsset?.size?.takeIf { it > 0 },
+            apkSha256 = apkSha256,
+            fallbackDownloadUrl = fallbackUrls.firstOrNull(),
+            extraFallbackDownloadUrls = fallbackUrls.drop(1)
+        ))
     }
 
-    fun getDownloadedApkFile(version: String, fileName: String? = null): File? {
+    private fun getUpdatesDir(): File = File(context.cacheDir, "updates").apply { mkdirs() }
+
+    internal fun getDownloadedApkFile(version: String, fileName: String?, expectedSha256: String): File? {
         val file = runCatching { UpdateFilePolicy.cachedApk(getUpdatesDir(), version, fileName) }.getOrNull() ?: return null
-        if (!file.isFile || file.length() == 0L) return null
-        val fingerprint = apkFingerprint(file, version)
-        if (verifiedApk == fingerprint) return file
-        if (inspectUpdateApk(file, version) == null && apkFingerprint(file, version) == fingerprint) {
-            verifiedApk = fingerprint
-            return file
-        }
-        if (verifiedApk?.path == file.absolutePath) verifiedApk = null
-        // An invalid cache entry must not trap the update button in repeated install failures.
-        runCatching { file.delete() }
+        if (!file.isFile) return null
+        val matches = runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var count = input.read(buffer)
+                while (count >= 0) {
+                    digest.update(buffer, 0, count)
+                    count = input.read(buffer)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }.equals(expectedSha256, ignoreCase = true)
+        }.getOrDefault(false)
+        if (matches && inspectUpdateApk(file, version) == null) return file
+        file.delete()
         return null
     }
-
-    private fun apkFingerprint(file: File, version: String) =
-        VerifiedApk(file.absolutePath, file.length(), file.lastModified(), version.trim().removePrefix("v"))
 
     internal fun inspectUpdateApk(file: File, version: String): UpdateApkIssue? {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -241,7 +267,8 @@ class UpdateManager @Inject constructor(
             val sigs = if (signingInfo.hasMultipleSigners()) {
                 signingInfo.apkContentsSigners
             } else {
-                signingInfo.signingCertificateHistory
+                signingInfo.signingCertificateHistory?.takeIf { it.isNotEmpty() }
+                    ?: signingInfo.apkContentsSigners
             }
             return sigs?.map { it.toByteArray() } ?: emptyList()
         } else {
@@ -254,16 +281,16 @@ class UpdateManager @Inject constructor(
      * Selects the best APK asset matching the device architecture.
      * Evaluates Build.SUPPORTED_ABIS in priority order (e.g. arm64-v8a, armeabi-v7a, x86_64).
      */
-    internal fun selectBestApkAsset(assets: List<GithubAsset>?): GithubAsset? {
+    internal fun selectBestApkAsset(
+        assets: List<GithubAsset>?,
+        supportedAbis: Array<String> = Build.SUPPORTED_ABIS ?: emptyArray()
+    ): GithubAsset? {
         if (assets.isNullOrEmpty()) return null
         val apkAssets = assets.filter {
             it.name?.endsWith(".apk", ignoreCase = true) == true ||
                     it.browserDownloadUrl.endsWith(".apk", ignoreCase = true)
         }
         if (apkAssets.isEmpty()) return null
-        if (apkAssets.size == 1) return apkAssets.first()
-
-        val supportedAbis = Build.SUPPORTED_ABIS ?: emptyArray()
 
         // 1. Try finding an exact match for each supported ABI in priority order
         for (abi in supportedAbis) {
@@ -278,20 +305,18 @@ class UpdateManager @Inject constructor(
             }
         }
 
-        // 2. Try universal / all APK, or generic APK without specific ABI tag (e.g. splvpn.apk, universal, etc.)
+        // Untagged APKs are also used for universal releases.
         val universalMatch = apkAssets.firstOrNull { asset ->
             val name = (asset.name ?: asset.browserDownloadUrl).lowercase()
-            name.contains("universal") || name.contains("all") || name.contains("splvpn") ||
-                    (!name.contains("arm") && !name.contains("v7") && !name.contains("v8") && !name.contains("x86"))
+            listOf("arm", "v7", "v8", "x86", "x64", "amd64", "i686", "i386", "riscv", "mips").none(name::contains)
         }
         if (universalMatch != null) {
             Log.i("UpdateManager", "Выбран универсальный APK обновления: ${universalMatch.name}")
             return universalMatch
         }
 
-        // 3. Fallback to first APK asset
-        Log.w("UpdateManager", "Архитектурный APK не найден. Используется первый доступный: ${apkAssets.first().name}")
-        return apkAssets.first()
+        Log.w("UpdateManager", "APK для поддерживаемой архитектуры не найден")
+        return null
     }
 
     internal fun matchesAbi(fileName: String, targetAbi: String): Boolean {
@@ -316,11 +341,117 @@ class UpdateManager @Inject constructor(
 
     fun openReleasePage(info: UpdateInfo) {
         val uri = Uri.parse(info.releaseUrl)
-        if (uri.scheme != "https" || !uri.host.equals("github.com", ignoreCase = true)) return
+        if (!uri.scheme.equals("https", ignoreCase = true) || !UpdateFilePolicy.isTrustedReleaseHost(uri.host)) return
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (error: android.content.ActivityNotFoundException) {
             Log.w("UpdateManager", "No browser available to open release", error)
+        }
+    }
+
+    private suspend fun CoroutineScope.downloadCandidate(
+        candidate: UpdateDownloadCandidate,
+        tempFile: File,
+        expectedVersion: String,
+        activeConnection: java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>
+    ) {
+        var connection: HttpURLConnection? = null
+        var currentUrl = candidate.url
+        try {
+            _downloadState.value = UpdateDownloadState.Downloading(0f, 0L, candidate.expectedSize ?: -1L)
+
+            // Follow redirects manually if needed (mirror or GitHub asset redirects to CDN)
+            var redirects = 0
+            var responseCode: Int
+            while (true) {
+                ensureActive()
+                NetworkAccessPolicy.requireUpdates(context)
+                val url = URL(currentUrl)
+                if (url.protocol != "https") throw IOException("Update download requires HTTPS")
+                if (!UpdateFilePolicy.isTrustedDownloadHost(url.host)) {
+                    throw IOException("Untrusted update download host: ${url.host}")
+                }
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = candidate.connectTimeoutMs
+                    readTimeout = 30000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "SplateVPN-Client")
+                    setRequestProperty("Accept", "application/octet-stream")
+                }
+                activeConnection.set(connection)
+                connection.connect()
+                responseCode = connection.responseCode
+                if (responseCode in 301..308 && responseCode != 304) {
+                    val newLocation = connection.getHeaderField("Location") ?: break
+                    connection.disconnect()
+                    currentUrl = URL(url, newLocation).toExternalForm()
+                    redirects++
+                    if (redirects > 5) break
+                } else {
+                    break
+                }
+            }
+
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("HTTP $responseCode: ${connection?.responseMessage ?: "Download error"}")
+            }
+
+            val responseBytes = connection.contentLengthLong
+            val totalBytes = candidate.expectedSize ?: responseBytes
+            if (candidate.expectedSize != null && responseBytes >= 0 && responseBytes != candidate.expectedSize) {
+                throw UpdateApkException(UpdateApkIssue.INTEGRITY)
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var downloadedBytes = 0L
+
+            if (tempFile.exists()) tempFile.delete()
+
+            connection.inputStream.use { input ->
+                tempFile.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var bytesRead: Int
+                    var lastEmitTime = 0L
+
+                    while (input.read(buffer).also { bytesRead = it } != -1) {
+                        ensureActive()
+                        NetworkAccessPolicy.requireUpdates(context)
+                        downloadedBytes += bytesRead
+                        if (totalBytes >= 0 && downloadedBytes > totalBytes) {
+                            throw UpdateApkException(UpdateApkIssue.INTEGRITY)
+                        }
+                        digest.update(buffer, 0, bytesRead)
+                        output.write(buffer, 0, bytesRead)
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitTime > 150 || downloadedBytes == totalBytes) {
+                            val progress = if (totalBytes > 0) {
+                                (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            } else {
+                                -1f
+                            }
+                            _downloadState.value = UpdateDownloadState.Downloading(
+                                progress = progress,
+                                downloadedBytes = downloadedBytes,
+                                totalBytes = totalBytes
+                            )
+                            lastEmitTime = now
+                        }
+                    }
+                }
+            }
+
+            ensureActive()
+            NetworkAccessPolicy.requireUpdates(context)
+            if (downloadedBytes == 0L || (totalBytes >= 0 && downloadedBytes != totalBytes)) {
+                throw UpdateApkException(UpdateApkIssue.INCOMPLETE)
+            }
+            if (digest.digest().joinToString("") { "%02x".format(it) } != candidate.expectedSha256) {
+                throw UpdateApkException(UpdateApkIssue.INTEGRITY)
+            }
+            inspectUpdateApk(tempFile, expectedVersion)?.let { throw UpdateApkException(it) }
+        } finally {
+            activeConnection.compareAndSet(connection, null)
+            connection?.disconnect()
         }
     }
 
@@ -330,10 +461,25 @@ class UpdateManager @Inject constructor(
                 _downloadState.value = UpdateDownloadState.Error(WifiRequiredException().message.orEmpty())
                 return
             }
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val uri = Uri.parse(info.downloadUrl)
+            if (!uri.scheme.equals("https", ignoreCase = true) || !UpdateFilePolicy.isTrustedReleaseHost(uri.host)) {
+                _downloadState.value = UpdateDownloadState.Error("Untrusted update release URL")
+                return
             }
-            context.startActivity(intent)
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (error: android.content.ActivityNotFoundException) {
+                Log.w("UpdateManager", "No browser available to open update URL", error)
+            }
+            return
+        }
+
+        val expectedSha256 = info.apkSha256?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+        if (expectedSha256 == null) {
+            _downloadState.value = UpdateDownloadState.Error("Missing APK SHA-256 digest", UpdateApkIssue.INTEGRITY)
             return
         }
 
@@ -342,26 +488,24 @@ class UpdateManager @Inject constructor(
             _downloadState.value = UpdateDownloadState.Error(error.message.orEmpty())
             return
         }
-        val existing = getDownloadedApkFile(info.version, info.apkFileName)
-        if (existing != null) {
-            _downloadState.value = UpdateDownloadState.Completed(existing)
-            installApk(existing)
-            return
-        }
-        if (!NetworkAccessPolicy.updatesAllowed(context)) {
-            _downloadState.value = UpdateDownloadState.Error(WifiRequiredException().message.orEmpty())
-            return
-        }
-
         downloadJob?.cancel()
         downloadJob = scope.launch {
             // Cancellation of blocking HTTP reads is not immediate. The previous job
             // must finish its cleanup before a new download touches the same .tmp file.
             downloadMutex.withLock {
+            val existing = getDownloadedApkFile(info.version, info.apkFileName, expectedSha256)
+            if (existing != null) {
+                _downloadState.value = UpdateDownloadState.Completed(existing)
+                withContext(Dispatchers.Main) { installApk(existing) }
+                return@withLock
+            }
+            if (!NetworkAccessPolicy.updatesAllowed(context)) {
+                _downloadState.value = UpdateDownloadState.Error(WifiRequiredException().message.orEmpty())
+                return@withLock
+            }
             val destFile = destination
             val tempFile = UpdateFilePolicy.stagedApk(destFile)
 
-            var connection: HttpURLConnection? = null
             val activeConnection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
             val routeWatcher = scope.launch {
                 while (isActive) {
@@ -369,101 +513,39 @@ class UpdateManager @Inject constructor(
                     if (!NetworkAccessPolicy.updatesAllowed(context)) { runCatching { activeConnection.get()?.disconnect() }; break }
                 }
             }
-            var currentUrl = info.downloadUrl
 
             try {
-                _downloadState.value = UpdateDownloadState.Downloading(0f, 0L, -1L)
+                val candidates = UpdateFilePolicy.downloadCandidates(info)
+                var lastError: Exception? = null
+                var downloaded = false
 
-                // Follow redirects manually if needed (GitHub asset redirects to AWS S3/CDN)
-                var redirects = 0
-                var responseCode: Int
-                while (true) {
-                    NetworkAccessPolicy.requireUpdates(context)
-                    val url = URL(currentUrl)
-                    if (url.protocol != "https") throw IOException("Update download requires HTTPS")
-                    connection = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000
-                        readTimeout = 30000
-                        instanceFollowRedirects = false
-                        setRequestProperty("User-Agent", "SplateVPN-Client")
-                        setRequestProperty("Accept", "application/octet-stream")
-                    }
-                    activeConnection.set(connection)
-                    connection.connect()
-                    responseCode = connection.responseCode
-                    if (responseCode in 301..308 && responseCode != 304) {
-                        val newLocation = connection.getHeaderField("Location") ?: break
-                        connection.disconnect()
-                        currentUrl = URL(url, newLocation).toExternalForm()
-                        redirects++
-                        if (redirects > 5) break
-                    } else {
+                for ((index, candidate) in candidates.withIndex()) {
+                    try {
+                        downloadCandidate(candidate, tempFile, info.version, activeConnection)
+                        downloaded = true
                         break
-                    }
-                }
-
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-                    throw IOException("HTTP $responseCode: ${connection?.responseMessage ?: "Download error"}")
-                }
-
-                val responseBytes = connection.contentLengthLong
-                val totalBytes = info.apkSize ?: responseBytes
-                if (info.apkSize != null && responseBytes >= 0 && responseBytes != info.apkSize) {
-                    throw UpdateApkException(UpdateApkIssue.INTEGRITY)
-                }
-                val digest = info.apkSha256?.let { MessageDigest.getInstance("SHA-256") }
-                var downloadedBytes = 0L
-
-                if (tempFile.exists()) tempFile.delete()
-
-                connection.inputStream.use { input ->
-                    tempFile.outputStream().use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        var bytesRead: Int
-                        var lastEmitTime = 0L
-
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            ensureActive()
-                            NetworkAccessPolicy.requireUpdates(context)
-                            downloadedBytes += bytesRead
-                            if (totalBytes >= 0 && downloadedBytes > totalBytes) {
-                                throw UpdateApkException(UpdateApkIssue.INTEGRITY)
-                            }
-                            digest?.update(buffer, 0, bytesRead)
-                            output.write(buffer, 0, bytesRead)
-
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitTime > 150 || downloadedBytes == totalBytes) {
-                                val progress = if (totalBytes > 0) {
-                                    (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
-                                } else {
-                                    -1f
-                                }
-                                _downloadState.value = UpdateDownloadState.Downloading(
-                                    progress = progress,
-                                    downloadedBytes = downloadedBytes,
-                                    totalBytes = totalBytes
-                                )
-                                lastEmitTime = now
-                            }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: WifiRequiredException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (tempFile.exists()) tempFile.delete()
+                        if (!NetworkAccessPolicy.updatesAllowed(context)) throw WifiRequiredException()
+                        lastError = e
+                        if (index < candidates.lastIndex) {
+                            Log.w("UpdateManager", "Primary update download failed (${candidate.url}), falling back to GitHub: ${e.message}")
                         }
                     }
                 }
 
-                ensureActive()
-                NetworkAccessPolicy.requireUpdates(context)
-                if (downloadedBytes == 0L || (totalBytes >= 0 && downloadedBytes != totalBytes)) {
-                    throw UpdateApkException(UpdateApkIssue.INCOMPLETE)
+                if (!downloaded) {
+                    throw lastError ?: IOException("Download failed")
                 }
-                if (digest?.digest()?.joinToString("") { "%02x".format(it) } != info.apkSha256) {
-                    throw UpdateApkException(UpdateApkIssue.INTEGRITY)
-                }
-                inspectUpdateApk(tempFile, info.version)?.let { throw UpdateApkException(it) }
+
                 if (destFile.exists()) destFile.delete()
                 if (!tempFile.renameTo(destFile)) {
                     throw IOException("Failed to save downloaded update file")
                 }
-                verifiedApk = apkFingerprint(destFile, info.version)
 
                 _downloadState.value = UpdateDownloadState.Completed(destFile)
 
@@ -473,8 +555,9 @@ class UpdateManager @Inject constructor(
             } catch (e: CancellationException) {
                 if (tempFile.exists()) tempFile.delete()
                 _downloadState.value = UpdateDownloadState.Idle
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w("UpdateManager", "Update download failed: ${e.message}")
                 if (tempFile.exists()) tempFile.delete()
                 _downloadState.value = if (!NetworkAccessPolicy.updatesAllowed(context)) {
                     UpdateDownloadState.Error(WifiRequiredException().message.orEmpty())
@@ -483,7 +566,7 @@ class UpdateManager @Inject constructor(
                 }
             } finally {
                 routeWatcher.cancel()
-                connection?.disconnect()
+                activeConnection.getAndSet(null)?.disconnect()
             }
             }
         }
@@ -530,7 +613,7 @@ class UpdateManager @Inject constructor(
     /**
      * Triggers the Android package installer to install the downloaded APK file.
      */
-    fun installApk(file: File) {
+    private fun installApk(file: File) {
         try {
             if (!file.exists() || file.length() == 0L) {
                 Toast.makeText(context, "Update file not found", Toast.LENGTH_SHORT).show()

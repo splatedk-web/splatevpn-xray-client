@@ -7,6 +7,8 @@ class AnonymousErrorReportTest {
     @Test fun neverIncludesMessagesDevicePathsThreadNamesOrForeignFrames() {
         val error = IllegalStateException("vless://secret@198.51.100.1 password=private user@example.com")
         error.stackTrace = arrayOf(
+            StackTraceElement("android.database.CursorWindow", "getString", "CursorWindow.java", 466),
+            StackTraceElement("androidx.room.driver.SupportSQLiteStatement", "getText", "SupportSQLiteStatement.kt", 84),
             StackTraceElement("com.danieldk.splatevpn.ui.components.QrScannerActivity", "onCreate", "/storage/emulated/0/private-user.kt", 91),
             StackTraceElement("com.personal.secret", "password", "device-name.txt", 12))
         val json = AnonymousErrorReports.json(AnonymousErrorReports.create("1.2.5", "QR", error))
@@ -14,6 +16,8 @@ class AnonymousErrorReportTest {
             assertFalse(it, json.contains(it))
         }
         assertTrue(json.contains("QrScannerActivity"))
+        assertTrue(json.contains("android.database.CursorWindow"))
+        assertTrue(json.contains("androidx.room.driver.SupportSQLiteStatement"))
         assertTrue(json.contains("IllegalStateException"))
         assertTrue(json.contains("91"))
     }
@@ -28,5 +32,13 @@ class AnonymousErrorReportTest {
         assertEquals("OTHER", report.category)
         assertEquals(4, report.exceptions.size)
         assertTrue(report.exceptions.all { it.frames.size <= 24 })
+    }
+
+    @Test fun skipsExpectedOperationalAndCancellationErrors() {
+        assertFalse(AnonymousErrorReports.shouldRecord(IgareckPreparationException(IGARECK_SETUP_REQUIRED)))
+        assertFalse(AnonymousErrorReports.shouldRecord(WifiRequiredException()))
+        assertFalse(AnonymousErrorReports.shouldRecord(kotlinx.coroutines.CancellationException("cancelled")))
+        assertFalse(AnonymousErrorReports.shouldRecord(IllegalStateException("wrapper", IgareckPreparationException(IGARECK_SETUP_REQUIRED))))
+        assertTrue(AnonymousErrorReports.shouldRecord(IllegalStateException("unexpected bug")))
     }
 }

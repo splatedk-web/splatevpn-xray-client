@@ -8,20 +8,24 @@ internal class AiDnsStrings(private val strings: AppStrings) {
     val viaVpnHint get() = strings.localized("Запросы DNS и подключение к SmartDNS-прокси идут через выбранный VPN-сервер. Автоподбор проверяет этот же путь. Для работы сервиса также важны регион выхода SmartDNS и настройки аккаунта.", "DNS queries and the SmartDNS proxy connection use the selected VPN server. Auto-selection tests this same route. Service access also depends on the SmartDNS exit region and account settings.")
     val title get() = strings.localized("Автоподбор SmartDNS", "SmartDNS auto-selection")
     val hint get() = strings.localized("Проверит провайдеров в выбранном режиме и применит подтверждённый вариант. В прямом режиме проверяется также TLS-фрагментация. Может занять несколько минут.", "Tests providers in the selected mode and applies a confirmed option. Direct mode also tests TLS fragmentation. May take a few minutes.")
-    val scope get() = strings.localized("Проверяются DNS, HTTPS и публичные страницы Gemini, ChatGPT и Claude. У финалистов Gemini проверяется после JavaScript. Вход и работа аккаунта не проверяются.", "Checks DNS, HTTPS and public Gemini, ChatGPT and Claude pages. Finalists also load Gemini with JavaScript. Account sign-in and functionality are not checked.")
+    val scope get() = strings.localized("Проверяются DNS, HTTPS и доступность ChatGPT, Gemini, Claude, Copilot и Perplexity. Выбирается лучший провайдер по общим результатам.", "Checks DNS, HTTPS and reachability of ChatGPT, Gemini, Claude, Copilot and Perplexity. Selects the best overall provider.")
     val start get() = strings.localized("Подобрать и применить", "Find and apply")
     val stop get() = strings.localized("Остановить подбор", "Stop selection")
-    val verifying get() = strings.localized("Повторная проверка", "Confirming result")
-    val noMatch get() = strings.localized("Автопроверка не смогла подтвердить Gemini. Это не означает, что он не работает в вашем браузере: вход в аккаунт и ограничения WebView могут мешать проверке. Настройки не изменены. Подробности — ниже.", "The automatic check could not confirm Gemini. It may still work in your browser: sign-in and WebView restrictions can prevent verification. Settings unchanged. Details below.")
+    val verifying get() = strings.localized("Повторная проверка лидера", "Confirming top candidate")
+    val noMatch get() = strings.localized("Автопроверка не нашла рабочий SmartDNS на текущем маршруте. Попробуйте включить «SmartDNS через VPN», Anti-DPI или выбрать провайдера вручную. Подробности — ниже.", "Automatic check did not find a working SmartDNS on this route. Try SmartDNS via VPN, Anti-DPI, or choose a provider manually. Details below.")
     val cancelled get() = strings.localized("Подбор остановлен. Настройки не изменены.", "Selection stopped. Settings unchanged.")
     fun error(code: String?) = when (code) {
         "network_changed" -> strings.localized("Сеть изменилась. Запустите подбор заново.", "Network changed. Start selection again.")
         "network_missing" -> strings.localized("Нет подключения к сети.", "No network connection.")
+        "vpn_route_missing" -> strings.connectionTools.vpnRequired
         else -> strings.localized("Не удалось выполнить проверку. Настройки не изменены.", "Could not complete the check. Settings unchanged.")
     }
     fun checking(done: Int, total: Int) = String.format(strings.localized("Проверено %d из %d", "Checked %d of %d"), done, total)
     fun fragment(enabled: Boolean) = "TLS: " + if (enabled) strings.onUpper else strings.offUpper
-    fun applied(label: String, count: Int) = String.format(strings.localized("Применён %s · доступно страниц: %d/3", "Applied %s · accessible pages: %d/3"), label, count)
+    fun applied(label: String, count: Int, total: Int = 5) = String.format(
+        strings.localized("Применён %s · доступно: %d/%d", "Applied %s · accessible: %d/%d"),
+        label, count, total
+    )
     fun details(count: Int) = String.format(strings.localized("Результаты (%d)", "Results (%d)"), count)
     fun detail(result: com.danieldk.splatevpn.data.AiDnsTargetResult): String = when (result.detail) {
         com.danieldk.splatevpn.data.AiDnsDetail.DNS_HTTP -> strings.localized("отказ DoH", "DoH rejected")

@@ -41,10 +41,12 @@ class TorBridgeSelectionTest {
         assertEquals(listOf(vanilla), TorConfigParser.parseSubscription("[\"$vanilla\"]").bridges)
     }
 
-    @Test fun automaticChoiceUsesOneVanillaBridgeAndKeepsTheSubscriptionIntact() {
-        val settings = TorSettings(useBridges = true, bridges = listOf(webtunnel, obfs4, vanilla))
-        assertEquals(listOf(vanilla), settings.forConnection().bridges)
+    @Test fun automaticChoicePrefersObfuscatedTransportsOverVanillaAndKeepsSubscriptionIntact() {
+        val settings = TorSettings(useBridges = true, bridges = listOf(vanilla, obfs4, webtunnel))
+        assertEquals(listOf(webtunnel), settings.forConnection().bridges)
         assertEquals(3, settings.bridges.size)
+        assertEquals(listOf(obfs4), settings.copy(bridges = listOf(vanilla, obfs4)).forConnection().bridges)
+        assertEquals(listOf(vanilla), settings.copy(bridges = listOf(vanilla)).forConnection().bridges)
         assertEquals(listOf(webtunnel), settings.copy(bridgeTransport = "webtunnel").forConnection().bridges)
         assertEquals(listOf(obfs4), settings.copy(selectedBridge = obfs4).forConnection().bridges)
     }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="subscription_fallback">نشانی پشتیبان (اختیاری)</string>
+    <string name="subscription_provider_backup">ارائه‌دهنده نشانی پشتیبان نیز ارائه می‌دهد</string>
+    <string name="subscription_alerts">اشتراک‌ها</string>
+    <string name="subscription_soon">اشتراک ظرف ۳ روز آینده منقضی می‌شود</string>
+    <string name="subscription_over">اشتراک منقضی شده است</string>
+    <string name="subscription_percent">مصرف ترافیک به %1$d%% رسیده است</string>
+</resources>

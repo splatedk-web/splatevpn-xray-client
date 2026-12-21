@@ -33,9 +33,9 @@ class AdFilterRepository @Inject constructor(@ApplicationContext private val con
     private val sourceFile = AtomicFile(File(context.filesDir, "adguard-dns-source.txt"))
     private val compiledFile = AtomicFile(File(context.filesDir, "splate-ads.dat"))
     private val metadata = context.getSharedPreferences("ad_filter_metadata", Context.MODE_PRIVATE)
-    private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
+    private val client by lazy { com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+        .followRedirects(false).followSslRedirects(false).build() }
     private val _state = MutableStateFlow(AdFilterState(count = metadata.getInt("count", 0), updatedAt = metadata.getLong("updated", 0)))
     val state = _state.asStateFlow()
     private var compiledKey: Pair<Long, List<String>>? = null
@@ -67,7 +67,18 @@ class AdFilterRepository @Inject constructor(@ApplicationContext private val con
                 metadata.getString("manual_rules", null) == manualRulesSignature &&
                 metadata.getLong("compiled_source", -1) == key.first &&
                 metadata.getString("compiled_allow", null) == allow.joinToString("\n")) {
-                val valid = runCatching { compiledFile.openRead().use { digest(it.readBytes()) } == metadata.getString("compiled_sha256", null) }.getOrDefault(false)
+                val valid = runCatching {
+                    val md = java.security.MessageDigest.getInstance("SHA-256")
+                    compiledFile.openRead().use { stream ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val n = stream.read(buf)
+                            if (n <= 0) break
+                            md.update(buf, 0, n)
+                        }
+                    }
+                    md.digest().joinToString("") { "%02x".format(it) } == metadata.getString("compiled_sha256", null)
+                }.getOrDefault(false)
                 if (valid) compiledKey = key
             }
             if (compiledKey != key || !compiledFile.baseFile.exists()) {
@@ -90,10 +101,29 @@ class AdFilterRepository @Inject constructor(@ApplicationContext private val con
             null
         }
     }
-    internal fun copyCompiledTo(directory: File) = synchronized(lock) {
-        if (compiledFile.baseFile.exists()) {
-            val bytes = compiledFile.openRead().use { it.readBytes() }
-            writeAtomic(AtomicFile(File(directory, "splate-ads.dat")), bytes)
+    internal fun copyCompiledTo(directory: File) {
+        synchronized(lock) {
+            val src = compiledFile.baseFile
+            if (!src.exists()) return
+            val dst = File(directory, "splate-ads.dat")
+            if (dst.exists() && dst.length() == src.length() && dst.lastModified() >= src.lastModified()) return
+            val target = AtomicFile(dst)
+            val out = target.startWrite()
+            try {
+                compiledFile.openRead().use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                target.finishWrite(out)
+                dst.setLastModified(src.lastModified())
+            } catch (t: Throwable) {
+                target.failWrite(out)
+                throw t
+            }
         }
     }
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
@@ -103,9 +133,9 @@ class AdFilterRepository @Inject constructor(@ApplicationContext private val con
         }
         try {
             NetworkAccessPolicy.requireUpdates(context)
-            val downloadClient = if (settings.isSourceDownloadsViaVpn()) com.danieldk.splatevpn.vpn.LocalProxyAccess.client(client) else client
+            val downloadClient = if (settings.isSourceDownloadsViaVpn()) com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client) else client
             val text = NetworkAccessPolicy.withUpdates(context) {
-              downloadClient.newCall(Request.Builder().url(SOURCE).build()).awaitConsumedResponse { response ->
+              downloadClient.newAsyncCall(Request.Builder().url(SOURCE).build()).awaitConsumedResponse { response ->
                 check(response.isSuccessful)
                 val body = requireNotNull(response.body)
                 require(body.contentLength() <= 12 * 1024 * 1024)

@@ -31,6 +31,36 @@ class SettingsManager @Inject constructor(
         val overrides = if (merge) getSubscriptionHwidOverrides() + imported else imported
         check(prefs.edit().putString("subscription_hwid_v1", SubscriptionHwidPreferences.encode(overrides)).commit())
     }
+    internal fun getSubscriptionDeviceProfiles(): Map<String, SubscriptionDeviceProfile> = runCatching {
+        SubscriptionHwidPreferences.decodeProfiles(prefs.getString("subscription_hwid_profiles_v1", "{}").orEmpty())
+    }.getOrDefault(emptyMap())
+    internal fun subscriptionDeviceProfilesJson(): String =
+        SubscriptionHwidPreferences.encodeProfiles(getSubscriptionDeviceProfiles())
+    internal fun storeSubscriptionDeviceProfiles(json: String, merge: Boolean = false) {
+        val imported = SubscriptionHwidPreferences.decodeProfiles(json)
+        val overrides = if (merge) getSubscriptionDeviceProfiles() + imported else imported
+        check(prefs.edit().putString(
+            "subscription_hwid_profiles_v1",
+            SubscriptionHwidPreferences.encodeProfiles(overrides)
+        ).commit())
+    }
+    fun getSubscriptionDeviceProfile(url: String): SubscriptionDeviceProfile {
+        if (!SubscriptionHwidPolicy.canSend(url)) return SubscriptionDeviceProfile()
+        val key = SubscriptionHwidPolicy.key(url) ?: return SubscriptionDeviceProfile()
+        return getSubscriptionDeviceProfiles()[key] ?: SubscriptionDeviceProfile()
+    }
+    @Synchronized fun setSubscriptionDeviceProfile(url: String, profile: SubscriptionDeviceProfile) {
+        val key = SubscriptionHwidPolicy.key(url) ?: return
+        if (!SubscriptionHwidPolicy.canSend(url)) return
+        val current = getSubscriptionDeviceProfiles()
+        val updated = if (profile.isEmpty) current - key else current + (key to profile)
+        storeSubscriptionDeviceProfiles(SubscriptionHwidPreferences.encodeProfiles(updated))
+    }
+    fun getSubscriptionDeviceDefaults(url: String): SubscriptionDeviceDefaults? {
+        if (!SubscriptionHwidPolicy.canSend(url)) return null
+        val hwid = runCatching { subscriptionHwidStore.idForSource(url) }.getOrNull() ?: return null
+        return SubscriptionDeviceDefaults(hwid = hwid)
+    }
     private fun subscriptionUserAgents(): Map<String, SubscriptionUserAgent> {
         val saved = prefs.getString("subscription_ua_overrides_v1", null)
         if (saved != null) return runCatching { SubscriptionUserAgent.decodeOverrides(saved) }.getOrDefault(emptyMap())
@@ -52,6 +82,22 @@ class SettingsManager @Inject constructor(
         saveSubscriptionUserAgents(if (agent == SubscriptionUserAgent.AUTO) overrides - key else overrides + (key to agent))
     }
 
+    private fun resolvedSubscriptionUserAgents(): Map<String, SubscriptionUserAgent> {
+        val saved = prefs.getString("subscription_ua_resolved_v1", null) ?: return emptyMap()
+        return runCatching { SubscriptionUserAgent.decodeOverrides(saved) }.getOrDefault(emptyMap())
+    }
+
+    fun getLastResolvedSubscriptionUserAgent(url: String): SubscriptionUserAgent? =
+        SubscriptionHwidPolicy.key(url)?.let { resolvedSubscriptionUserAgents()[it] }
+
+    @Synchronized fun recordResolvedSubscriptionUserAgent(url: String, agent: SubscriptionUserAgent?) {
+        val key = SubscriptionHwidPolicy.key(url) ?: return
+        if (agent == null || agent == SubscriptionUserAgent.AUTO) return
+        val updated = resolvedSubscriptionUserAgents() + (key to agent)
+        val json = SubscriptionUserAgent.encodeOverrides(updated)
+        prefs.edit().putString("subscription_ua_resolved_v1", json).apply()
+    }
+
     internal fun subscriptionUserAgentsJson() = SubscriptionUserAgent.encodeOverrides(subscriptionUserAgents())
 
     @Synchronized internal fun storeSubscriptionUserAgents(json: String, mergedSources: List<SubscriptionEntity>?) {
@@ -66,7 +112,11 @@ class SettingsManager @Inject constructor(
         val json = SubscriptionUserAgent.encodeOverrides(overrides)
         SubscriptionUserAgent.decodeOverrides(json)
         val editor = prefs.edit().putString("subscription_ua_overrides_v1", json)
-        prefs.all.keys.filter { it.startsWith("subscription_ua_") && it != "subscription_ua_overrides_v1" }.forEach(editor::remove)
+        prefs.all.keys.filter {
+            it.startsWith("subscription_ua_") &&
+                it != "subscription_ua_overrides_v1" &&
+                it != "subscription_ua_resolved_v1"
+        }.forEach(editor::remove)
         editor.apply()
     }
 
@@ -164,6 +214,21 @@ class SettingsManager @Inject constructor(
         _disabledServerIds.value = ids.toSet()
     }
 
+    fun getFavoriteServerIds(): Set<String> = prefs.getString("favorite_server_ids", "").orEmpty()
+        .lineSequence().filter { it.isNotBlank() }.toSet()
+    private val _favoriteServerIds = MutableStateFlow(getFavoriteServerIds())
+    val favoriteServerIds = _favoriteServerIds.asStateFlow()
+    @Synchronized fun toggleFavoriteServer(id: String) {
+        if (id.isBlank()) return
+        val current = getFavoriteServerIds()
+        val updated = if (id in current) current - id else current + id
+        storeFavoriteServerIds(updated)
+    }
+    internal fun storeFavoriteServerIds(ids: Set<String>) {
+        prefs.edit().putString("favorite_server_ids", ids.sorted().joinToString("\n")).apply()
+        _favoriteServerIds.value = ids.toSet()
+    }
+
     fun getServersListPreferences() = ServersListPreferences(
         viewMode = prefs.getString("servers_view_mode", "ALL") ?: "ALL",
         filterSubId = prefs.getString("servers_filter_sub_id", null),
@@ -215,26 +280,23 @@ class SettingsManager @Inject constructor(
     private val _needsOnboarding = MutableStateFlow(prefs.getInt("onboarding_version", 0) < 1)
     val needsOnboarding = _needsOnboarding.asStateFlow()
     fun showOnboarding() { _needsOnboarding.value = true }
-    fun completeOnboarding(language: String, region: String, mode: String, presets: Boolean, appMode: AppRoutingMode? = null, packages: Set<String> = emptySet()) {
+    internal fun completeOnboarding(language: String, region: String, mode: String, presets: Boolean, appRouting: AppRoutingSelection? = null) {
         require(language in setOf("system", "ru", "en", "zh-Hans", "fa"))
         require(RoutingRegion.entries.any { it.id == region } && mode in setOf("smart", "global"))
-        require(appMode == null || appMode.canApply(packages))
+        require(appRouting == null || appRouting.mode.canApply(appRouting.packages()))
         val editor = prefs.edit().putString("app_language", language).putString("routing_region", region)
             .putString("routing_mode", mode).putBoolean("regional_presets_enabled", presets)
             .putInt("onboarding_version", 1)
         if (prefs.getInt("onboarding_version", 0) == 0 && !prefs.contains("auto_select_server")) {
             editor.putBoolean("auto_select_server", true)
         }
-        if (appMode != null) editor.putBoolean("is_global_app_proxy", appMode == AppRoutingMode.ALL)
-            .putString("per_app_mode", if (appMode == AppRoutingMode.EXCLUDE) "exclude" else "include")
-            .putStringSet("per_app_packages", packages.toSet())
+        if (appRouting != null) editor.putAppRouting(appRouting)
         check(editor.commit())
         _appLanguageFlow.value = language
         _routingRegion.value = region
         _routingModeFlow.value = mode
         _isAutoSelectFlow.value = isAutoSelectServer()
-        _isGlobalAppProxyFlow.value = isGlobalAppProxy()
-        _perAppModeFlow.value = getPerAppMode()
+        publishAppRouting()
         _needsOnboarding.value = false
     }
     fun regionalPresetsEnabled(): Boolean = prefs.getBoolean("regional_presets_enabled", false)
@@ -276,25 +338,33 @@ class SettingsManager @Inject constructor(
 
     fun setGlobalAppProxy(global: Boolean) {
         prefs.edit().putBoolean("is_global_app_proxy", global).apply()
-        _isGlobalAppProxyFlow.value = global
+        publishAppRouting()
     }
 
     companion object {
         internal val APP_LANGUAGES = setOf("system", "ru", "en", "zh-Hans", "fa")
         const val PER_APP_MODE_INCLUDE = "include"
         const val PER_APP_MODE_EXCLUDE = "exclude"
+        internal const val KEY_REGIONAL_APP_BYPASS_DISMISSED = "regional_app_bypass_prompt_dismissed"
     }
 
     private val _perAppModeFlow = MutableStateFlow(getPerAppMode())
     val perAppModeFlow: StateFlow<String> = _perAppModeFlow.asStateFlow()
+    private val _appRouting = MutableStateFlow(readAppRouting())
+    internal val appRouting = _appRouting.asStateFlow()
 
     fun getPerAppMode(): String {
-        return prefs.getString("per_app_mode", PER_APP_MODE_INCLUDE) ?: PER_APP_MODE_INCLUDE
+        return if (prefs.getString("per_app_mode", null) == PER_APP_MODE_EXCLUDE) PER_APP_MODE_EXCLUDE else PER_APP_MODE_INCLUDE
     }
 
     fun setPerAppMode(mode: String) {
-        prefs.edit().putString("per_app_mode", mode).apply()
-        _perAppModeFlow.value = mode
+        val previous = getPerAppMode()
+        if (previous == mode) return
+        val selection = readAppRouting()
+        prefs.edit().putStringSet(perAppListKey(previous), getPerAppPackages())
+            .putString("per_app_mode", mode)
+            .putStringSet("per_app_packages", selection.packages(AppRoutingMode.fromSettings(false, mode))).apply()
+        publishAppRouting()
     }
 
     fun getPerAppPackages(): Set<String> {
@@ -307,22 +377,60 @@ class SettingsManager @Inject constructor(
 
     /** Persist the complete rule before exposing its state or reconnecting the tunnel. */
     fun setAppRouting(mode: AppRoutingMode, packages: Set<String>) {
-        require(mode.canApply(packages)) { "Select at least one application for include mode" }
-        val listMode = when (mode) {
+        val selection = readAppRouting().copy(mode = mode)
+        setAppRouting(when (if (mode == AppRoutingMode.ALL) AppRoutingMode.fromSettings(false, getPerAppMode()) else mode) {
+            AppRoutingMode.INCLUDE -> selection.copy(included = packages)
+            AppRoutingMode.EXCLUDE -> selection.copy(excluded = packages)
+            AppRoutingMode.ALL -> selection
+        })
+    }
+
+    internal fun setAppRouting(selection: AppRoutingSelection) {
+        require(selection.mode.canApply(selection.packages())) { "Select at least one application for include mode" }
+        prefs.edit().putAppRouting(selection).apply()
+        publishAppRouting()
+    }
+
+    private fun SharedPreferences.Editor.putAppRouting(selection: AppRoutingSelection): SharedPreferences.Editor {
+        val listMode = when (selection.mode) {
             AppRoutingMode.INCLUDE -> PER_APP_MODE_INCLUDE
             AppRoutingMode.EXCLUDE -> PER_APP_MODE_EXCLUDE
             AppRoutingMode.ALL -> getPerAppMode()
         }
-        prefs.edit().putBoolean("is_global_app_proxy", mode == AppRoutingMode.ALL)
+        return putBoolean("is_global_app_proxy", selection.mode == AppRoutingMode.ALL)
             .putString("per_app_mode", listMode)
-            .putStringSet("per_app_packages", HashSet(packages)).apply()
-        _perAppModeFlow.value = listMode
-        _isGlobalAppProxyFlow.value = mode == AppRoutingMode.ALL
+            .putStringSet("per_app_packages", selection.packages(AppRoutingMode.fromSettings(false, listMode)).toSet())
+            .putStringSet(perAppListKey(PER_APP_MODE_INCLUDE), selection.included.toSet())
+            .putStringSet(perAppListKey(PER_APP_MODE_EXCLUDE), selection.excluded.toSet())
     }
 
     fun setPerAppPackages(packages: Set<String>) {
-        // Write a defensive copy to ensure SharedPreferences detects the change
-        prefs.edit().putStringSet("per_app_packages", HashSet(packages)).apply()
+        prefs.edit().putStringSet("per_app_packages", packages.toSet())
+            .putStringSet(perAppListKey(getPerAppMode()), packages.toSet()).apply()
+        publishAppRouting()
+    }
+
+    private fun perAppListKey(mode: String) = "per_app_packages_$mode"
+
+    private fun readAppRouting(): AppRoutingSelection {
+        val activeListMode = getPerAppMode()
+        fun packagesFor(mode: String): Set<String> = if (mode == activeListMode) getPerAppPackages()
+            else prefs.getStringSet(perAppListKey(mode), emptySet()).orEmpty().toSet()
+        return AppRoutingSelection(AppRoutingMode.fromSettings(isGlobalAppProxy(), activeListMode),
+            included = packagesFor(PER_APP_MODE_INCLUDE), excluded = packagesFor(PER_APP_MODE_EXCLUDE))
+    }
+
+    private fun publishAppRouting() {
+        _isGlobalAppProxyFlow.value = isGlobalAppProxy()
+        _perAppModeFlow.value = getPerAppMode()
+        _appRouting.value = readAppRouting()
+    }
+
+    init {
+        val activeListKey = perAppListKey(getPerAppMode())
+        if (prefs.contains("per_app_packages") && !prefs.contains(activeListKey)) {
+            prefs.edit().putStringSet(activeListKey, getPerAppPackages()).apply()
+        }
     }
 
     private val _isBlockQuicFlow = MutableStateFlow(isBlockQuic())
@@ -404,6 +512,29 @@ class SettingsManager @Inject constructor(
         _pingModeFlow.value = mode
     }
 
+    private val _pingConcurrencyFlow = MutableStateFlow(getPingConcurrency())
+    val pingConcurrencyFlow: StateFlow<Int> = _pingConcurrencyFlow.asStateFlow()
+
+    fun getPingConcurrency(): Int {
+        return prefs.getInt("ping_concurrency", REAL_DELAY_PARALLELISM)
+            .coerceIn(MIN_PING_CONCURRENCY, MAX_PING_CONCURRENCY)
+    }
+
+    fun setPingConcurrency(concurrency: Int) {
+        val clamped = concurrency.coerceIn(MIN_PING_CONCURRENCY, MAX_PING_CONCURRENCY)
+        prefs.edit().putInt("ping_concurrency", clamped).apply()
+        _pingConcurrencyFlow.value = clamped
+    }
+
+    fun isDnsRecoveryEnabled() = prefs.getBoolean("dns_auto_recovery", false)
+    private val _dnsRecovery = MutableStateFlow(isDnsRecoveryEnabled())
+    val dnsRecovery = _dnsRecovery.asStateFlow()
+
+    fun setDnsRecoveryEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("dns_auto_recovery", enabled).apply()
+        _dnsRecovery.value = enabled
+    }
+
     fun setDnsProvider(provider: String) {
         prefs.edit().putString("dns_provider", provider).apply()
     }
@@ -437,7 +568,9 @@ class SettingsManager @Inject constructor(
         cooldownSeconds = prefs.getInt("balancer_cooldown_seconds", 60),
         improvementPercent = prefs.getInt("balancer_improvement_percent", 30),
         metric = runCatching { BalancerMetric.valueOf(prefs.getString("balancer_metric", "LATENCY")!!) }.getOrDefault(BalancerMetric.LATENCY),
-        goal = runCatching { BalancerGoal.valueOf(prefs.getString("balancer_goal", "GENERAL")!!) }.getOrDefault(BalancerGoal.GENERAL),
+        goals = BalancerPreferences.parseGoals(prefs.getStringSet("balancer_goals", null)
+            ?: setOf(prefs.getString("balancer_goal", "GENERAL") ?: "GENERAL")),
+        preferredCountry = prefs.getString("balancer_preferred_country", "").orEmpty(),
         warmStandby = prefs.getBoolean("balancer_warm_standby", true),
         speedBudgetMiB = prefs.getInt("balancer_speed_budget_mib", 64)
     ).validated()
@@ -455,7 +588,9 @@ class SettingsManager @Inject constructor(
             .putInt("balancer_cooldown_seconds", valid.cooldownSeconds)
             .putInt("balancer_improvement_percent", valid.improvementPercent)
             .putString("balancer_metric", valid.metric.name)
-            .putString("balancer_goal", valid.goal.name)
+            .putStringSet("balancer_goals", valid.goals.mapTo(hashSetOf()) { it.name })
+            .remove("balancer_goal")
+            .putString("balancer_preferred_country", valid.preferredCountry)
             .putBoolean("balancer_warm_standby", valid.warmStandby)
             .putInt("balancer_speed_budget_mib", valid.speedBudgetMiB).apply()
         _balancerPreferences.value = valid
@@ -498,11 +633,30 @@ class SettingsManager @Inject constructor(
         prefs.edit().putBoolean("route_only_sniffing", routeOnly).apply()
     }
 
+    fun autoMtuEnabled() = prefs.getBoolean("vpn_mtu_auto", false)
+    private val _autoMtu = MutableStateFlow(autoMtuEnabled())
+    val autoMtu = _autoMtu.asStateFlow()
+    fun setAutoMtu(enabled: Boolean) {
+        prefs.edit().putBoolean("vpn_mtu_auto", enabled).apply()
+        _autoMtu.value = enabled
+    }
+
+    fun readReserves(): Map<String, String> = runCatching {
+        val json = org.json.JSONObject(prefs.getString("egress_reserves", "{}") ?: "{}")
+        json.keys().asSequence().associateWith { json.getString(it) }
+    }.getOrDefault(emptyMap())
+    private val _reserves = MutableStateFlow(readReserves())
+    val reserves = _reserves.asStateFlow()
+    fun setReserves(value: Map<String, String>) {
+        prefs.edit().putString("egress_reserves", org.json.JSONObject(value).toString()).apply()
+        _reserves.value = value
+    }
+
     private val _mtu = MutableStateFlow(getMtu())
     val mtuFlow = _mtu.asStateFlow()
 
     fun getMtu(): Int {
-        return prefs.getInt("vpn_mtu", 1400).coerceIn(1280, 1500)
+        return prefs.getInt("vpn_mtu", 1500).coerceIn(1280, 1500)
     }
 
     fun setMtu(mtu: Int) {
@@ -562,7 +716,7 @@ class SettingsManager @Inject constructor(
     val appThemeFlow: StateFlow<String> = _appThemeFlow.asStateFlow()
 
     fun getAppTheme(): String {
-        return com.danieldk.splatevpn.ui.theme.canonicalThemeKey(prefs.getString("app_theme", "dark") ?: "dark")
+        return com.danieldk.splatevpn.ui.theme.canonicalThemeKey(prefs.getString("app_theme", "system") ?: "system")
     }
 
     fun setAppTheme(theme: String) {
@@ -600,6 +754,18 @@ class SettingsManager @Inject constructor(
 
     private val _isBypassAiFlow = MutableStateFlow(isBypassAi())
     val isBypassAiFlow: StateFlow<Boolean> = _isBypassAiFlow.asStateFlow()
+
+    private val _standaloneAntiDpiFlow = MutableStateFlow(isStandaloneAntiDpiEnabled())
+    val standaloneAntiDpiFlow: StateFlow<Boolean> = _standaloneAntiDpiFlow.asStateFlow()
+
+    fun isStandaloneAntiDpiEnabled(): Boolean {
+        return prefs.getBoolean("standalone_antidpi_enabled", false)
+    }
+
+    fun setStandaloneAntiDpiEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("standalone_antidpi_enabled", enabled).apply()
+        _standaloneAntiDpiFlow.value = enabled
+    }
 
     fun isBypassAi(): Boolean {
         return prefs.getBoolean("bypass_ai", true)
@@ -871,14 +1037,14 @@ class SettingsManager @Inject constructor(
         check(prefs.edit().putBoolean("has_initialized_expanded_whitelists_v1", true).commit())
     }
 
-    fun hasInitializedSponsorSubscription() = prefs.getBoolean("has_initialized_sponsor_subscription_v1", false)
-    fun setInitializedSponsorSubscription() {
-        check(prefs.edit().putBoolean("has_initialized_sponsor_subscription_v1", true).commit())
-    }
-
     fun hasInitializedRkpSubscriptions() = prefs.getBoolean("has_initialized_rkp_subscriptions", false)
     fun setInitializedRkpSubscriptions() {
         prefs.edit().putBoolean("has_initialized_rkp_subscriptions", true).apply()
+    }
+
+    fun hasInitializedSplateSubscriptions() = prefs.getBoolean("has_initialized_splate_subscriptions", false)
+    fun setInitializedSplateSubscriptions() {
+        prefs.edit().putBoolean("has_initialized_splate_subscriptions", true).apply()
     }
 
     fun hasInitializedBlackLists(): Boolean = prefs.getBoolean("has_initialized_black_lists_v1", false)
@@ -912,7 +1078,12 @@ class SettingsManager @Inject constructor(
         if (isLocalProxyAuthenticationEnabled()) getLocalProxyCredentials() else null
 
     fun getLanInterface(): String = prefs.getString("lan_interface", "") ?: ""
-    fun setLanInterface(name: String) { prefs.edit().putString("lan_interface", name).apply() }
+    private val _lanInterfaceFlow = MutableStateFlow(getLanInterface())
+    val lanInterfaceFlow: StateFlow<String> = _lanInterfaceFlow.asStateFlow()
+    fun setLanInterface(name: String) {
+        prefs.edit().putString("lan_interface", name).apply()
+        _lanInterfaceFlow.value = name
+    }
     private val _lanAuthentication = MutableStateFlow(isLanAuthenticationEnabled())
     val lanAuthentication = _lanAuthentication.asStateFlow()
     fun isLanAuthenticationEnabled() = prefs.getBoolean("lan_auth_enabled", true)
@@ -942,6 +1113,48 @@ class SettingsManager @Inject constructor(
         prefs.edit().putBoolean("share_lan_enabled", enabled).apply()
         _isShareLanFlow.value = enabled
     }
+
+    // Frontal / Chained Proxy (built-in 3-tier Anti-DPI, external local SOCKS5, or VPN+Tor)
+    fun getChainProxyConfig(): ChainProxyConfig = ChainProxyConfig(
+        mode = ChainProxyMode.fromId(prefs.getString("chain_proxy_mode", ChainProxyMode.OFF.id)),
+        socksHost = prefs.getString("chain_proxy_socks_host", ChainProxyConfig.DEFAULT_SOCKS_HOST)
+            ?: ChainProxyConfig.DEFAULT_SOCKS_HOST,
+        socksPort = prefs.getInt("chain_proxy_socks_port", ChainProxyConfig.DEFAULT_SOCKS_PORT)
+            .coerceIn(1, 65535),
+        socksUsername = prefs.getString("chain_proxy_socks_user", "").orEmpty(),
+        socksPassword = prefs.getString("chain_proxy_socks_pass", "").orEmpty(),
+        excludedPackage = prefs.getString("chain_proxy_excluded_pkg", "").orEmpty(),
+        engine = HybridBypassEngine.fromId(prefs.getString("chain_proxy_engine", HybridBypassEngine.AUTO.id))
+    ).normalized()
+
+    private val _chainProxyConfig = MutableStateFlow(getChainProxyConfig())
+    val chainProxyConfig: StateFlow<ChainProxyConfig> = _chainProxyConfig.asStateFlow()
+
+    fun setChainProxyConfig(config: ChainProxyConfig) {
+        val normalized = config.normalized()
+        check(
+            prefs.edit()
+                .putString("chain_proxy_mode", normalized.mode.id)
+                .putString("chain_proxy_socks_host", normalized.socksHost)
+                .putInt("chain_proxy_socks_port", normalized.socksPort)
+                .putString("chain_proxy_socks_user", normalized.socksUsername)
+                .putString("chain_proxy_socks_pass", normalized.socksPassword)
+                .putString("chain_proxy_excluded_pkg", normalized.excludedPackage)
+                .putString("chain_proxy_engine", normalized.engine.id)
+                .commit()
+        )
+        _chainProxyConfig.value = normalized
+    }
+
+    private val chainProxyKeys = setOf(
+        "chain_proxy_mode",
+        "chain_proxy_socks_host",
+        "chain_proxy_socks_port",
+        "chain_proxy_socks_user",
+        "chain_proxy_socks_pass",
+        "chain_proxy_excluded_pkg",
+        "chain_proxy_engine"
+    )
     /** Snapshot for atomic backup rollback and connection profiles. Never exported as diagnostic data. */
     internal fun preferenceSnapshot(): Map<String, *> = prefs.all.toMap()
 
@@ -953,6 +1166,119 @@ class SettingsManager @Inject constructor(
         _notificationPreferences.value = value
     }
 
+    fun getMultiEgressConfig(): MultiEgressConfig = MultiEgressConfig(
+        aiServerId = prefs.getString("multi_egress_ai_server_id", "").orEmpty(),
+        videoServerId = prefs.getString("multi_egress_video_server_id", "").orEmpty(),
+        discordServerId = prefs.getString("multi_egress_discord_server_id", "").orEmpty(),
+        telegramServerId = prefs.getString("multi_egress_telegram_server_id", "").orEmpty(),
+        streamingServerId = prefs.getString("multi_egress_streaming_server_id", "").orEmpty()
+    )
+    private val _multiEgressConfig = MutableStateFlow(getMultiEgressConfig())
+    val multiEgressConfig = _multiEgressConfig.asStateFlow()
+    fun setMultiEgressConfig(value: MultiEgressConfig) {
+        prefs.edit()
+            .putString("multi_egress_ai_server_id", value.aiServerId)
+            .putString("multi_egress_video_server_id", value.videoServerId)
+            .putString("multi_egress_discord_server_id", value.discordServerId)
+            .putString("multi_egress_telegram_server_id", value.telegramServerId)
+            .putString("multi_egress_streaming_server_id", value.streamingServerId)
+            .apply()
+        _multiEgressConfig.value = value
+    }
+
+    fun getWarpOutServerId(): String = prefs.getString("warp_out_server_id", "").orEmpty()
+    private val _warpOutServerId = MutableStateFlow(getWarpOutServerId())
+    val warpOutServerId = _warpOutServerId.asStateFlow()
+    fun setWarpOutServerId(serverId: String) {
+        prefs.edit().putString("warp_out_server_id", serverId).apply()
+        _warpOutServerId.value = serverId
+    }
+
+    fun getAdTrackerCategories(): AdTrackerCategories = AdTrackerCategories(
+        ads = prefs.getBoolean("ad_cat_ads", true),
+        oemTelemetry = prefs.getBoolean("ad_cat_oem_telemetry", true),
+        socialTrackers = prefs.getBoolean("ad_cat_social", true),
+        phishingMalware = prefs.getBoolean("ad_cat_phishing", true)
+    )
+    private val _adTrackerCategories = MutableStateFlow(getAdTrackerCategories())
+    val adTrackerCategories = _adTrackerCategories.asStateFlow()
+    fun setAdTrackerCategories(value: AdTrackerCategories) {
+        prefs.edit()
+            .putBoolean("ad_cat_ads", value.ads)
+            .putBoolean("ad_cat_oem_telemetry", value.oemTelemetry)
+            .putBoolean("ad_cat_social", value.socialTrackers)
+            .putBoolean("ad_cat_phishing", value.phishingMalware)
+            .apply()
+        _adTrackerCategories.value = value
+    }
+
+    fun getUiCustomization(): UiCustomizationPreferences = UiCustomizationPreferences.read(
+        getString = { k, d -> prefs.getString(k, d).orEmpty() },
+        getBoolean = { k, d -> prefs.getBoolean(k, d) },
+        getFloat = { k, d -> prefs.getFloat(k, d) }
+    )
+    private val _uiCustomization = MutableStateFlow(getUiCustomization())
+    val uiCustomization = _uiCustomization.asStateFlow()
+    fun setUiCustomization(value: UiCustomizationPreferences) {
+        val clean = value.validated()
+        prefs.edit()
+            .putString(UiCustomizationPreferences.KEY_ACCENT, clean.accentPreset.id)
+            .putString(UiCustomizationPreferences.KEY_CUSTOM_ACCENT, UiCustomizationPreferences.formatCustomAccentHex(clean.customAccentArgb))
+            .putBoolean(UiCustomizationPreferences.KEY_AMOLED, clean.amoledPureBlack)
+            .putString(UiCustomizationPreferences.KEY_WALLPAPER_PATH, clean.wallpaperPath)
+            .putFloat(UiCustomizationPreferences.KEY_WALLPAPER_DIM, clean.wallpaperDim)
+            .putFloat(UiCustomizationPreferences.KEY_WALLPAPER_BLUR, clean.wallpaperBlurDp)
+            .putString(UiCustomizationPreferences.KEY_CONNECT_BUTTON, clean.connectButtonStyle.id)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_TIMER, clean.homeLayout.showSessionTimer)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_SPEED, clean.homeLayout.showSpeedCard)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_EGRESS, clean.homeLayout.showEgressLocation)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_SPEEDTEST, clean.homeLayout.showSpeedtest)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_QUICK_SERVERS, clean.homeLayout.showQuickServers)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_SERVICE_BADGES, clean.homeLayout.showServiceBadges)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_BALANCER_GOAL, clean.homeLayout.showBalancerGoal)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_BALANCER_METRIC, clean.homeLayout.showBalancerMetric)
+            .putBoolean(UiCustomizationPreferences.KEY_HOME_BALANCER_COUNTRY, clean.homeLayout.showBalancerCountry)
+            .putFloat(UiCustomizationPreferences.KEY_WIDGET_OPACITY, clean.widget.opacity)
+            .putBoolean(UiCustomizationPreferences.KEY_WIDGET_PING, clean.widget.showPing)
+            .putBoolean(UiCustomizationPreferences.KEY_WIDGET_SPEED, clean.widget.showSpeed)
+            .putBoolean(UiCustomizationPreferences.KEY_WIDGET_SERVER, clean.widget.showServerName)
+            .putBoolean(UiCustomizationPreferences.KEY_WIDGET_ACCENT_BORDER, clean.widget.useAccentBorder)
+            .apply()
+        _uiCustomization.value = clean
+    }
+
+    fun getSecurityPreferences(): SecurityPreferences = SecurityPreferences(
+        hideFromRecents = prefs.getBoolean(SecurityPreferences.KEY_HIDE_RECENTS, false),
+        stealthCalculatorLock = prefs.getBoolean(SecurityPreferences.KEY_CALC_LOCK, false),
+        stealthCalculatorCode = prefs.getString(SecurityPreferences.KEY_CALC_CODE, "1337").orEmpty(),
+        duressCalculatorCode = prefs.getString(SecurityPreferences.KEY_DURESS_CODE, "").orEmpty(),
+        biometricAppLock = prefs.getBoolean(SecurityPreferences.KEY_BIOMETRIC_LOCK, false),
+        autoLockMinutes = prefs.getInt(SecurityPreferences.KEY_AUTO_LOCK_MINUTES, 0)
+    ).validated()
+    private val _securityPreferences = MutableStateFlow(getSecurityPreferences())
+    val securityPreferences = _securityPreferences.asStateFlow()
+    fun setSecurityPreferences(value: SecurityPreferences) {
+        val clean = value.validated()
+        prefs.edit()
+            .putBoolean(SecurityPreferences.KEY_HIDE_RECENTS, clean.hideFromRecents)
+            .putBoolean(SecurityPreferences.KEY_CALC_LOCK, clean.stealthCalculatorLock)
+            .putString(SecurityPreferences.KEY_CALC_CODE, clean.stealthCalculatorCode)
+            .putString(SecurityPreferences.KEY_DURESS_CODE, clean.duressCalculatorCode)
+            .putBoolean(SecurityPreferences.KEY_BIOMETRIC_LOCK, clean.biometricAppLock)
+            .putInt(SecurityPreferences.KEY_AUTO_LOCK_MINUTES, clean.autoLockMinutes)
+            .apply()
+        _securityPreferences.value = clean
+    }
+
+    fun isRegionalAppBypassPromptDismissed(): Boolean =
+        prefs.getBoolean(KEY_REGIONAL_APP_BYPASS_DISMISSED, false)
+    private val _regionalAppBypassPromptDismissed = MutableStateFlow(isRegionalAppBypassPromptDismissed())
+    val regionalAppBypassPromptDismissed = _regionalAppBypassPromptDismissed.asStateFlow()
+    fun setRegionalAppBypassPromptDismissed(dismissed: Boolean) {
+        prefs.edit().putBoolean(KEY_REGIONAL_APP_BYPASS_DISMISSED, dismissed).apply()
+        _regionalAppBypassPromptDismissed.value = dismissed
+    }
+
     private val _networkPreferences = MutableStateFlow(NetworkPreferences.capture(preferenceSnapshot()))
     internal val networkPreferences = _networkPreferences.asStateFlow()
     private val networkObserver = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -962,7 +1288,16 @@ class SettingsManager @Inject constructor(
         if (key == null || key == "source_downloads_via_vpn") _sourceDownloadsViaVpnFlow.value = isSourceDownloadsViaVpn()
         if (key == null || key == NetworkAccessPolicy.UPDATES_WIFI_ONLY) _updatesWifiOnly.value = isUpdatesWifiOnly()
         if (key == null || key == NetworkAccessPolicy.CHECKS_WIFI_ONLY) _checksWifiOnly.value = isChecksWifiOnly()
+        if (key == null || key == "dns_auto_recovery") _dnsRecovery.value = isDnsRecoveryEnabled()
         if (key == null || key == "advanced_routes_v1") _advancedRouting.value = advancedRoutingJson()
+        if (key == null || key == "lan_interface") _lanInterfaceFlow.value = getLanInterface()
+        if (key == null || key == "share_lan_enabled") _isShareLanFlow.value = isShareLanEnabled()
+        if (key == null || key == "lan_auth_enabled") _lanAuthentication.value = isLanAuthenticationEnabled()
+        if (key == null || key in chainProxyKeys) _chainProxyConfig.value = getChainProxyConfig()
+        if (key == null || key == "favorite_server_ids") _favoriteServerIds.value = getFavoriteServerIds()
+        if (key == null || key == KEY_REGIONAL_APP_BYPASS_DISMISSED) {
+            _regionalAppBypassPromptDismissed.value = isRegionalAppBypassPromptDismissed()
+        }
     }
     init { prefs.registerOnSharedPreferenceChangeListener(networkObserver) }
 
@@ -978,19 +1313,27 @@ class SettingsManager @Inject constructor(
                 is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
         }
+        val activeListMode = if (snapshot["per_app_mode"] == PER_APP_MODE_EXCLUDE) PER_APP_MODE_EXCLUDE else PER_APP_MODE_INCLUDE
+        val activeListKey = perAppListKey(activeListMode)
+        if ("per_app_packages" in snapshot || activeListKey in snapshot) {
+            editor.putStringSet(activeListKey, (snapshot["per_app_packages"] as? Set<*>).orEmpty().filterIsInstance<String>().toSet())
+        }
         check(editor.commit()) { "Could not restore preferences" }
         _notificationPreferences.value = getNotificationPreferences()
+        _regionalAppBypassPromptDismissed.value = isRegionalAppBypassPromptDismissed()
         _disabledServerIds.value = getDisabledServerIds()
+        _favoriteServerIds.value = getFavoriteServerIds()
+        _lanInterfaceFlow.value = getLanInterface()
         _networkPreferences.value = NetworkPreferences.capture(preferenceSnapshot())
         _routingModeFlow.value = getRoutingMode()
         _routingRegion.value = getRoutingRegion()
-        _isGlobalAppProxyFlow.value = isGlobalAppProxy()
-        _perAppModeFlow.value = getPerAppMode()
+        publishAppRouting()
         _isBlockQuicFlow.value = isBlockQuic()
         _isAdBlockerFlow.value = isAdBlocker()
         _adBlockAllowlist.value = getAdBlockAllowlist()
         _isFakeDnsFlow.value = isFakeDns()
         _pingModeFlow.value = getPingMode()
+        _pingConcurrencyFlow.value = getPingConcurrency()
         _isAutoSelectFlow.value = isAutoSelectServer()
         _balancerPreferences.value = getBalancerPreferences()
         _appThemeFlow.value = getAppTheme()
@@ -1001,10 +1344,12 @@ class SettingsManager @Inject constructor(
         _uiModeFlow.value = getUiMode()
         _autoUpdateInterval.value = getAutoUpdateInterval()
         _isBypassAiFlow.value = isBypassAi()
+        _standaloneAntiDpiFlow.value = isStandaloneAntiDpiEnabled()
         _aiRoutingModeFlow.value = getAiRoutingMode()
         _aiDnsProviderFlow.value = getAiDnsProvider()
         _aiTlsFragmentFlow.value = isAiTlsFragmentEnabled()
         _aiDnsAutoSwitchFlow.value = isAiDnsAutoSwitchEnabled()
+        _dnsRecovery.value = isDnsRecoveryEnabled()
         _isAutoConnectOnBootFlow.value = isAutoConnectOnBoot()
         _autoConnectOnOpenFlow.value = isAutoConnectOnOpen()
         _isTlsFragmentFlow.value = isTlsFragmentEnabled()
@@ -1013,6 +1358,8 @@ class SettingsManager @Inject constructor(
         _tlsFragmentIntervalFlow.value = getTlsFragmentInterval()
         _tlsFragmentPacketsFlow.value = getTlsFragmentPackets()
         _tlsMixedSni.value = isTlsMixedSniEnabled()
+        _autoMtu.value = autoMtuEnabled()
+        _reserves.value = readReserves()
         _mtu.value = getMtu()
         _customDohUrlFlow.value = getCustomDohUrl()
         _isMuxFlow.value = isMuxEnabled()
@@ -1021,10 +1368,17 @@ class SettingsManager @Inject constructor(
         _isShareLanFlow.value = isShareLanEnabled()
         _lanAuthentication.value = isLanAuthenticationEnabled()
         _localProxyAuthentication.value = isLocalProxyAuthenticationEnabled()
+        _chainProxyConfig.value = getChainProxyConfig()
         _sourceDownloadsViaVpnFlow.value = isSourceDownloadsViaVpn()
         _updatesWifiOnly.value = isUpdatesWifiOnly()
         _checksWifiOnly.value = isChecksWifiOnly()
         _advancedRouting.value = advancedRoutingJson()
+        _multiEgressConfig.value = getMultiEgressConfig()
+        _warpOutServerId.value = getWarpOutServerId()
+        _adTrackerCategories.value = getAdTrackerCategories()
+        _uiCustomization.value = getUiCustomization()
+        _securityPreferences.value = getSecurityPreferences()
+        _needsOnboarding.value = prefs.getInt("onboarding_version", 0) < 1
         if (rescheduleUpdates) SubscriptionUpdateWorker.schedule(context, getAutoUpdateInterval())
         com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(context)
         com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(context)

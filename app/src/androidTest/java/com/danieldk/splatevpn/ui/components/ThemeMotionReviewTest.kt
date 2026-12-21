@@ -1,5 +1,6 @@
 package com.danieldk.splatevpn.ui.components
 
+import com.danieldk.splatevpn.R
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -29,6 +30,18 @@ class ThemeMotionReviewTest {
     @Test fun winterDay() = review("winter_light")
     @Test fun winterDayReducedMotion() = review("winter_light", animate = false)
     @Test fun red() = review("oneplus")
+    @Test fun snowLeopard() = review("snow_leopard")
+    @Test fun snowLeopardReducedMotion() = review("snow_leopard", animate = false)
+    @Test fun newYear() = review("new_year")
+    @Test fun newYearReducedMotion() = review("new_year", animate = false)
+    @Test fun cyberpunk() = review("cyberpunk")
+
+    private fun artwork(colors: AppThemeColors) = when (colors.backdrop) {
+        BackdropStyle.WINTER -> winterArtworkFor(colors.isDark).let { listOf(it.environment, it.forest) }
+        BackdropStyle.SNOW_LEOPARD -> listOf(R.drawable.theme_snow_leopard_bg, R.drawable.theme_snow_leopard_body, R.drawable.theme_snow_leopard_paw)
+        BackdropStyle.NEW_YEAR -> listOf(R.drawable.theme_new_year_bg, R.drawable.theme_new_year_tree)
+        else -> listOf(themeLayerArtFor(colors.backdrop).resource)
+    }
 
     private fun review(theme: String, animate: Boolean = true) {
         compose.mainClock.autoAdvance = false
@@ -37,8 +50,7 @@ class ThemeMotionReviewTest {
             SplateVPNTheme(themeSetting = theme, languageSetting = "ru",
                 performanceSettings = com.danieldk.splatevpn.data.UiPerformanceSettings(animationsEnabled = animate)) {
                 val c = LocalAppThemeColors.current
-                val resources = if (c.backdrop == BackdropStyle.WINTER) winterArtworkFor(c.isDark).let { listOf(it.environment, it.forest) }
-                    else listOf(themeLayerArtFor(c.backdrop).resource)
+                val resources = artwork(c)
                 val images = resources.map { rememberThemeBitmap(it, false).value }
                 SideEffect { loaded.set(images.all { it != null }) }
                 if (images.all { it != null }) LiquidAmbientBackground(glassTransparency = .65f) {
@@ -61,8 +73,7 @@ class ThemeMotionReviewTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         val palette = resolveThemeColors(theme, true)
-        val resources = if (palette.backdrop == BackdropStyle.WINTER) winterArtworkFor(palette.isDark).let { listOf(it.environment, it.forest) }
-            else listOf(themeLayerArtFor(palette.backdrop).resource)
+        val resources = artwork(palette)
         resources.forEachIndexed { index, resource ->
             val atlas = androidx.compose.ui.graphics.ImageBitmap.imageResource(
                 InstrumentationRegistry.getInstrumentation().targetContext.resources, resource).toPixelMap()

@@ -28,7 +28,7 @@ class ServerEvidenceNetworkRaceTest {
         val database = ServerRepository::class.java.getDeclaredField("database").apply { isAccessible = true }.get(repository) as AppDatabase
         val probes = ServerRepository::class.java.getDeclaredField("probes").apply { isAccessible = true }.get(repository) as ServerProbeRepository
         val node = ServerNode("network-race-${UUID.randomUUID()}", "Network race fixture", "socks", "127.0.0.1", 9090)
-        val previousUnderlying = NetworkAccessPolicy.awgUnderlyingNetwork()
+        val previousUnderlying = NetworkAccessPolicy.underlyingVpnNetwork()
         val release = CompletableDeferred<Unit>()
         var blocker: Job? = null
         var failure: Job? = null

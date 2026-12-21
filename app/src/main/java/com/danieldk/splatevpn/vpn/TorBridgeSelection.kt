@@ -12,12 +12,28 @@ internal data class TorBridgeCandidate(val index: Int, val bridge: String?) {
     val transport: String get() = bridge?.let(::torBridgeTransport) ?: "direct"
     fun settings(base: TorSettings): TorSettings = if (bridge == null) base else
         base.copy(bridges = listOf(bridge), selectedBridge = bridge)
+
+    /**
+     * Builds settings containing a multi-bridge pool (3-5 same-transport bridges led by this candidate)
+     * so Tor can fail over across guards inside a single live process without restarting libtor.so.
+     */
+    fun pooledSettings(base: TorSettings, sameTransportPool: List<String>, maxPoolSize: Int = 4): TorSettings {
+        if (bridge == null) return base
+        val pool = buildList {
+            add(bridge)
+            sameTransportPool.forEach { other ->
+                if (size < maxPoolSize.coerceAtLeast(1) && other != bridge && torBridgeTransport(other) == transport) {
+                    add(other)
+                }
+            }
+        }
+        return base.copy(bridges = pool, selectedBridge = bridge)
+    }
 }
 
 internal data class TorBridgePlan(val candidates: List<TorBridgeCandidate>, val automatic: Boolean)
 
 internal object TorBridgeSelection {
-    const val MAX_ATTEMPTS = 6
     fun fingerprint(bridge: String) = java.security.MessageDigest.getInstance("SHA-256")
         .digest(bridge.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
@@ -26,8 +42,9 @@ internal object TorBridgeSelection {
         lastSuccessful: String? = null,
         rotation: Int = 0,
         delays: Map<String, Long> = emptyMap(),
-        recentlyFailed: String? = null,
-        speeds: Map<String, Double> = emptyMap()
+        recentlyFailed: Set<String> = emptySet(),
+        speeds: Map<String, Double> = emptyMap(),
+        scores: Map<String, Double> = emptyMap()
     ): TorBridgePlan {
         if (!settings.useBridges) return TorBridgePlan(listOf(TorBridgeCandidate(-1, null)), false)
         val candidates = settings.bridges.mapIndexed { index, bridge -> TorBridgeCandidate(index, bridge) }
@@ -36,37 +53,64 @@ internal object TorBridgeSelection {
         candidates.firstOrNull { it.bridge == settings.selectedBridge }?.let {
             return TorBridgePlan(listOf(it), false)
         }
+        val favoritesSet = (settings.favoriteBridges as List<String>?).orEmpty().toHashSet()
         fun delayOf(candidate: TorBridgeCandidate) = delays[candidate.bridge]?.takeIf { it > 0 } ?: Long.MAX_VALUE
         val bySpeed = TorBridgeMetric.fromId(settings.bridgeSelectionMetric) == TorBridgeMetric.SPEED
         fun speedOf(candidate: TorBridgeCandidate) = speeds[candidate.bridge]?.takeIf { it.isFinite() && it > 0 } ?: 0.0
-        val preferred = (if (bySpeed) candidates.filter { it.bridge != recentlyFailed && speedOf(it) > 0 }
-            .maxByOrNull(::speedOf) else candidates.filter { it.bridge != recentlyFailed && delayOf(it) < Long.MAX_VALUE }.minByOrNull(::delayOf))
-            ?: candidates.firstOrNull { it.bridge == lastSuccessful && it.bridge != recentlyFailed }
-        val failed = candidates.firstOrNull { it.bridge == recentlyFailed }
-        val groups = listOf("vanilla", "webtunnel", "obfs4", "snowflake").map { transport ->
-            val group = candidates.filter { it.transport == transport && it != preferred && it != failed }
+        fun scoreOf(candidate: TorBridgeCandidate) = scores[candidate.bridge]?.takeIf { it.isFinite() } ?: 0.0
+        val (deferred, available) = candidates.partition { it.bridge in recentlyFailed }
+        val favoriteCandidates = available.filter { it.bridge in favoritesSet }
+        val poolForPreferred = favoriteCandidates.ifEmpty { available }
+        val nonVanillaReachable = if (settings.bridgeTransport == "auto" && favoriteCandidates.isEmpty()) {
+            poolForPreferred.filter { candidate ->
+                candidate.transport != "vanilla" && (delays[candidate.bridge]?.let { it > 0L } ?: true)
+            }
+        } else {
+            emptyList()
+        }
+        val coldAutoPool = nonVanillaReachable.ifEmpty { poolForPreferred }
+        val measuredFastest = if (bySpeed) poolForPreferred.filter { speedOf(it) > 0 }.maxByOrNull(::speedOf) else null
+        val scoredBest = if (scores.isNotEmpty()) coldAutoPool.filter { scoreOf(it) > 0.0 }.maxByOrNull(::scoreOf) else null
+        val preferred = measuredFastest ?: available.firstOrNull { it.bridge == lastSuccessful }
+            ?: scoredBest
+            ?: coldAutoPool.filter { delayOf(it) < Long.MAX_VALUE }.minByOrNull(::delayOf)
+            ?: favoriteCandidates.firstOrNull()
+        val groups = listOf("webtunnel", "obfs4", "snowflake", "meek_lite", "vanilla").map { transport ->
+            val group = available.filter { it.transport == transport && it != preferred }
             if (group.isEmpty()) group else {
                 val offset = Math.floorMod(rotation, group.size)
                 (group.drop(offset) + group.take(offset)).sortedWith(
-                    compareByDescending<TorBridgeCandidate> { if (bySpeed) speedOf(it) else 0.0 }.thenBy(::delayOf))
+                    compareByDescending<TorBridgeCandidate> { it.bridge in favoritesSet }
+                        .thenByDescending { if (bySpeed) speedOf(it) else 0.0 }
+                        .thenByDescending(::scoreOf)
+                        .thenBy(::delayOf)
+                )
             }
-        }.filter { it.isNotEmpty() }.sortedWith(compareBy<List<TorBridgeCandidate>> { it.first().transport == preferred?.transport }.thenBy { delayOf(it.first()) })
+        }.filter { it.isNotEmpty() }.sortedWith(
+            compareByDescending<List<TorBridgeCandidate>> { it.first().bridge in favoritesSet }
+                .thenBy { it.first().transport == preferred?.transport }
+                .thenBy { it.first().transport == "vanilla" }
+                .thenByDescending { scoreOf(it.first()) }
+                .thenBy { delayOf(it.first()) }
+        )
 
         val ordered = buildList {
             preferred?.let(::add)
             for (row in 0 until (groups.maxOfOrNull { it.size } ?: 0)) {
                 groups.forEach { group -> group.getOrNull(row)?.let(::add) }
             }
-            failed?.let(::add)
+            val deferredByBridge = deferred.associateBy { it.bridge }
+            recentlyFailed.mapNotNullTo(this) { deferredByBridge[it] }
         }
-        return TorBridgePlan(ordered.take(MAX_ATTEMPTS), ordered.size > 1)
+        return TorBridgePlan(ordered, ordered.size > 1)
     }
 }
 
 internal data class TorBridgeTimings(
     val autoAttemptMillis: Long = 90_000,
     val manualAttemptMillis: Long = 120_000,
-    val earlyStallMillis: Long = 12_000
+    val earlyStallMillis: Long = 12_000,
+    val searchMillis: Long = 150_000
 ) {
     fun adaptiveStallMillis(
         transport: String = "vanilla",
@@ -89,7 +133,7 @@ internal data class TorBridgeTimings(
         transport: String = "vanilla",
         isPreviousSuccess: Boolean = false
     ): Boolean {
-        if (progress >= 20) return false
+        if (progress >= 20) return stalledSeconds >= (if (isPreviousSuccess) 60 else 30)
         val thresholdMs = adaptiveStallMillis(transport, isPreviousSuccess)
         if (stalledSeconds * 1_000L >= thresholdMs) return true
 

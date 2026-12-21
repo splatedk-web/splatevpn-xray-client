@@ -26,12 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -91,16 +93,7 @@ fun UpdateDialog(
         }
     }
 
-    val hintPulse = rememberInfiniteTransition(label = "hint_pulse")
-    val bounceY by hintPulse.animateFloat(
-        initialValue = 0f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bounce"
-    )
+    val animationsEnabled = com.danieldk.splatevpn.ui.theme.LocalUiPerformanceSettings.current.animationsEnabled
 
     Dialog(
         onDismissRequest = {
@@ -166,27 +159,31 @@ fun UpdateDialog(
                                 .border(1.dp, colors.accentCyan.copy(alpha = 0.35f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            val infiniteTransition = rememberInfiniteTransition(label = "icon_spin")
-                            val spin by infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = 360f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(2000, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Restart
-                                ),
-                                label = "spin"
-                            )
+                            val spinState = if (animationsEnabled && downloadState is UpdateDownloadState.Downloading) {
+                                val infiniteTransition = rememberInfiniteTransition(label = "icon_spin")
+                                infiniteTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = 360f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(2000, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Restart
+                                    ),
+                                    label = "spin"
+                                )
+                            } else {
+                                rememberUpdatedState(0f)
+                            }
                             Icon(
                                 imageVector = Icons.Default.SystemUpdate,
                                 contentDescription = null,
                                 tint = colors.accentCyan,
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .then(
-                                        if (downloadState is UpdateDownloadState.Downloading)
-                                            Modifier.rotate(spin)
-                                        else Modifier
-                                    )
+                                    .graphicsLayer {
+                                        if (downloadState is UpdateDownloadState.Downloading) {
+                                            rotationZ = spinState.value
+                                        }
+                                    }
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -409,11 +406,25 @@ fun UpdateDialog(
                                 label = "hint_alpha"
                             )
                             if (hintAlpha > 0.01f) {
+                                val bounceYState = if (animationsEnabled) {
+                                    val hintPulse = rememberInfiniteTransition(label = "hint_pulse")
+                                    hintPulse.animateFloat(
+                                        initialValue = 0f,
+                                        targetValue = 4f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(700, easing = FastOutSlowInEasing),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "bounce"
+                                    )
+                                } else {
+                                    rememberUpdatedState(0f)
+                                }
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(bottom = 2.dp)
-                                        .offset(y = bounceY.dp)
+                                        .graphicsLayer { translationY = bounceYState.value.dp.toPx() }
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(
                                             Brush.horizontalGradient(
@@ -586,7 +597,7 @@ fun UpdateDialog(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    if ((downloadState as? UpdateDownloadState.Error)?.apkIssue != null) {
+                    if (downloadState is UpdateDownloadState.Error) {
                         TextButton(onClick = { viewModel.openUpdateRelease(updateInfo) }, modifier = Modifier.fillMaxWidth()) {
                             Text(strings.localized("Открыть релиз на GitHub", "Open release on GitHub"))
                         }
@@ -603,6 +614,7 @@ fun UpdateDialog(
                                 OutlinedButton(
                                     onClick = onDismiss,
                                     modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = colors.textSecondary
@@ -614,7 +626,8 @@ fun UpdateDialog(
                                     Text(
                                         text = strings.cancel,
                                         fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 // Download & Install button
@@ -694,6 +707,41 @@ fun UpdateDialog(
                                 )
                             }
                         }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    val updateContext = androidx.compose.ui.platform.LocalContext.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .tactileClickable(targetScale = 0.97f) {
+                                runCatching {
+                                    updateContext.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(com.danieldk.splatevpn.SplateConstants.TELEGRAM_CHANNEL_URL)
+                                        )
+                                    )
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            tint = colors.accentCyan,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = strings.localized("Новости релизов в Telegram @splatevpn", "Release news on Telegram @splatevpn"),
+                            color = colors.accentCyan,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

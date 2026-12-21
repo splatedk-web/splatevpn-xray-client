@@ -20,7 +20,45 @@ class DatabaseMigrationTest {
     private val migrations = arrayOf(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
         DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6,
         DatabaseMigrations.MIGRATION_1_5, DatabaseMigrations.MIGRATION_2_5, DatabaseMigrations.MIGRATION_3_5,
-        DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11)
+        DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9,
+        DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
+        DatabaseMigrations.MIGRATION_12_13)
+
+    @Test fun twelveToThirteenCreatesServerIndicesWithoutLosingRows() {
+        val name = "server-indices-${UUID.randomUUID()}"
+        try {
+            helper.createDatabase(name, 12).close()
+            helper.runMigrationsAndValidate(name, 13, true, DatabaseMigrations.MIGRATION_12_13).use { db ->
+                val indices = mutableSetOf<String>()
+                db.query("PRAGMA index_list(`servers`)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) indices.add(cursor.getString(nameIdx))
+                    }
+                }
+                assertTrue("index_servers_subId" in indices)
+                assertTrue("index_servers_isSelected" in indices)
+                assertTrue("index_servers_isRetained" in indices)
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
+    @Test fun elevenToTwelveKeepsExistingSubscriptionsWithoutDeletedNodes() {
+        val name = "deleted-subscription-nodes-${UUID.randomUUID()}"
+        try {
+            helper.createDatabase(name, 11).use { db ->
+                db.execSQL("INSERT INTO subscriptions (id,name,url,lastUpdated,nodeCount,autoUpdate,uploadBytes,downloadBytes,totalBytes,expireTimestamp,enabled) VALUES ('source','Custom title','https://example.com/sub',123,3,1,0,0,0,0,1)")
+            }
+            helper.runMigrationsAndValidate(name, 12, true, DatabaseMigrations.MIGRATION_11_12).use { db ->
+                db.query("SELECT name, nodeCount, deletedNodeKeys FROM subscriptions WHERE id = 'source'").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("Custom title", it.getString(0))
+                    assertEquals(3, it.getInt(1))
+                    assertTrue(it.isNull(2))
+                }
+            }
+        } finally { context.deleteDatabase(name) }
+    }
 
     @Test fun tenToElevenAddsNullableEncryptedAwgWithoutChangingExistingRows() {
         val name = "awg-migration-${UUID.randomUUID()}"

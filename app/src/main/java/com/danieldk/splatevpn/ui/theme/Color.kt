@@ -62,18 +62,23 @@ enum class BackdropStyle {
 
     /** Ночной сад с ветвями и летящими лепестками. */
     SAKURA,
+    /** Сумеречный зимний двор со снежным барсом и подвижной лапкой. */
+    SNOW_LEOPARD,
+    /** Новогодняя зимняя ночь: заснеженная набережная, нарядная ёлка, тёплые огни и снегопад. */
+    NEW_YEAR,
     PONY,
     BLOOM
 }
 
 /** Ключи тем, сохраняемые в настройках. Порядок определяет порядок в сетке выбора. */
 val ThemeKeys: List<String> = listOf(
-    "dark", "amoled", "light", "system", "cyberpunk", "winter", "winter_light", "red", "aurora", "sunset", "ocean", "sakura", "pony", "winx"
+    "dark", "amoled", "light", "system", "cyberpunk", "winter_auto", "winter", "winter_light", "new_year", "snow_leopard", "red", "aurora", "sunset", "ocean", "sakura", "pony", "winx"
 )
 
 /** Old backups and installations retain their selected replacement theme. */
 fun canonicalThemeKey(key: String): String = when (val normalized = key.lowercase()) {
     "oneplus" -> "red"
+    "christmas", "xmas" -> "new_year"
     else -> normalized
 }
 
@@ -236,37 +241,37 @@ val AmoledThemeColors = buildPalette(
     glassSpecular = Color(0x28FFFFFF)
 )
 
-/** Светлая: свежие небесно-голубые + лавандовые тона, воздушные пастельные облака. */
+/** Светлая: чистая дневная палитра с контрастными карточками и мягким небесным фоном. */
 val LightThemeColors = buildPalette(
     isDark = false,
     background = Color(0xFFF2F5FA),
-    backgroundDeep = Color(0xFFE6EDF5),
+    backgroundDeep = Color(0xFFE5ECF5),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF7F9FC),
-    borderSubtle = Color(0xFFD7E0EA),
-    borderMedium = Color(0xFFA8B8CA),
-    textPrimary = Color(0xFF0C1428),
-    textSecondary = Color(0xFF43536B),
-    textTertiary = Color(0xFF43536B),
-    accent = Color(0xFF245FBE),
-    accentSecondary = Color(0xFF7052B8),
-    accentEmerald = Color(0xFF007A55),
-    accentAmber = Color(0xFF965600),
-    accentCrimson = Color(0xFFC72C4B),
-    accentViolet = Color(0xFF7043BA),
-    accentBlue = Color(0xFF245FBE),
+    surfaceElevated = Color(0xFFFFFFFF),
+    borderSubtle = Color(0xFFD4DFEC),
+    borderMedium = Color(0xFFA4B6CC),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = Color(0xFF475569),
+    textTertiary = Color(0xFF64748B),
+    accent = Color(0xFF1D63DC),
+    accentSecondary = Color(0xFF635BFF),
+    accentEmerald = Color(0xFF047857),
+    accentAmber = Color(0xFFB45309),
+    accentCrimson = Color(0xFFDC2646),
+    accentViolet = Color(0xFF6D42C7),
+    accentBlue = Color(0xFF1D63DC),
     onAccent = Color(0xFFFFFFFF),
-    ambientB = Color(0xFFFF85CC),
-    ambientC = Color(0xFF40C8FF),
-    ambientIntensity = 0.82f,
+    ambientB = Color(0xFFB6D3FA),
+    ambientC = Color(0xFFD5C9FA),
+    ambientIntensity = 0.34f,
     backdrop = BackdropStyle.PASTEL,
-    glassAlpha = 0.92f,
-    glassBorderLight = Color(0xDDFFFFFF),
-    glassBorderDark = Color(0x503B7CF5),
-    glassSpecular = Color(0xBBFFFFFF)
+    glassAlpha = 0.94f,
+    glassBorderLight = Color(0xEEFFFFFF),
+    glassBorderDark = Color(0x3864748B),
+    glassSpecular = Color(0xAAFFFFFF)
 )
 
-/** Winter: ink-blue night, ice-blue glass and pearl snow. */
+/** Cyberpunk: neon violet-cyan grid, moody synth city and light trails. */
 val CyberpunkThemeColors = buildPalette(
     isDark = true,
     background = Color(0xFF120C22), backgroundDeep = Color(0xFF070510),
@@ -313,30 +318,30 @@ val WinterThemeColors = buildPalette(
 /** A separate daylight material and object atlas, with readable blue ink over pearl snow. */
 val WinterLightThemeColors = buildPalette(
     isDark = false,
-    background = Color(0xFFF0F6FC),
-    backgroundDeep = Color(0xFFE1EBF7),
-    surface = Color(0xFFFAFCFF),
-    surfaceElevated = Color(0xFFF3F7FC),
-    borderSubtle = Color(0xFFC1D1E2),
+    background = Color(0xFFEFF5FC),
+    backgroundDeep = Color(0xFFDFEAF6),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFF7FAFE),
+    borderSubtle = Color(0xFFBFD0E3),
     borderMedium = Color(0xFF8AA6C2),
-    textPrimary = Color(0xFF17324B),
-    textSecondary = Color(0xFF30485F),
-    textTertiary = Color(0xFF3C526B),
-    accent = Color(0xFF23629F),
+    textPrimary = Color(0xFF132A40),
+    textSecondary = Color(0xFF334E68),
+    textTertiary = Color(0xFF546E85),
+    accent = Color(0xFF1D62A8),
     accentSecondary = Color(0xFF5A58A6),
-    accentEmerald = Color(0xFF0B705D),
-    accentAmber = Color(0xFF8C570B),
-    accentCrimson = Color(0xFFAD3357),
+    accentEmerald = Color(0xFF0A7560),
+    accentAmber = Color(0xFF9A5B0B),
+    accentCrimson = Color(0xFFBE2E56),
     accentViolet = Color(0xFF68519F),
-    accentBlue = Color(0xFF23629F),
+    accentBlue = Color(0xFF1D62A8),
     onAccent = Color.White,
-    ambientB = Color(0xFF8BB7D9),
-    ambientC = Color(0xFFB8B1DC),
-    ambientIntensity = .48f,
+    ambientB = Color(0xFF9BC2E2),
+    ambientC = Color(0xFFC4BFE4),
+    ambientIntensity = .38f,
     backdrop = BackdropStyle.WINTER,
-    glassAlpha = .92f,
+    glassAlpha = .94f,
     glassBorderLight = Color(0xEFFFFFFF),
-    glassBorderDark = Color(0x607B9BBA),
+    glassBorderDark = Color(0x487B9BBA),
     glassSpecular = Color(0xCFFFFFFF)
 )
 
@@ -494,29 +499,90 @@ val SakuraThemeColors = buildPalette(
  * для неизвестных ключей — базовую тёмную тему.
  */
 val PonyThemeColors = LightThemeColors.copy(
-    background = Color(0xFFFFFCFF), backgroundDeep = Color(0xFFF3ECFC),
+    background = Color(0xFFFAF6FE), backgroundDeep = Color(0xFFEFE7FA),
     surface = Color.White, surfaceElevated = Color(0xFFFCF8FF),
-    borderSubtle = Color(0xFFE2D5ED), borderMedium = Color(0xFFB8A0CE),
-    textPrimary = Color(0xFF30213E), textSecondary = Color(0xFF554464), textTertiary = Color(0xFF695777),
+    borderSubtle = Color(0xFFD9C7E9), borderMedium = Color(0xFFB296CA),
+    textPrimary = Color(0xFF2B1C3A), textSecondary = Color(0xFF524063), textTertiary = Color(0xFF6E5C80),
     accentCyan = Color(0xFF7842AC), accentConnected = Color(0xFF7842AC),
     accentSecondary = Color(0xFFA82F75), accentViolet = Color(0xFF7842AC), accentBlue = Color(0xFF2865B0),
-    ambientB = Color(0xFFE699CD), ambientC = Color(0xFF8ED8F2), ambientIntensity = .65f,
-    glassSurface = Color(0xF5FFFFFF), glassSurfaceElevated = Color(0xF7FCF8FF),
-    glassBorderLight = Color(0xEEFFFFFF), glassBorderDark = Color(0x50B8A0CE),
+    ambientB = Color(0xFFE6A8D4), ambientC = Color(0xFFA2DCF2), ambientIntensity = .42f,
+    glassSurface = Color(0xF6FFFFFF), glassSurfaceElevated = Color(0xF8FCF8FF),
+    glassBorderLight = Color(0xEEFFFFFF), glassBorderDark = Color(0x45B296CA),
     backdrop = BackdropStyle.PONY
 )
 
 val WinxThemeColors = LightThemeColors.copy(
-    background = Color(0xFFFFFCFD), backgroundDeep = Color(0xFFFBEFF7),
+    background = Color(0xFFFCF5F9), backgroundDeep = Color(0xFFF6E7F1),
     surface = Color.White, surfaceElevated = Color(0xFFFFF8FC),
-    borderSubtle = Color(0xFFEFD5E4), borderMedium = Color(0xFFCEA2BB),
-    textPrimary = Color(0xFF3D2034), textSecondary = Color(0xFF654657), textTertiary = Color(0xFF78576A),
+    borderSubtle = Color(0xFFE5C4D8), borderMedium = Color(0xFFC896B4),
+    textPrimary = Color(0xFF381C2F), textSecondary = Color(0xFF624255), textTertiary = Color(0xFF7D5D70),
     accentCyan = Color(0xFFAA296F), accentConnected = Color(0xFFAA296F),
     accentSecondary = Color(0xFF276A99), accentViolet = Color(0xFF8142AE), accentBlue = Color(0xFF276A99),
-    ambientB = Color(0xFFEFACCA), ambientC = Color(0xFF8AD9EE), ambientIntensity = .65f,
-    glassSurface = Color(0xF5FFFFFF), glassSurfaceElevated = Color(0xF7FFF8FC),
-    glassBorderLight = Color(0xEEFFFFFF), glassBorderDark = Color(0x50CEA2BB),
+    ambientB = Color(0xFFEFB6D1), ambientC = Color(0xFFA3DDF0), ambientIntensity = .42f,
+    glassSurface = Color(0xF6FFFFFF), glassSurfaceElevated = Color(0xF8FFF8FC),
+    glassBorderLight = Color(0xEEFFFFFF), glassBorderDark = Color(0x45C896B4),
     backdrop = BackdropStyle.BLOOM
+)
+
+val SnowLeopardThemeColors = buildPalette(
+    isDark = true,
+    background = Color(0xFF0C1520),
+    backgroundDeep = Color(0xFF060B12),
+    surface = Color(0xFF13202F),
+    surfaceElevated = Color(0xFF1B2C40),
+    borderSubtle = Color(0xFF263B52),
+    borderMedium = Color(0xFF395572),
+    textPrimary = Color(0xFFF1F7FC),
+    textSecondary = Color(0xFFBBD0E4),
+    textTertiary = Color(0xFF9AB4CC),
+    accent = Color(0xFF7DD3FC),
+    accentSecondary = Color(0xFFBAE6FD),
+    accentEmerald = Color(0xFF34D399),
+    accentAmber = Color(0xFFFBBF24),
+    accentCrimson = Color(0xFFFB7185),
+    accentViolet = Color(0xFFA5B4FC),
+    accentBlue = Color(0xFF60A5FA),
+    onAccent = Color(0xFF06131F),
+    ambientB = Color(0xFF38BDF8),
+    ambientC = Color(0xFF94A3B8),
+    ambientIntensity = 0.55f,
+    backdrop = BackdropStyle.SNOW_LEOPARD,
+    glassAlpha = 0.78f,
+    glassBorderLight = Color(0x62BAE6FD),
+    glassBorderDark = Color(0x3C334E68),
+    glassSpecular = Color(0x3EE0F2FE),
+    accentConnected = Color(0xFF7DD3FC)
+)
+
+/** Новый год: полуночная хвойно-синяя зима, тёплое шампанское золото огней и рубиновые акценты. */
+val NewYearThemeColors = buildPalette(
+    isDark = true,
+    background = Color(0xFF07131A),
+    backgroundDeep = Color(0xFF030A0F),
+    surface = Color(0xFF0E1D25),
+    surfaceElevated = Color(0xFF162933),
+    borderSubtle = Color(0xFF263E4A),
+    borderMedium = Color(0xFF3F5E6D),
+    textPrimary = Color(0xFFFFFAF0),
+    textSecondary = Color(0xFFD2D8DC),
+    textTertiary = Color(0xFFABB8C0),
+    accent = Color(0xFFFFD17A),
+    accentSecondary = Color(0xFFFF7A88),
+    accentEmerald = Color(0xFF66DFAB),
+    accentAmber = Color(0xFFFFC55C),
+    accentCrimson = Color(0xFFFF7A88),
+    accentViolet = Color(0xFFCBB8FF),
+    accentBlue = Color(0xFF8FD3FF),
+    onAccent = Color(0xFF221402),
+    ambientB = Color(0xFFD94A5E),
+    ambientC = Color(0xFF2C9C8A),
+    ambientIntensity = 0.70f,
+    backdrop = BackdropStyle.NEW_YEAR,
+    glassAlpha = 0.80f,
+    glassBorderLight = Color(0x6EFFE1A8),
+    glassBorderDark = Color(0x3E2A4A58),
+    glassSpecular = Color(0x52FFF4DC),
+    accentConnected = Color(0xFFFFD17A)
 )
 
 fun resolveThemeColors(themeKey: String, isSystemDark: Boolean): AppThemeColors =
@@ -524,8 +590,11 @@ fun resolveThemeColors(themeKey: String, isSystemDark: Boolean): AppThemeColors 
         "amoled" -> AmoledThemeColors
         "light" -> LightThemeColors
         "cyberpunk" -> CyberpunkThemeColors
+        "winter_auto" -> if (isSystemDark) WinterThemeColors else WinterLightThemeColors
         "winter" -> WinterThemeColors
         "winter_light" -> WinterLightThemeColors
+        "new_year" -> NewYearThemeColors
+        "snow_leopard" -> SnowLeopardThemeColors
         "red" -> RedThemeColors
         "aurora" -> AuroraThemeColors
         "sunset" -> SunsetThemeColors
@@ -541,21 +610,53 @@ fun getProtocolColor(protocol: String, colors: AppThemeColors = DarkThemeColors)
     if (!colors.isDark) return when (protocol.lowercase()) {
         "vless" -> colors.accentViolet
         "vmess", "tuic" -> colors.accentBlue
-        "trojan", "wireguard", "wg" -> colors.accentEmerald
+        "trojan", "wireguard", "wg", "amneziawg" -> colors.accentEmerald
+        "warp" -> colors.accentAmber
+        "anytls" -> colors.accentCyan
         "shadowsocks", "ss" -> colors.accentAmber
         "hysteria", "hysteria2", "hy2" -> colors.accentCrimson
         else -> colors.accentCyan
     }
-    return when (protocol.lowercase()) {
-        "vless" -> Color(0xFFA78BFA) // Violet
-        "vmess" -> Color(0xFF00E5FF) // Electric Cyan
-        "trojan" -> Color(0xFF10E79D) // Emerald
-        "shadowsocks", "ss" -> Color(0xFFFFB300) // Amber
-        "hysteria", "hysteria2", "hy2" -> Color(0xFFFF3366) // Neon Crimson
-        "tuic" -> Color(0xFF38BDF8) // Sky Blue
-        "wireguard", "wg" -> Color(0xFF34D399) // Mint
-        else -> Color(0xFF00F0FF)
+    val raw = when (protocol.lowercase()) {
+        "vless" -> lerpColor(Color(0xFFA78BFA), colors.accentViolet, 0.55f)
+        "vmess" -> lerpColor(Color(0xFF00E5FF), colors.accentCyan, 0.50f)
+        "trojan" -> lerpColor(Color(0xFF10E79D), colors.accentEmerald, 0.55f)
+        "shadowsocks", "ss" -> lerpColor(Color(0xFFFFB300), colors.accentAmber, 0.55f)
+        "hysteria", "hysteria2", "hy2" -> lerpColor(Color(0xFFFF4D79), colors.accentCrimson, 0.55f)
+        "warp" -> lerpColor(Color(0xFFF59E0B), colors.accentAmber, 0.45f)
+        "wireguard", "wg", "amneziawg" -> lerpColor(Color(0xFF34D399), colors.accentEmerald, 0.50f)
+        "tuic" -> lerpColor(Color(0xFF38BDF8), colors.accentBlue, 0.55f)
+        "anytls" -> lerpColor(Color(0xFF22D3EE), colors.accentSecondary, 0.50f)
+        else -> colors.accentCyan
     }
+    return ensureMinContrast(raw, colors.surfaceElevated, 4.5f)
+}
+
+private fun lerpColor(a: Color, b: Color, t: Float): Color {
+    val k = t.coerceIn(0f, 1f)
+    return Color(
+        red = a.red + (b.red - a.red) * k,
+        green = a.green + (b.green - a.green) * k,
+        blue = a.blue + (b.blue - a.blue) * k,
+        alpha = a.alpha + (b.alpha - a.alpha) * k
+    )
+}
+
+private fun ensureMinContrast(foreground: Color, background: Color, minRatio: Float): Color {
+    val bgLum = background.luminance()
+    fun ratio(fg: Color): Float {
+        val fgLum = fg.luminance()
+        return (maxOf(fgLum, bgLum) + 0.05f) / (minOf(fgLum, bgLum) + 0.05f)
+    }
+    if (ratio(foreground) >= minRatio) return foreground
+    val target = if (bgLum < 0.5f) Color.White else Color(0xFF071018)
+    var lo = 0f
+    var hi = 1f
+    repeat(10) {
+        val mid = (lo + hi) * 0.5f
+        if (ratio(lerpColor(foreground, target, mid)) >= minRatio) hi = mid else lo = mid
+    }
+    return lerpColor(foreground, target, hi)
 }
 
 val LocalAppThemeColors = compositionLocalOf { DarkThemeColors }

@@ -96,4 +96,23 @@ class TorBridgeProbeRepositoryTest {
         // Invalidated if transport filter changes
         assertFalse(repo.hasFreshProbes(networkKey = "net_wifi", bridges = bridges, transport = "webtunnel"))
     }
+
+    @Test
+    fun subsetProbeMergesLatenciesOnSameNetworkAndClearsOnNetworkSwitch() = runBlocking {
+        java.net.ServerSocket(0).use { server ->
+            val repo = TorBridgeProbeRepository()
+            val first = "127.0.0.1:${server.localPort} ${"A".repeat(40)}"
+            val second = "127.0.0.1:${server.localPort} ${"B".repeat(40)}"
+            repo.probeBridges(listOf(first), timeoutMs = 400L, networkKey = "wifi_1", transport = "auto")
+            assertNotNull(repo.bridgeLatencies.value[first])
+
+            repo.probeBridges(listOf(second), timeoutMs = 400L, networkKey = "wifi_1", transport = "auto")
+            assertNotNull("Previous bridge latency on same network must be preserved", repo.bridgeLatencies.value[first])
+            assertNotNull(repo.bridgeLatencies.value[second])
+
+            repo.probeBridges(listOf(second), timeoutMs = 400L, networkKey = "lte_2", transport = "auto")
+            assertNull("Switching networks must clear stale bridge latencies", repo.bridgeLatencies.value[first])
+            assertNotNull(repo.bridgeLatencies.value[second])
+        }
+    }
 }

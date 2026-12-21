@@ -11,6 +11,23 @@ class DnsFailureDiagnosisTest {
     private fun result(available: Boolean) = DnsProviderCheckResult(
         if (available) DnsProviderCheckStatus.AVAILABLE else DnsProviderCheckStatus.FAILED, if (available) 50 else null)
 
+    @Test fun raceComparesInParallelAndReconfirmsWinner() = runBlocking {
+        val other = DnsProviderCatalog.encrypted.first { it != google }
+        val bothStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val winner = kotlinx.coroutines.withTimeout(2000L) {
+            DnsRace().compare(selected, listOf(other, google), { true }, { endpoint ->
+                calls += endpoint.key
+                if (endpoint == google) bothStarted.complete(Unit)
+                if (endpoint == other) bothStarted.await()
+                if (endpoint == other) result(true).copy(latencyMs = 240) else result(endpoint == google)
+            }) { _, _ -> }
+        }
+        assertEquals(google, winner?.endpoint)
+        assertEquals(2, calls.count { it == google.key })
+        assertEquals(2, calls.count { it == selected.key })
+    }
+
     @Test fun dnsFailureIsConfirmedWithoutRequiringAnHttpRequestOrDisablingFakeDns() = runBlocking {
         val calls = mutableListOf<String>()
         val found = confirmDnsFailure(selected, listOf(google), { true }) {

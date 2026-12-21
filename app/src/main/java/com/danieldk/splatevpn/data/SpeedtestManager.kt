@@ -21,12 +21,32 @@ import javax.inject.Singleton
 
 enum class SpeedtestError { VPN_REQUIRED, VPN_CHANGED, TIMEOUT, DNS, NETWORK, INVALID_SAMPLE }
 
+enum class SpeedtestPhase { PING, DOWNLOAD }
+
+data class LatencySummary(val pingMs: Long, val jitterMs: Long)
+
 sealed class SpeedtestState {
     data object Idle : SpeedtestState()
-    data class Running(val progress: Float, val currentMbps: Float, val downloadedBytes: Long,
-        val samples: List<Float> = emptyList()) : SpeedtestState()
-    data class Completed(val downloadMbps: Float, val pingMs: Long, val totalBytes: Long,
-        val durationSeconds: Double, val endpoint: String, val samples: List<Float>) : SpeedtestState()
+    data class Running(
+        val progress: Float,
+        val currentMbps: Float,
+        val downloadedBytes: Long,
+        val samples: List<Float> = emptyList(),
+        val phase: SpeedtestPhase = SpeedtestPhase.DOWNLOAD,
+        val pingMs: Long = -1L,
+        val jitterMs: Long = -1L,
+        val peakMbps: Float = 0f
+    ) : SpeedtestState()
+    data class Completed(
+        val downloadMbps: Float,
+        val pingMs: Long,
+        val totalBytes: Long,
+        val durationSeconds: Double,
+        val endpoint: String,
+        val samples: List<Float>,
+        val jitterMs: Long = -1L,
+        val peakMbps: Float = downloadMbps
+    ) : SpeedtestState()
     data class Error(val reason: SpeedtestError) : SpeedtestState()
 }
 
@@ -43,7 +63,7 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
     private val activeCalls = ConcurrentHashMap.newKeySet<okhttp3.Call>()
     // Kotlin Collection.toList() has a size == 1 shortcut that can race a concurrent removal.
     private fun activeCallSnapshot(): List<okhttp3.Call> = buildList { for (call in activeCalls) add(call) }
-    private val client = okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+    private val client = com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(2, java.util.concurrent.TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
     private class SampleConnection(val call: okhttp3.Call, val response: okhttp3.Response) {
         private val closed = java.util.concurrent.atomic.AtomicBoolean()
@@ -104,19 +124,30 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
                     throw IOException("vpn_changed")
             }
             // Provider UID bypasses TUN: never fall back to measuring a direct connection.
-            publish(SpeedtestState.Running(0f, 0f, 0L))
-            val latency = latencyProbe(::checkTunnel)
-            val remainingBytes = AtomicLong(300_000_000L)
+            publish(SpeedtestState.Running(0.02f, 0f, 0L, phase = SpeedtestPhase.PING))
+            val latencySummary = measureLatencyAndJitter(::checkTunnel, ::publish, latencyProbe)
+            val remainingBytes = AtomicLong(400_000_000L)
             var lastError: Exception? = null
             for (endpoint in endpoints) {
                 currentCoroutineContext().ensureActive()
                 checkTunnel()
                 try {
-                    val result = measureDownload(endpoint, remainingBytes, ::checkTunnel, ::publish)
+                    val result = measureDownload(endpoint, remainingBytes, latencySummary, ::checkTunnel, ::publish)
                     currentCoroutineContext().ensureActive()
                     checkTunnel()
-                    publish(SpeedtestState.Completed(result.first.mbps, latency,
-                        result.first.totalBytes, result.first.seconds, URL(endpoint.url).host, result.second))
+                    val peak = maxOf(result.first.mbps, result.second.maxOrNull() ?: result.first.mbps)
+                    publish(
+                        SpeedtestState.Completed(
+                            downloadMbps = result.first.mbps,
+                            pingMs = latencySummary.pingMs,
+                            totalBytes = result.first.totalBytes,
+                            durationSeconds = result.first.seconds,
+                            endpoint = URL(endpoint.url).host,
+                            samples = result.second,
+                            jitterMs = latencySummary.jitterMs,
+                            peakMbps = peak
+                        )
+                    )
                     return@withContext
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
@@ -166,7 +197,7 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
             reqBuilder.header("Referer", "https://speed.cloudflare.com/")
             reqBuilder.header("Origin", "https://speed.cloudflare.com")
         }
-        val call = com.danieldk.splatevpn.vpn.LocalProxyAccess.client(client).newCall(reqBuilder.build())
+        val call = com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client).newCall(reqBuilder.build())
         // The call is cancellable even while HTTP CONNECT/TLS is still opening.
         activeCalls.add(call)
         val response = try {
@@ -191,13 +222,34 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
         conn.disconnect()
     }
 
-    private suspend fun measureDownload(endpoint: SpeedtestEndpoint, remainingBytes: AtomicLong, checkTunnel: () -> Unit,
-        publish: (SpeedtestState) -> Unit): Pair<DownloadMeasurement.Sample, List<Float>> = coroutineScope {
-        publish(SpeedtestState.Running(0f, 0f, 0L))
-        // Start after both HTTPS connections are ready. Aggregate payload from two streams.
-        val prepared = (0..1).map { async(Dispatchers.IO) { open(endpoint) } }.awaitAll()
+    private suspend fun measureDownload(
+        endpoint: SpeedtestEndpoint,
+        remainingBytes: AtomicLong,
+        latencySummary: LatencySummary,
+        checkTunnel: () -> Unit,
+        publish: (SpeedtestState) -> Unit
+    ): Pair<DownloadMeasurement.Sample, List<Float>> = coroutineScope {
+        publish(
+            SpeedtestState.Running(
+                progress = 0.15f,
+                currentMbps = 0f,
+                downloadedBytes = 0L,
+                phase = SpeedtestPhase.DOWNLOAD,
+                pingMs = latencySummary.pingMs,
+                jitterMs = latencySummary.jitterMs
+            )
+        )
+        // Open 4 parallel HTTPS streams to saturate high-BDP VPN tunnels (gracefully tolerates partial opens).
+        val prepared = (0..3).map {
+            async(Dispatchers.IO) { runCatching { open(endpoint) }.getOrNull() }
+        }.awaitAll().filterNotNull()
+        if (prepared.isEmpty()) throw IOException("network_open_failed")
+
         val start = SystemClock.elapsedRealtimeNanos()
-        val deadline = start + 10_000_000_000L
+        val durationNs = 10_000_000_000L
+        val warmupNs = 1_500_000_000L
+        val windowNs = 1_500_000_000L
+        val deadline = start + durationNs
         val finishedNs = AtomicLong(start)
         val meter = DownloadMeasurement(start)
         val samples = mutableListOf<Float>()
@@ -232,50 +284,140 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
                 conn?.let(::close)
             }
         } }
-        var previousBytes = 0L
-        var previousNs = start + 500_000_000L
+        val rollingWindow = ArrayDeque<Pair<Long, Long>>()
         var smoothedMbps = 0f
+        var peakMbps = 0f
         try {
             while (workers.any { !it.isCompleted }) {
-                delay(300)
+                delay(150)
                 checkTunnel()
                 val now = SystemClock.elapsedRealtimeNanos()
                 val sample = meter.snapshot(now)
-                val current = if (now > previousNs) ((sample.measuredBytes - previousBytes) * 8.0 * 1000 / (now - previousNs)).toFloat() else 0f
-                if (now > start + 500_000_000L) {
-                    smoothedMbps = if (smoothedMbps <= 0f) current else (smoothedMbps * 0.65f + current * 0.35f)
-                    samples.add(smoothedMbps)
-                    previousBytes = sample.measuredBytes
-                    previousNs = now
+                rollingWindow.addLast(now to sample.totalBytes)
+                while (rollingWindow.size > 2 && now - rollingWindow.first().first > windowNs) {
+                    rollingWindow.removeFirst()
                 }
-                val displaySpeed = if (smoothedMbps > 0f) smoothedMbps else current
-                publish(SpeedtestState.Running(((now - start) / 10_000_000_000.0).toFloat().coerceIn(0f, .99f), displaySpeed,
-                    sample.totalBytes, samples.toList()))
+                val oldest = rollingWindow.first()
+                val deltaNs = now - oldest.first
+                val deltaBytes = (sample.totalBytes - oldest.second).coerceAtLeast(0L)
+                val windowMbps = if (deltaNs >= 150_000_000L) {
+                    ((deltaBytes * 8.0 * 1000.0) / deltaNs).toFloat().coerceAtLeast(0f)
+                } else 0f
+
+                if (windowMbps > 0f) {
+                    smoothedMbps = if (smoothedMbps <= 0f) windowMbps else (smoothedMbps * 0.70f + windowMbps * 0.30f)
+                    samples.add(smoothedMbps)
+                    if (now - start >= warmupNs) {
+                        if (smoothedMbps > peakMbps) peakMbps = smoothedMbps
+                    }
+                }
+                val dlFraction = ((now - start).toDouble() / durationNs).toFloat().coerceIn(0f, 1f)
+                val totalProgress = (0.15f + dlFraction * 0.84f).coerceIn(0.15f, 0.99f)
+                publish(
+                    SpeedtestState.Running(
+                        progress = totalProgress,
+                        currentMbps = smoothedMbps,
+                        downloadedBytes = sample.totalBytes,
+                        samples = samples.toList(),
+                        phase = SpeedtestPhase.DOWNLOAD,
+                        pingMs = latencySummary.pingMs,
+                        jitterMs = latencySummary.jitterMs,
+                        peakMbps = maxOf(peakMbps, smoothedMbps)
+                    )
+                )
             }
             workers.awaitAll()
             val rawResult = meter.snapshot(finishedNs.get())
             if (rawResult.measuredBytes < 64_000 || rawResult.seconds < .5) throw IOException("invalid_sample")
 
-            val stableSamples = samples.dropWhile { it < 1f }.filter { it > 0.5f }
-            val finalMbps = if (stableSamples.size >= 5) {
-                val sorted = stableSamples.sorted()
-                val dropLow = (sorted.size * 0.20).toInt()
-                val dropHigh = maxOf(1, (sorted.size * 0.10).toInt())
-                val core = sorted.subList(dropLow, (sorted.size - dropHigh).coerceAtLeast(dropLow + 1))
-                core.average().toFloat()
-            } else if (stableSamples.isNotEmpty()) {
-                stableSamples.average().toFloat()
-            } else {
-                rawResult.mbps
-            }
-            val finalSample = DownloadMeasurement.Sample(
-                totalBytes = rawResult.totalBytes,
-                measuredBytes = rawResult.measuredBytes,
-                seconds = rawResult.seconds,
-                mbps = finalMbps
-            )
-            finalSample to samples.toList()
+            rawResult to samples.toList()
         } finally { prepared.forEach(::close) }
+    }
+
+    private suspend fun measureLatencyAndJitter(
+        checkTunnel: () -> Unit,
+        publish: (SpeedtestState) -> Unit,
+        fallbackProbe: suspend (() -> Unit) -> Long
+    ): LatencySummary {
+        val warmRtts = mutableListOf<Long>()
+        var coldFallback = -1L
+        val reqEndNs = AtomicLong(0L)
+        val respStartNs = AtomicLong(0L)
+        val timingListener = object : okhttp3.EventListener() {
+            override fun requestHeadersEnd(call: okhttp3.Call, request: okhttp3.Request) {
+                reqEndNs.set(SystemClock.elapsedRealtimeNanos())
+            }
+            override fun responseHeadersStart(call: okhttp3.Call) {
+                respStartNs.compareAndSet(0L, SystemClock.elapsedRealtimeNanos())
+            }
+        }
+        val probeBase = client.newBuilder()
+            .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .eventListener(timingListener)
+            .build()
+        val proxyClient = runCatching { com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(probeBase) }.getOrNull()
+        if (proxyClient == null) {
+            val fallback = fallbackProbe(checkTunnel)
+            return LatencySummary(pingMs = fallback, jitterMs = -1L)
+        }
+        // 1 warmup connection + 6 warm HTTP keep-alive RTT probes (like Ookla/Cloudflare Speedtest).
+        val totalProbes = 7
+        for (i in 0 until totalProbes) {
+            currentCoroutineContext().ensureActive()
+            checkTunnel()
+            reqEndNs.set(0L)
+            respStartNs.set(0L)
+            val req = okhttp3.Request.Builder()
+                .url("https://cp.cloudflare.com/generate_204?t=${SystemClock.elapsedRealtimeNanos()}")
+                .header("Cache-Control", "no-cache")
+                .header("Connection", "keep-alive")
+                .build()
+            val call = proxyClient.newCall(req)
+            activeCalls.add(call)
+            try {
+                val started = SystemClock.elapsedRealtimeNanos()
+                call.execute().use { resp ->
+                    if (resp.code in 200..299) {
+                        val reqEnd = reqEndNs.get()
+                        val respStart = respStartNs.get()
+                        val rttNs = if (reqEnd > 0L && respStart >= reqEnd) {
+                            respStart - reqEnd
+                        } else {
+                            SystemClock.elapsedRealtimeNanos() - started
+                        }
+                        val ms = (rttNs / 1_000_000L).coerceAtLeast(1L)
+                        if (i == 0) coldFallback = ms else warmRtts.add(ms)
+                    }
+                }
+            } catch (_: IOException) {
+            } finally {
+                activeCalls.remove(call)
+            }
+            val livePing = warmRtts.minOrNull() ?: coldFallback
+            publish(
+                SpeedtestState.Running(
+                    progress = 0.02f + ((i + 1).toFloat() / totalProbes) * 0.13f,
+                    currentMbps = 0f,
+                    downloadedBytes = 0L,
+                    phase = SpeedtestPhase.PING,
+                    pingMs = livePing
+                )
+            )
+            if (i < totalProbes - 1) delay(50)
+        }
+        val effective = warmRtts.ifEmpty { if (coldFallback > 0) listOf(coldFallback) else emptyList() }
+        if (effective.isEmpty()) {
+            return LatencySummary(pingMs = fallbackProbe(checkTunnel), jitterMs = -1L)
+        }
+        val sorted = effective.sorted()
+        val pingMs = sorted[(sorted.size / 3).coerceIn(0, sorted.lastIndex)]
+        val jitterMs = if (effective.size >= 2) {
+            val diffs = (1 until effective.size).map { kotlin.math.abs(effective[it] - effective[it - 1]) }
+            kotlin.math.round(diffs.average()).toLong()
+        } else 0L
+        return LatencySummary(pingMs = pingMs, jitterMs = jitterMs)
     }
 
     private suspend fun measureHttpsResponse(checkTunnel: () -> Unit): Long {
@@ -285,12 +427,12 @@ class SpeedtestManager @Inject constructor(private val vpnStatusManager: VpnStat
             checkTunnel()
             val base = client.newBuilder().connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(3, java.util.concurrent.TimeUnit.SECONDS).callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
-            val call = com.danieldk.splatevpn.vpn.LocalProxyAccess.client(base).newCall(okhttp3.Request.Builder()
+            val call = com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(base).newCall(okhttp3.Request.Builder()
                 .url("https://cp.cloudflare.com/generate_204").header("Cache-Control", "no-cache").build())
             activeCalls.add(call)
             try {
                 val start = SystemClock.elapsedRealtimeNanos()
-                call.execute().use { if (it.code in 200..299) samples.add((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000) }
+                call.execute().use { if (it.code in 200..299) samples.add(((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000L).coerceAtLeast(1L)) }
             } catch (_: IOException) { }
             finally { activeCalls.remove(call); call.cancel() }
         }

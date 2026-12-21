@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,9 +73,10 @@ fun LiveConnectionsDialog(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<OutboundRuleType?>(null) }
     var activityFilter by remember { mutableStateOf(ConnectionActivityFilter.ALL) }
+    var domainsOnly by remember { mutableStateOf(false) }
     var inspectedConnection by remember { mutableStateOf<LiveConnection?>(null) }
 
-    val filteredConnections = remember(connections, searchQuery, selectedFilter, activityFilter) {
+    val filteredConnections = remember(connections, searchQuery, selectedFilter, activityFilter, domainsOnly) {
         val query = searchQuery.trim()
         connections.filter { conn ->
             val matchesActivity = when (activityFilter) {
@@ -82,6 +85,7 @@ fun LiveConnectionsDialog(
                 ConnectionActivityFilter.HISTORY -> !conn.isActive
             }
             val matchesFilter = selectedFilter == null || conn.ruleType == selectedFilter
+            val matchesDomain = !domainsOnly || conn.isDomain
             val matchesSearch = if (query.isEmpty()) {
                 true
             } else {
@@ -91,9 +95,11 @@ fun LiveConnectionsDialog(
                     conn.protocolHint.contains(query, ignoreCase = true) ||
                     conn.source.contains(query, ignoreCase = true) ||
                     conn.outboundTag.contains(query, ignoreCase = true) ||
-                    conn.serverName.contains(query, ignoreCase = true)
+                    conn.serverName.contains(query, ignoreCase = true) ||
+                    conn.appName.contains(query, ignoreCase = true) ||
+                    conn.appPackage.contains(query, ignoreCase = true)
             }
-            matchesActivity && matchesFilter && matchesSearch
+            matchesActivity && matchesFilter && matchesDomain && matchesSearch
         }
     }
 
@@ -324,6 +330,18 @@ fun LiveConnectionsDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FilterChipButton(
+                            label = if (domainsOnly) {
+                                strings.localized("Только домены: ВКЛ", "Domains only: ON")
+                            } else {
+                                strings.localized("Только домены (скрыть IP)", "Domains only (hide IPs)")
+                            },
+                            isSelected = domainsOnly,
+                            color = colors.accentCyan,
+                            onClick = { domainsOnly = !domainsOnly },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -564,23 +582,32 @@ private fun ConnectionCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = connection.destination,
-                        color = if (connection.isActive) colors.textPrimary else colors.textSecondary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Text(
-                        text = ":${connection.port}",
-                        color = colors.textSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = connection.destination,
+                                color = if (connection.isActive) colors.textPrimary else colors.textSecondary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = ":${connection.port}",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -595,7 +622,7 @@ private fun ConnectionCard(
                         fontFamily = FontFamily.Monospace
                     )
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.textTertiary,
                         modifier = Modifier.size(15.dp)
@@ -603,17 +630,27 @@ private fun ConnectionCard(
                 }
             }
 
-            // Source + network + protocol hint + hits
+            // Source app (or loopback fallback) + network + protocol hint + hits
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val hasApp = connection.appName.isNotBlank() || connection.appPackage.isNotBlank()
+                if (hasApp) {
+                    Icon(
+                        imageVector = Icons.Default.Apps,
+                        contentDescription = null,
+                        tint = colors.accentCyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
                 Text(
-                    text = connection.source,
-                    color = colors.textTertiary,
+                    text = connection.appName.ifBlank { connection.appPackage }.ifBlank { connection.source },
+                    color = if (hasApp) colors.textSecondary else colors.textTertiary,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (hasApp) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFamily = if (hasApp) FontFamily.Default else FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -746,37 +783,48 @@ private fun ConnectionDetailsDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailRow(
-                    strings.localized("Состояние", "State"),
-                    buildString {
-                        append(if (connection.isActive) strings.localized("Активно", "Active") else strings.localized("Завершено", "Closed"))
-                        append(" · ")
-                        append(if (connection.status == ConnectionStatus.ACCEPTED) "ACCEPTED" else "REJECTED")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.danieldk.splatevpn.ui.components.SplateDialogInsetCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        DetailRow(
+                            strings.localized("Состояние", "State"),
+                            buildString {
+                                append(if (connection.isActive) strings.localized("Активно", "Active") else strings.localized("Завершено", "Closed"))
+                                append(" · ")
+                                append(if (connection.status == ConnectionStatus.ACCEPTED) "ACCEPTED" else "REJECTED")
+                            }
+                        )
+                        DetailRow(
+                            strings.localized("Транспорт", "Transport"),
+                            "${connection.network}${if (connection.protocolHint.isNotBlank()) " / ${connection.protocolHint}" else ""}"
+                        )
+                        if (connection.appName.isNotBlank() || connection.appPackage.isNotBlank()) {
+                            val appDisplay = if (connection.appName.isNotBlank() && connection.appPackage.isNotBlank() && connection.appName != connection.appPackage) {
+                                "${connection.appName} (${connection.appPackage})"
+                            } else {
+                                connection.appName.ifBlank { connection.appPackage }
+                            }
+                            DetailRow(strings.localized("Приложение", "App"), appDisplay)
+                        }
+                        DetailRow(strings.localized("Источник", "Source"), connection.source)
+                        DetailRow(
+                            strings.localized("Маршрут", "Route"),
+                            if (connection.inboundTag.isNotBlank()) "${connection.inboundTag} ➔ ${connection.outboundTag}" else connection.outboundTag
+                        )
+                        if (connection.serverName.isNotBlank() && connection.ruleType == OutboundRuleType.PROXY) {
+                            DetailRow(strings.localized("Сервер", "Server"), connection.serverName)
+                        }
+                        DetailRow(
+                            strings.localized("Запросы", "Requests"),
+                            "${connection.hitCount} · ${formatConnectionDuration(connection.durationMs)}"
+                        )
+                        DetailRow(
+                            strings.localized("Время", "Time"),
+                            "$firstSeenText — $lastSeenText"
+                        )
                     }
-                )
-                DetailRow(
-                    strings.localized("Транспорт", "Transport"),
-                    "${connection.network}${if (connection.protocolHint.isNotBlank()) " / ${connection.protocolHint}" else ""}"
-                )
-                DetailRow(strings.localized("Источник", "Source"), connection.source)
-                DetailRow(
-                    strings.localized("Маршрут", "Route"),
-                    if (connection.inboundTag.isNotBlank()) "${connection.inboundTag} ➔ ${connection.outboundTag}" else connection.outboundTag
-                )
-                if (connection.serverName.isNotBlank() && connection.ruleType == OutboundRuleType.PROXY) {
-                    DetailRow(strings.localized("Сервер", "Server"), connection.serverName)
                 }
-                DetailRow(
-                    strings.localized("Запросы", "Requests"),
-                    "${connection.hitCount} · ${formatConnectionDuration(connection.durationMs)}"
-                )
-                DetailRow(
-                    strings.localized("Время", "Time"),
-                    "$firstSeenText — $lastSeenText"
-                )
 
-                Spacer(Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = {
                         clipboard.setText(AnnotatedString(connection.destination))
@@ -794,6 +842,7 @@ private fun ConnectionDetailsDialog(
                 }
 
                 if (connection.isDomain) {
+                    val scope = rememberCoroutineScope()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -842,6 +891,62 @@ private fun ConnectionDetailsDialog(
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                         ) {
                             Text("Block", fontSize = 11.sp, color = colors.accentCrimson)
+                        }
+                    }
+
+                    // 1-tap temporary 1-hour rules
+                    var tempRuleBusy by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val applyTempRule: (String, String) -> Unit = { outbound, label ->
+                            if (!tempRuleBusy) {
+                                tempRuleBusy = true
+                                scope.launch {
+                                    try {
+                                        val result = viewModel.addTemporaryException(
+                                            target = connection.destination,
+                                            app = false,
+                                            outbound = outbound,
+                                            minutes = 60
+                                        )
+                                        val msg = if (result.isSuccess) {
+                                            String.format(strings.localized("Временное правило (%s, 1ч): %s", "Temporary rule (%s, 1h): %s"), label, connection.destination)
+                                        } else {
+                                            result.exceptionOrNull()?.message ?: strings.localized("Не удалось добавить правило", "Could not add rule")
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        if (result.isSuccess) onDismiss()
+                                    } finally {
+                                        tempRuleBusy = false
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { applyTempRule("direct", "Direct") },
+                            enabled = !tempRuleBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Text(strings.localized("Direct 1ч", "Direct 1h"), fontSize = 10.sp, color = colors.accentEmerald)
+                        }
+                        OutlinedButton(
+                            onClick = { applyTempRule("proxy", "Proxy") },
+                            enabled = !tempRuleBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Text(strings.localized("Proxy 1ч", "Proxy 1h"), fontSize = 10.sp, color = colors.accentCyan)
+                        }
+                        OutlinedButton(
+                            onClick = { applyTempRule("block", "Block") },
+                            enabled = !tempRuleBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Text(strings.localized("Block 1ч", "Block 1h"), fontSize = 10.sp, color = colors.accentCrimson)
                         }
                     }
                 }

@@ -6,6 +6,18 @@ import java.util.Base64
 
 class Base64SubscriptionTest {
 
+    @Test fun responseReusesDecodedTextOnlyWithinOneBody() {
+        val link = "vless://11111111-2222-3333-4444-555555555555@example.com:443?security=tls#First"
+        fun encoded(text: String) = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(text.toByteArray()).chunked(19).joinToString("\n")
+        val response = SubscriptionResponse(200, encoded(encoded(link)), okhttp3.Headers.Builder().build())
+        assertEquals("First", response.usableNodesFor("sub", "Source").single().name)
+        assertEquals(link, response.decodedContent)
+        assertSame(response.decodedContent, response.decodedContent)
+        val next = response.copy(content = encoded(link.replace("First", "Second")))
+        assertEquals("Second", next.usableNodesFor("sub", "Source").single().name)
+    }
+
     @Test
     fun parseBase64ConfigSubscription() {
         val rawLinks = """

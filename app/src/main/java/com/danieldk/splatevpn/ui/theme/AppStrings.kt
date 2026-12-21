@@ -263,13 +263,17 @@ interface AppStrings {
     val themeAmoled: String
     val themeLight: String
     val themeSystem: String
+    val themeCyberpunk: String
+    val themeWinterAuto: String
     val themeWinter: String
     val themeWinterLight: String
+    val themeNewYear: String
     val themeRed: String
     val themeAurora: String
     val themeOcean: String
     val themeSakura: String
     val themePony: String
+    val themeSnowLeopard: String
     val themeWinx: String
     val glassTransparencyTitle: String
     val glassTransparencySubtitle: String
@@ -582,7 +586,7 @@ class RussianAppStrings : AppStrings {
     override val tabRouting: String = "Приложения"
     override val tabConfig: String = "Настройки"
 
-    override val standbyUnprotected: String = "Ожидание • не защищено"
+    override val standbyUnprotected: String = "Ожидание"
     override val encryptedSession: String = "Подключено • %s"
     override val resolvingLocation: String = "Определение местоположения…"
     override val protectedGateway: String = "Защищённый туннель"
@@ -648,7 +652,7 @@ class RussianAppStrings : AppStrings {
     override val activeSubsHeader: String = "Активные подписки:"
     override val serversCountSub: String = "%d серверов"
     override val subBuiltinTag: String = "Предустановленная"
-    override val subUpdatedSuccess: String = "Обновлено: %d серверов"
+    override val subUpdatedSuccess: String = "Обновлено узлов: %d"
     override val subDeletedSuccess: String = "Подписка удалена"
     override val addNewSubHeader: String = "Добавить новую подписку:"
     override val serverToolsFolders = "Папки"
@@ -731,9 +735,9 @@ class RussianAppStrings : AppStrings {
     override val uiCamera: String = "Камера"
     override val uiAutoImport: String = "Автоимпорт"
     override val uiLinkHint: String = "vless://…, vmess://… или https://…"
-    override val uiPresetHarvester: String = "Harvester (Рабочие узлы)"
-    override val uiPresetCidr: String = "Белый список (CIDR RU)"
-    override val uiPresetUniversal: String = "Белый список (Universal)"
+    override val uiPresetHarvester: String = "Harvester · Рабочие узлы"
+    override val uiPresetCidr: String = "Igareck · Белый список (CIDR)"
+    override val uiPresetUniversal: String = "zieng2 · Белый список"
     override val appRoutingConnected: String = "VPN подключён. Для приложений действуют выбранные правила маршрутизации."
     override val appRoutingDisconnected: String = "VPN отключён. Подключитесь на главной вкладке, чтобы применить маршрутизацию."
     override val fieldAddressError: String = "Введите домен или IP-адрес без протокола, пути и пробелов"
@@ -808,13 +812,17 @@ class RussianAppStrings : AppStrings {
     override val themeAmoled: String = "AMOLED"
     override val themeLight: String = "Светлая"
     override val themeSystem: String = "Системная"
+    override val themeCyberpunk: String = "Киберпанк"
+    override val themeWinterAuto: String = "Зима (авто)"
     override val themeWinter: String = "Зима тёмная"
     override val themeWinterLight: String = "Зима светлая"
+    override val themeNewYear: String = "Новый год"
     override val themeRed: String = "Red"
     override val themeAurora: String = "Северное сияние"
     override val themeOcean = "Океан"
     override val themeSakura = "Сакура"
     override val themePony = "Пони"
+    override val themeSnowLeopard = "Снежный барс"
     override val themeWinx = "Винкс · Блум"
     override val glassTransparencyTitle = "Прозрачность карточек"
     override val glassTransparencySubtitle = "Прозрачность карточек и нижнего дока. Текст и кнопки остаются чёткими."
@@ -877,7 +885,7 @@ class RussianAppStrings : AppStrings {
     override val coreFakeDns: String = "FakeDNS Pool"
 
     override val sectionDiagnostics: String = "Диагностика и отладка"
-    override val diagnosticsDesc: String = "Журнал работы ядра Xray, событий VPN и сетевых ошибок. Позволяет скопировать или отправить диагностический отчёт."
+    override val diagnosticsDesc: String = "События VPN, Tor и DNS сохраняются на устройстве. В журнале можно найти ошибку и сохранить отчёт в файл."
     override val openLogsButton: String = "Открыть журнал"
     override val logsDialogTitle: String = "Журнал событий"
     override val copyReport: String = "Скопировать отчёт"
@@ -978,7 +986,7 @@ class RussianAppStrings : AppStrings {
     override val killSwitchStepThree = "Включите «Блокировать соединения без VPN»."
     override val killSwitchConfigure = "Настроить защиту"
     override val killSwitchManage = "Управление защитой"
-    override val killSwitchExcludedApps = "Приложения, исключённые из VPN, потеряют доступ к интернету при включённой блокировке."
+    override val killSwitchExcludedApps = "При включённой блокировке Android отключает сеть для приложений, исключённых из VPN, и может заблокировать прямой доступ к локальной сети, например для LocalSend. Чтобы разрешить локальный обмен, отключите «Блокировать подключения без VPN» в настройках Android. Постоянный VPN можно оставить включённым."
     override val killSwitchTitle: String = "Kill Switch"
 
     // App Updates Section
@@ -1126,7 +1134,7 @@ class EnglishAppStrings : AppStrings {
     override val tabRouting: String = "Apps"
     override val tabConfig: String = "Settings"
 
-    override val standbyUnprotected: String = "Standby • unprotected"
+    override val standbyUnprotected: String = "Standby"
     override val encryptedSession: String = "Connected • %s"
     override val resolvingLocation: String = "Finding location…"
     override val protectedGateway: String = "Protected tunnel"
@@ -1275,9 +1283,9 @@ class EnglishAppStrings : AppStrings {
     override val uiCamera: String = "Camera"
     override val uiAutoImport: String = "Auto-import"
     override val uiLinkHint: String = "vless://…, vmess://… or https://…"
-    override val uiPresetHarvester: String = "Harvester (Working nodes)"
-    override val uiPresetCidr: String = "Allowlist (CIDR RU)"
-    override val uiPresetUniversal: String = "Allowlist (Universal)"
+    override val uiPresetHarvester: String = "Harvester · Working nodes"
+    override val uiPresetCidr: String = "Igareck · Allowlist (CIDR)"
+    override val uiPresetUniversal: String = "zieng2 · Allowlist"
     override val appRoutingConnected: String = "VPN is connected. Apps follow the selected routing rules."
     override val appRoutingDisconnected: String = "VPN is disconnected. Connect on the Home tab to apply routing."
     override val fieldAddressError: String = "Enter a hostname or IP without a scheme, path or spaces"
@@ -1352,13 +1360,17 @@ class EnglishAppStrings : AppStrings {
     override val themeAmoled: String = "AMOLED"
     override val themeLight: String = "Light"
     override val themeSystem: String = "System"
+    override val themeCyberpunk: String = "Cyberpunk"
+    override val themeWinterAuto: String = "Winter (Auto)"
     override val themeWinter: String = "Winter dark"
     override val themeWinterLight: String = "Winter light"
+    override val themeNewYear: String = "New Year"
     override val themeRed: String = "Red"
     override val themeAurora: String = "Aurora"
     override val themeOcean = "Ocean Depths"
     override val themeSakura = "Moonlit Sakura"
     override val themePony = "Pony"
+    override val themeSnowLeopard = "Snow Leopard"
     override val themeWinx = "Winx · Bloom"
     override val glassTransparencyTitle = "Card transparency"
     override val glassTransparencySubtitle = "Card and bottom dock transparency. Text and controls stay sharp."
@@ -1421,7 +1433,7 @@ class EnglishAppStrings : AppStrings {
     override val coreFakeDns: String = "FakeDNS Pool"
 
     override val sectionDiagnostics: String = "Diagnostics & debugging"
-    override val diagnosticsDesc: String = "Logs of Xray core execution, VPN events and connection errors."
+    override val diagnosticsDesc: String = "VPN, Tor and DNS events are stored on this device. Search the log or save a report to a file."
     override val openLogsButton: String = "Open logs"
     override val logsDialogTitle: String = "Event log"
     override val copyReport: String = "Copy Report"
@@ -1522,7 +1534,7 @@ class EnglishAppStrings : AppStrings {
     override val killSwitchStepThree = "Enable “Block connections without VPN”."
     override val killSwitchConfigure = "Set up protection"
     override val killSwitchManage = "Manage protection"
-    override val killSwitchExcludedApps = "Apps excluded from the VPN will lose internet access while blocking is enabled."
+    override val killSwitchExcludedApps = "While blocking is active, Android cuts off network access for apps excluded from the VPN and may block direct local connections, such as LocalSend transfers. To allow local transfers, turn off 'Block connections without VPN' in Android settings. You can leave Always-on VPN on."
     override val killSwitchTitle: String = "Kill Switch"
 
     // App Updates Section

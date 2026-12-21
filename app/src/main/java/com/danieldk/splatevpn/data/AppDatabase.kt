@@ -4,7 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 
 @androidx.room.TypeConverters(AmneziaWgProfileConverter::class)
-@Database(entities = [ServerNode::class, SubscriptionEntity::class, SubscriptionUpdateEvent::class, BackupImportCommit::class], version = 11, exportSchema = true)
+@Database(entities = [ServerNode::class, SubscriptionEntity::class, SubscriptionUpdateEvent::class, BackupImportCommit::class], version = 13, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun serverDao(): ServerDao
     abstract fun subscriptionDao(): SubscriptionDao

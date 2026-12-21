@@ -38,7 +38,8 @@ class TunnelProbeTest {
         } }
     }
     private class Endpoint(private val delayMs: Long, private val code: Int = 204, tls: Boolean = true,
-        peer: HeldCertificate = certificate, private val location: String? = null) : Closeable {
+        peer: HeldCertificate = certificate, private val location: String? = null,
+        private val bodyBytes: Int = 0, private val declaredLength: Int = bodyBytes) : Closeable {
         private val listener = if (tls) HandshakeCertificates.Builder().heldCertificate(peer).build()
             .sslContext().serverSocketFactory.createServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress())
             else ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress())
@@ -59,7 +60,12 @@ class TunnelProbeTest {
                                     while (!reader.readLine().isNullOrEmpty()) { }
                                     Thread.sleep(delayMs)
                                     val redirect = location?.let { target -> "Location: $target\r\n" }.orEmpty()
-                                    it.getOutputStream().write("HTTP/1.1 $code Test\r\n${redirect}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                                    val out = it.getOutputStream()
+                                    out.write("HTTP/1.1 $code Test\r\n${redirect}Content-Length: $declaredLength\r\nConnection: close\r\n\r\n".toByteArray())
+                                    if (bodyBytes > 0) {
+                                        out.write(ByteArray(bodyBytes) { 0x5A })
+                                    }
+                                    out.flush()
                                 }
                             } catch (_: Exception) { }
                         }.apply { isDaemon = true }
@@ -115,5 +121,38 @@ class TunnelProbeTest {
         Endpoint(0, 200).use { blocked -> Endpoint(15, 204).use { healthy ->
             assertTrue(TunnelProbe.measure(Proxy.NO_PROXY, blocked.url, 1000, healthy.url, client = client) > 0)
         } }
+    }
+
+    @Test fun verifyPayloadAcceptsFull200And206AndRejectsTruncatedStream() = runBlocking {
+        Endpoint(0, 200, bodyBytes = 65_536).use { full200 ->
+            assertTrue(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, full200.url, full200.url, client = client))
+        }
+        Endpoint(0, 206, bodyBytes = 65_536).use { partial206 ->
+            assertTrue(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, partial206.url, partial206.url, client = client))
+        }
+        Endpoint(0, 200, bodyBytes = 8_192, declaredLength = 65_536).use { truncated ->
+            assertFalse(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, truncated.url, truncated.url, client = client))
+        }
+        Endpoint(0, 200, bodyBytes = 4_096).use { tiny ->
+            assertFalse(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, tiny.url, tiny.url, client = client))
+        }
+    }
+
+    @Test fun verifyPayloadUsesWorkingFallbackWhenPrimaryFails() = runBlocking {
+        Endpoint(0, 503).use { dead -> Endpoint(10, 206, bodyBytes = 65_536).use { healthy ->
+            assertTrue(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, dead.url, healthy.url, client = client))
+        } }
+    }
+
+    @Test fun alive204DoesNotMake16Or36KiBCutoffPassPayloadVerification() = runBlocking {
+        Endpoint(0, 204).use { small ->
+            Endpoint(0, 206, bodyBytes = 16_384, declaredLength = 65_536).use { cutoff16k ->
+                Endpoint(0, 206, bodyBytes = 36_864, declaredLength = 65_536).use { cutoff36k ->
+                    assertTrue(TunnelProbe.measure(Proxy.NO_PROXY, small.url, 1500, small.url, client = client) > 0)
+                    assertFalse(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, cutoff16k.url, cutoff16k.url, client = client))
+                    assertFalse(TunnelProbe.verifyPayload(Proxy.NO_PROXY, 1500, cutoff36k.url, cutoff36k.url, client = client))
+                }
+            }
+        }
     }
 }

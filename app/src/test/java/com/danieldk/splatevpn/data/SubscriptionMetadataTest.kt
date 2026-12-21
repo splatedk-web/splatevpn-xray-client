@@ -51,4 +51,45 @@ class SubscriptionMetadataTest {
         assertEquals(SubscriptionMetadata(), SubscriptionMetadata.decode("{}"))
         assertEquals("", SubscriptionMetadata.decode("{\"website\":\"data:text/html,test\"}").website)
     }
+
+    @Test fun parsesSubscriptionUserInfoFromHeaderScientificAndMillis() {
+        val info = SubscriptionUserInfo.parse("upload=1.5e6; download=2500000.0, total=1.073741824e+10 expire=1799999999000")
+        assertTrue(info.present)
+        assertEquals(1_500_000L, info.upload)
+        assertEquals(2_500_000L, info.download)
+        assertEquals(10_737_418_240L, info.total)
+        assertEquals(1_799_999_999L, info.expire)
+
+        val unlimited = SubscriptionUserInfo.parse("upload=0; download=52428800; total=0; expire=0")
+        assertTrue(unlimited.present)
+        assertEquals(52_428_800L, unlimited.download)
+        assertEquals(0L, unlimited.total)
+    }
+
+    @Test fun readsUserInfoAndMetadataFromPlainAndBase64BodyDirectives() {
+        val plainBody = """
+            #profile-title: ${encoded("Тест провайдер")}
+            #subscription-userinfo: upload=1024; download=2048; total=1048576; expire=1800000000
+            #support-url: https://t.me/testsupport
+            vless://00000000-0000-0000-0000-000000000000@example.com:443#Node1
+        """.trimIndent()
+        val plainResp = SubscriptionResponse(200, plainBody, Headers.Builder().build())
+        val plainMeta = SubscriptionMetadata.from(plainResp)
+        val plainInfo = SubscriptionUserInfo.from(plainResp)
+        assertEquals("Тест провайдер", plainMeta.title)
+        assertEquals("https://t.me/testsupport", plainMeta.support)
+        assertTrue(plainInfo.present)
+        assertEquals(1024L, plainInfo.upload)
+        assertEquals(2048L, plainInfo.download)
+        assertEquals(1048576L, plainInfo.total)
+        assertEquals(1800000000L, plainInfo.expire)
+
+        val base64Body = Base64.getEncoder().encodeToString(plainBody.toByteArray(Charsets.UTF_8))
+        val b64Resp = SubscriptionResponse(200, base64Body, Headers.Builder().build())
+        val b64Meta = SubscriptionMetadata.from(b64Resp)
+        val b64Info = SubscriptionUserInfo.from(b64Resp)
+        assertEquals("Тест провайдер", b64Meta.title)
+        assertTrue(b64Info.present)
+        assertEquals(1048576L, b64Info.total)
+    }
 }

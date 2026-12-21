@@ -687,154 +687,549 @@ internal fun AppStrings.localized(ru: String, en: String): String {
         "Could not open the link" -> R.string.extra_677
         "Needs verification" -> R.string.extra_678
         "Connection mode: %s" -> R.string.extra_679
-        "Auto-generated if empty" -> R.string.extra_680
-        "Server for this rule" -> R.string.extra_681
-        "Default VPN (current active)" -> R.string.extra_682
-        "Fill at least one rule condition (domains, apps, IPs, or ports)" -> R.string.extra_683
-        "Rule: %s" -> R.string.extra_684
-        "Rule validation error" -> R.string.extra_685
-        "Select server for rule" -> R.string.extra_686
-        "Search server" -> R.string.extra_687
-        "Default VPN (auto-selected)" -> R.string.extra_688
-        "Use current connected server" -> R.string.extra_689
-        "Network and checks" -> R.string.extra_690
-        "Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection." -> R.string.extra_691
-        "Server address hidden. Reveal for 15 seconds" -> R.string.extra_692
-        "Bridge list is empty. Download TOP-100 below or disable bridges to connect." -> R.string.extra_693
-        "Probe delay" -> R.string.extra_694
-        "Probing bridge reachability and latency…" -> R.string.extra_695
-        "New Tor circuit (New Identity)" -> R.string.extra_696
-        "TOP-100 bridges from GitHub. Automatic updates are available after the first download." -> R.string.extra_697
-        "Update TOP-100 every 12 hours" -> R.string.extra_698
-        "Update schedule saved" -> R.string.extra_699
-        "Vanilla" -> R.string.extra_700
-        "Optimistic data transmission (OptimisticData)" -> R.string.extra_701
-        "Auto-select fastest bridge by latency" -> R.string.extra_702
-        "Custom SNI / Fronting (optional)" -> R.string.extra_703
-        "Test" -> R.string.extra_704
-        "unreachable" -> R.string.extra_705
-        "Advanced options" -> R.string.extra_706
-        "Pro" -> R.string.extra_707
-        "Hide tools" -> R.string.extra_708
-        "Connection tools" -> R.string.extra_709
-        "Waiting for network requests..." -> R.string.extra_710
-        "All (%d)" -> R.string.extra_711
-        "Active (%d)" -> R.string.extra_712
-        "History (%d)" -> R.string.extra_713
-        "State" -> R.string.extra_714
-        "Active" -> R.string.extra_715
-        "Closed" -> R.string.extra_716
-        "Transport" -> R.string.extra_717
-        "Source" -> R.string.extra_718
-        "Route" -> R.string.extra_719
-        "Requests" -> R.string.extra_720
-        "Time" -> R.string.extra_721
-        "Copied: %s" -> R.string.extra_722
-        "Copy address" -> R.string.extra_723
-        "Added to Direct: %s" -> R.string.extra_724
-        "Added to Proxy: %s" -> R.string.extra_725
-        "Blocked: %s" -> R.string.extra_726
-        "Loaded %d Tor bridges (WebTunnel · obfs4 · Vanilla)!" -> R.string.extra_727
-        "Failed to fetch Tor bridges" -> R.string.extra_728
-        "Would you like a tour?" -> R.string.extra_729
-        "Learn about connecting, fast automatic selection and app routing. Auto-selection checks HTTPS through a server and, in a monitoring mode, finds a replacement after failure. You can turn it off on Home." -> R.string.extra_730
-        "Show me" -> R.string.extra_731
-        "Continue without the tour" -> R.string.extra_732
-        "Quick setup" -> R.string.extra_733
-        "Confirm your region and routing. The detailed tour will be skipped." -> R.string.extra_734
-        "Smart mode accelerates speed by routing domestic traffic directly. Full traffic encrypts 100% of data." -> R.string.extra_735
-        "Servers & Connection" -> R.string.extra_736
-        "Tor TOP-100 Bridges by igareck" -> R.string.extra_737
-        "Ready bypass without a private VPS" -> R.string.extra_738
-        "Tor guards are blocked in censored zones. This pool includes verified WebTunnel (HTTPS disguise) and obfs4 bridges bypassing deep packet inspection." -> R.string.extra_739
-        "Refresh TOP-100 bridges" -> R.string.extra_740
-        "Download Tor TOP-100 bridges" -> R.string.extra_741
-        "Fetching and validating bridges from GitHub…" -> R.string.extra_742
-        "Default mode: Tor" -> R.string.extra_743
-        "Connect via Tor directly after setup" -> R.string.extra_744
-        "apps" -> R.string.extra_745
-        "Language" -> R.string.extra_746
-        "Region" -> R.string.extra_747
-        "Routing" -> R.string.extra_748
-        "VPN link" -> R.string.extra_749
-        "Ready to import" -> R.string.extra_750
-        "Backup" -> R.string.extra_751
-        "Backup file selected" -> R.string.extra_752
-        "Tor bridges" -> R.string.extra_753
-        "%d TOP-100 bridges" -> R.string.extra_754
-        "Startup mode" -> R.string.extra_755
-        "Apps" -> R.string.extra_756
-        "After setup, you can transfer configs from your phone via QR code." -> R.string.extra_757
-        "Finish and Connect" -> R.string.extra_758
-        "Skip" -> R.string.extra_759
-        "Interactive Training" -> R.string.extra_760
-        "Safe replica · settings unchanged" -> R.string.extra_761
-        "Task" -> R.string.extra_762
-        "DEMO MODE" -> R.string.extra_763
-        "Connect VPN" -> R.string.extra_764
-        "Germany" -> R.string.extra_765
-        "Netherlands" -> R.string.extra_766
-        "Latency" -> R.string.extra_767
-        "Speed" -> R.string.extra_768
-        "Add server (+)" -> R.string.extra_769
-        "From link (Clipboard)" -> R.string.extra_770
-        "Scan QR code" -> R.string.extra_771
-        "Germany (VLESS)" -> R.string.extra_772
-        "Example server added ✓" -> R.string.extra_773
-        "100 verified bridges ready" -> R.string.extra_774
-        "Bypass strict DPI blocking in Russia" -> R.string.extra_775
-        "Quick import TOP-100 (igareck bridges)" -> R.string.extra_776
-        "Fresh bridges for Russia (WebTunnel, obfs4) from igareck's repository." -> R.string.extra_777
-        "Downloading 100 igareck bridges from GitHub…" -> R.string.extra_778
-        "Bridge transports:" -> R.string.extra_779
-        "Auto · 100" -> R.string.extra_780
-        "Censorship bypass secret" -> R.string.extra_781
-        "WebTunnel disguises traffic as normal HTTPS web traffic, and obfs4 obfuscates it. DPI lets the connection through!" -> R.string.extra_782
-        "Use VPN for selected apps only" -> R.string.extra_783
-        "Web browser (Chrome / Firefox)" -> R.string.extra_784
-        "Appearance & Themes" -> R.string.extra_785
-        "Great job! Lesson completed." -> R.string.extra_786
-        "Tap 'Continue' to proceed to the next step." -> R.string.extra_787
-        "Tap the highlighted control on the demo screen" -> R.string.extra_788
-        "Point your camera at a provider QR code. The real client parses the configuration instantly on-device." -> R.string.extra_789
-        "Example config" -> R.string.extra_790
-        "Copy a VLESS/Shadowsocks server or subscription link, paste it into the field, and tap Add." -> R.string.extra_791
-        "Add example" -> R.string.extra_792
-        "Quick server selection" -> R.string.extra_793
-        "Germany (Frankfurt)" -> R.string.extra_794
-        "Netherlands (Amsterdam)" -> R.string.extra_795
-        "Tap" -> R.string.extra_796
-        "Speed-test traffic budget exhausted. New samples after %s. You can raise the budget in balancer settings." -> R.string.extra_797
-        "Up to 10 nodes · up to 6 Mbps samples per refresh within the traffic budget" -> R.string.extra_798
-        "Mbps not measured" -> R.string.extra_799
-        "\"%s\": Error (%s unavailable)" -> R.string.extra_800
-        "Restored %d servers" -> R.string.extra_801
-        "Restored %d preset nodes" -> R.string.extra_802
-        "Cyberpunk" -> R.string.extra_803
-        "Interactive Tour" -> R.string.extra_804
-        "Connect when opening the app" -> R.string.extra_805
-        "Start the selected VPN or Tor mode when entering the app" -> R.string.extra_806
-        "Support the project" -> R.string.extra_807
-        "A voluntary donation helps develop SplateVPN. Thank you for your support!" -> R.string.extra_808
-        "Donate via DonationAlerts" -> R.string.extra_809
-        "Personal servers" -> R.string.extra_810
-        "Subscription" -> R.string.extra_811
-        "SERVERS (%d)" -> R.string.extra_812
-        "Add" -> R.string.extra_813
-        "Stop" -> R.string.extra_814
-        "Ping" -> R.string.extra_815
-        "Search server…" -> R.string.extra_816
-        "No matching servers found" -> R.string.extra_817
-        "No servers available yet" -> R.string.extra_818
-        "Add server or subscription" -> R.string.extra_819
-        "Nodes (%d)" -> R.string.extra_820
-        "Ping subscription" -> R.string.extra_821
-        "Show more (%d)" -> R.string.extra_822
-        "Interface mode" -> R.string.extra_823
-        "Simple" -> R.string.extra_824
-        "Minimal interface: connect button, server picker, and basic protection." -> R.string.extra_825
-        "Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics." -> R.string.extra_826
-        else -> return en
+        "Up to 100 domains, one per line" -> R.string.extra_680
+        "Without https:// or paths. Allows the domain and subdomains only in the ad blocker." -> R.string.extra_681
+        "Auto-generated if empty" -> R.string.extra_682
+        "Server for this rule" -> R.string.extra_683
+        "Default VPN (current active)" -> R.string.extra_684
+        "Fill at least one rule condition (domains, apps, IPs, or ports)" -> R.string.extra_685
+        "Rule: %s" -> R.string.extra_686
+        "Rule validation error" -> R.string.extra_687
+        "Select server for rule" -> R.string.extra_688
+        "Search server" -> R.string.extra_689
+        "Default VPN (auto-selected)" -> R.string.extra_690
+        "Use current connected server" -> R.string.extra_691
+        "Active" -> R.string.extra_692
+        "You choose the recipient in the system sheet" -> R.string.extra_693
+        "Any country" -> R.string.extra_694
+        "Preferred country" -> R.string.extra_695
+        "All selected services must work. " -> R.string.extra_696
+        " Try the preferred country first, then other countries if no suitable servers are found." -> R.string.extra_697
+        "Verified by real exit IP, not server name" -> R.string.extra_698
+        "Search country or code (DE, BE, GB…)" -> R.string.extra_699
+        "No matching country" -> R.string.extra_700
+        "Applied. Active VPN will reconnect." -> R.string.extra_701
+        "Chained mode" -> R.string.extra_702
+        "Built-in Anti-DPI" -> R.string.extra_703
+        "Checking %s:%d…" -> R.string.extra_704
+        "SOCKS5 active on %s:%d" -> R.string.extra_705
+        "Port %s:%d unreachable — start AntiDPI" -> R.string.extra_706
+        "Excluded from VPN" -> R.string.extra_707
+        "Pick Igareck AntiDPI / ByeDPI to avoid a routing loop." -> R.string.extra_708
+        "Pick app" -> R.string.extra_709
+        "Change app" -> R.string.extra_710
+        "Clear" -> R.string.extra_711
+        "Helps reach servers and SmartDNS when built-in fragmentation isn't enough (TLS fragmentation is paused). Skipped for Hysteria2 and AmneziaWG." -> R.string.extra_712
+        "Hide host, port & auth" -> R.string.extra_713
+        "Host, port & auth (%s:%d)" -> R.string.extra_714
+        "SOCKS5 host" -> R.string.extra_715
+        "Username (optional)" -> R.string.extra_716
+        "Password (optional)" -> R.string.extra_717
+        "Traffic goes through your VPN server and then into Tor: your ISP sees only the VPN, sites see Tor. Works with auto-balancer; slower than regular VPN and requires a server that allows Tor (bridges are not used)." -> R.string.extra_718
+        "Select proxy app" -> R.string.extra_719
+        "Search (e.g. AntiDPI)" -> R.string.extra_720
+        "Routing and saved profiles" -> R.string.extra_721
+        "Save current network settings" -> R.string.extra_722
+        "File loaded. Confirm the import." -> R.string.extra_723
+        "Could not read file." -> R.string.extra_724
+        "Share configuration" -> R.string.extra_725
+        "Configuration file is ready to share." -> R.string.extra_726
+        "Could not prepare file." -> R.string.extra_727
+        "Transfer to PC / Android / TV" -> R.string.extra_728
+        "Connect your phone and PC (or TV) to the same Wi-Fi network. Servers, subscriptions, site rules, Tor bridges and settings travel encrypted with AES-256." -> R.string.extra_729
+        "Scan QR from PC / device" -> R.string.extra_730
+        "Send (QR)" -> R.string.extra_731
+        "Receive (QR)" -> R.string.extra_732
+        "Scan this QR with the device containing your settings, or paste the code on your PC." -> R.string.extra_733
+        "Paste the code on PC or scan this QR from another phone. To transfer to PC, open 'Receive from Android (QR)' on PC and tap 'Scan QR' here." -> R.string.extra_734
+        "Hide manual code" -> R.string.extra_735
+        "Enter code manually" -> R.string.extra_736
+        "The QR contains a one-time encryption key. Show it only to your own device. Received settings require confirmation before applying." -> R.string.extra_737
+        "Transfer via file" -> R.string.extra_738
+        "Export your configuration and share it via Telegram, Quick Share, or any app, or import a file from another device." -> R.string.extra_739
+        "Share file" -> R.string.extra_740
+        "Import file" -> R.string.extra_741
+        "Enter an encryption password (8+ characters) or leave blank for a plain JSON file." -> R.string.extra_742
+        "Use at least 8 characters for encryption." -> R.string.extra_743
+        "Encrypted file" -> R.string.extra_744
+        "Enter the password used when exporting this file." -> R.string.extra_745
+        "File password" -> R.string.extra_746
+        "File decrypted. Confirm the import." -> R.string.extra_747
+        "Wrong password or damaged file." -> R.string.extra_748
+        "Open" -> R.string.extra_749
+        "%s h" -> R.string.extra_750
+        "Subscription auto-update: " -> R.string.extra_751
+        "Site rules: " -> R.string.extra_752
+        "Links, keys, IPs and server names hidden" -> R.string.extra_753
+        "Review the remaining text before sharing." -> R.string.extra_754
+        "Third-party notices and changes" -> R.string.extra_755
+        "Notices & changes" -> R.string.extra_756
+        "Anti-DPI licenses" -> R.string.extra_757
+        "Components & licenses (%d)" -> R.string.extra_758
+        "SplateVPN uses source code and strategies from igareck's project." -> R.string.extra_759
+        "No warranty. Redistribution is permitted under the terms of the GPL." -> R.string.extra_760
+        "Original project on GitHub" -> R.string.extra_761
+        "Licenses" -> R.string.extra_762
+        "Loading…" -> R.string.extra_763
+        "Could not open the license text." -> R.string.extra_764
+        "Module unavailable" -> R.string.extra_765
+        "On · %s" -> R.string.extra_766
+        "Auto-start on · %s" -> R.string.extra_767
+        "Off · %s" -> R.string.extra_768
+        "Checking…" -> R.string.extra_769
+        "Module disconnected" -> R.string.extra_770
+        "Connect the module to get started" -> R.string.extra_771
+        "More Anti-DPI actions" -> R.string.extra_772
+        "Find a strategy" -> R.string.extra_773
+        "Manage module" -> R.string.extra_774
+        "Choose a strategy manually" -> R.string.extra_775
+        "Turn off Anti-DPI" -> R.string.extra_776
+        "External SOCKS5" -> R.string.extra_777
+        "About Anti-DPI" -> R.string.extra_778
+        "Working…" -> R.string.extra_779
+        "Connect module" -> R.string.extra_780
+        "Turn on Anti-DPI" -> R.string.extra_781
+        "Cancel scan" -> R.string.extra_782
+        "Auto-tune" -> R.string.extra_783
+        "Profile: %s" -> R.string.extra_784
+        "TCP strategy" -> R.string.extra_785
+        "Available strategies: %d" -> R.string.extra_786
+        "Search by number" -> R.string.extra_787
+        "★ Top" -> R.string.extra_788
+        "No strategies found" -> R.string.extra_789
+        "Module connected" -> R.string.extra_790
+        "Turn on" -> R.string.extra_791
+        "Disconnect module" -> R.string.extra_792
+        "Run the ADB command on your computer." -> R.string.extra_793
+        "Connect your phone and enable USB debugging." -> R.string.extra_794
+        "Command copied" -> R.string.extra_795
+        "Copy command" -> R.string.extra_796
+        "Connecting…" -> R.string.extra_797
+        "Start USB setup" -> R.string.extra_798
+        "Important: do not open 'Pair device with pairing code'" -> R.string.extra_799
+        "Close the 6-digit code popup — that port is for pairing only. Enter the port from 'IP address & Port' on the main Wireless debugging screen." -> R.string.extra_800
+        "Connection port (1024–65535)" -> R.string.extra_801
+        "Connect with port" -> R.string.extra_802
+        "Open Wireless debugging" -> R.string.extra_803
+        "Reset pairing" -> R.string.extra_804
+        "Enter the details from Android's 'Pair device with pairing code' dialog. Keep it open until pairing completes." -> R.string.extra_805
+        "Pairing port discovered automatically: %d" -> R.string.extra_806
+        "6-digit code" -> R.string.extra_807
+        "Pairing port" -> R.string.extra_808
+        "Connect" -> R.string.extra_809
+        "Connect to Wi-Fi. Without an active Wi-Fi network, Android wireless debugging shows 'IP address & Port: Unavailable'. Without Wi-Fi, use USB." -> R.string.extra_810
+        "Android no longer accepts the saved pairing. Open Wireless debugging and pair with a new code." -> R.string.extra_811
+        "Pairing is saved and wireless debugging is on. Tap 'Connect over Wi-Fi'." -> R.string.extra_812
+        "Pairing is saved, but wireless debugging is currently off. Turn it on in Android settings." -> R.string.extra_813
+        "Make sure wireless debugging is on and 'IP address & Port' is active, then tap 'Connect over Wi-Fi'." -> R.string.extra_814
+        "Turn on wireless debugging in Android, then choose pairing by code." -> R.string.extra_815
+        "ADB port discovered: %d" -> R.string.extra_816
+        "If Android settings show 'IP address & Port: Unavailable', toggle Wireless debugging off and on." -> R.string.extra_817
+        "You can enter the code right from the notification." -> R.string.extra_818
+        "Open Wi-Fi settings" -> R.string.extra_819
+        "Connect over Wi-Fi" -> R.string.extra_820
+        "Pair again" -> R.string.extra_821
+        "Open Android settings" -> R.string.extra_822
+        "Wireless debugging settings" -> R.string.extra_823
+        "Enter connection port manually" -> R.string.extra_824
+        "New code" -> R.string.extra_825
+        "Enter code" -> R.string.extra_826
+        "Use USB" -> R.string.extra_827
+        "Remind to exclude local apps" -> R.string.extra_828
+        "Network and checks" -> R.string.extra_829
+        "Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection." -> R.string.extra_830
+        "Measuring ping & jitter…" -> R.string.extra_831
+        "4 streams · measuring speed…" -> R.string.extra_832
+        "ms · ping" -> R.string.extra_833
+        "PING" -> R.string.extra_834
+        "JITTER" -> R.string.extra_835
+        "PEAK" -> R.string.extra_836
+        "Server address hidden. Reveal for 15 seconds" -> R.string.extra_837
+        "Connection mode: %s · switches to %s after disconnect" -> R.string.extra_838
+        "Tor bridges" -> R.string.extra_839
+        "Download bridges from a subscription below to use them with Tor." -> R.string.extra_840
+        "Use bridges" -> R.string.extra_841
+        "Bridge setting saved" -> R.string.extra_842
+        "Hide details" -> R.string.extra_843
+        "Transport & manual bridge options" -> R.string.extra_844
+        "The bridge list is empty. Download bridges from a subscription or turn bridges off." -> R.string.extra_845
+        "Toggle favorite" -> R.string.extra_846
+        "Active now: " -> R.string.extra_847
+        "Trying now: " -> R.string.extra_848
+        "Pinned manually: " -> R.string.extra_849
+        "Auto-select (next in queue): " -> R.string.extra_850
+        "Saved bridges are tried automatically (favorites first). Auto alternates Vanilla, WebTunnel and obfs4." -> R.string.extra_851
+        "The bridge operator sets its port. If Vanilla cannot connect, try another bridge, WebTunnel, or obfs4." -> R.string.extra_852
+        "Probe delay" -> R.string.extra_853
+        "Probing bridge reachability and latency…" -> R.string.extra_854
+        "New Tor circuit (New Identity)" -> R.string.extra_855
+        "Import bridges" -> R.string.extra_856
+        "Vanilla" -> R.string.extra_857
+        "Manual bridges and relays" -> R.string.extra_858
+        "Optimistic data transmission (OptimisticData)" -> R.string.extra_859
+        "Auto-select fastest bridge by latency" -> R.string.extra_860
+        "Custom SNI / Fronting (optional)" -> R.string.extra_861
+        "Test" -> R.string.extra_862
+        "unreachable" -> R.string.extra_863
+        "Tor subscriptions" -> R.string.extra_864
+        "Search bridges" -> R.string.extra_865
+        "Test bridges" -> R.string.extra_866
+        "Transport, IP, SNI, or fingerprint…" -> R.string.extra_867
+        "Favorite bridges" -> R.string.extra_868
+        "Bridges: %d · prioritized in auto-select" -> R.string.extra_869
+        "Probe favorites" -> R.string.extra_870
+        "Refresh" -> R.string.extra_871
+        "Bridges not downloaded" -> R.string.extra_872
+        "Bridges: %d" -> R.string.extra_873
+        "Probe subscription" -> R.string.extra_874
+        "Manual bridges" -> R.string.extra_875
+        "Probe manual bridges" -> R.string.extra_876
+        "Auto-update every 12 hours" -> R.string.extra_877
+        "Delete Tor subscription?" -> R.string.extra_878
+        "Bridges provided only by this subscription will also be removed." -> R.string.extra_879
+        "ACTIVE" -> R.string.extra_880
+        "CONNECTING" -> R.string.extra_881
+        "PINNED" -> R.string.extra_882
+        "No bridges match your search." -> R.string.extra_883
+        "CONNECTING…" -> R.string.extra_884
+        "Show more (%d)" -> R.string.extra_885
+        "Add Tor subscription or bridges" -> R.string.extra_886
+        "HTTPS URL or bridge lines" -> R.string.extra_887
+        "Subscription limit reached" -> R.string.extra_888
+        "Enter an https:// URL or valid Tor bridge lines." -> R.string.extra_889
+        "From clipboard" -> R.string.extra_890
+        "Servers detected (Base64)" -> R.string.extra_891
+        "Advanced options" -> R.string.extra_892
+        "Toggle Tor" -> R.string.extra_893
+        "Bridges" -> R.string.extra_894
+        "Connect Anti-DPI module" -> R.string.extra_895
+        "Tor latency" -> R.string.extra_896
+        "WL: allowlists only (personal untouched)" -> R.string.extra_897
+        "BL: all subscriptions enabled (BL + WL)" -> R.string.extra_898
+        "Direct Tor route (no bridges)" -> R.string.extra_899
+        "Pinned: " -> R.string.extra_900
+        "Auto-select · bridges: %d" -> R.string.extra_901
+        "Direct route · configure bridges" -> R.string.extra_902
+        "Auto-select · fastest node" -> R.string.extra_903
+        "tap to change" -> R.string.extra_904
+        "Tor mode" -> R.string.extra_905
+        "New Tor circuit" -> R.string.extra_906
+        "Hide tools" -> R.string.extra_907
+        "Connection tools" -> R.string.extra_908
+        "BL" -> R.string.extra_909
+        "WL" -> R.string.extra_910
+        "Disconnected" -> R.string.extra_911
+        "Disconnect VPN" -> R.string.extra_912
+        "Connect VPN" -> R.string.extra_913
+        "Waiting for network requests..." -> R.string.extra_914
+        "All (%d)" -> R.string.extra_915
+        "Active (%d)" -> R.string.extra_916
+        "History (%d)" -> R.string.extra_917
+        "Domains only: ON" -> R.string.extra_918
+        "Domains only (hide IPs)" -> R.string.extra_919
+        "State" -> R.string.extra_920
+        "Closed" -> R.string.extra_921
+        "Transport" -> R.string.extra_922
+        "App" -> R.string.extra_923
+        "Source" -> R.string.extra_924
+        "Route" -> R.string.extra_925
+        "Requests" -> R.string.extra_926
+        "Time" -> R.string.extra_927
+        "Copied: %s" -> R.string.extra_928
+        "Copy address" -> R.string.extra_929
+        "Added to Direct: %s" -> R.string.extra_930
+        "Added to Proxy: %s" -> R.string.extra_931
+        "Blocked: %s" -> R.string.extra_932
+        "Temporary rule (%s, 1h): %s" -> R.string.extra_933
+        "Could not add rule" -> R.string.extra_934
+        "Direct 1h" -> R.string.extra_935
+        "Proxy 1h" -> R.string.extra_936
+        "Block 1h" -> R.string.extra_937
+        "Loaded %d Tor bridges (WebTunnel · obfs4 · Vanilla)!" -> R.string.extra_938
+        "Failed to fetch Tor bridges" -> R.string.extra_939
+        "Would you like a tour?" -> R.string.extra_940
+        "Learn about connecting, fast automatic selection and app routing. Auto-selection checks HTTPS through a server and, in a monitoring mode, finds a replacement after failure. You can turn it off on Home." -> R.string.extra_941
+        "Show me" -> R.string.extra_942
+        "Continue without the tour" -> R.string.extra_943
+        "Quick setup" -> R.string.extra_944
+        "Confirm your region and routing. The detailed tour will be skipped." -> R.string.extra_945
+        "Smart mode accelerates speed by routing domestic traffic directly. Full traffic encrypts 100% of data." -> R.string.extra_946
+        "Servers & Connection" -> R.string.extra_947
+        "Link recognized and ready to import" -> R.string.extra_948
+        "Link format not recognized — check before continuing" -> R.string.extra_949
+        "Tor TOP-100 Bridges by igareck" -> R.string.extra_950
+        "Ready bypass without a private VPS" -> R.string.extra_951
+        "Tor guards are blocked in censored zones. This pool includes verified WebTunnel (HTTPS disguise) and obfs4 bridges bypassing deep packet inspection." -> R.string.extra_952
+        "Refresh TOP-100 bridges" -> R.string.extra_953
+        "Download Tor TOP-100 bridges" -> R.string.extra_954
+        "Fetching and validating bridges from GitHub…" -> R.string.extra_955
+        "Default mode: Tor" -> R.string.extra_956
+        "Connect via Tor directly after setup" -> R.string.extra_957
+        "Bypass Russian apps (anti-detect)" -> R.string.extra_958
+        "Bypass Chinese apps (CN)" -> R.string.extra_959
+        "Bypass Iranian apps (IR)" -> R.string.extra_960
+        "Gosuslugi, MAX, Ozon, WB, Yandex, banks, etc." -> R.string.extra_961
+        "WeChat, Alipay, Taobao, JD, Douyin, banks, etc." -> R.string.extra_962
+        "Snapp, Digikala, Divar, Rubika, Eitaa, banks, etc." -> R.string.extra_963
+        "Scanning installed local apps… Please wait until the scan finishes." -> R.string.extra_964
+        "%s — none detected on device." -> R.string.extra_965
+        "%s — found: %d. They will bypass VPN directly at the OS level." -> R.string.extra_966
+        "Local app bypass enabled (%d)" -> R.string.extra_967
+        "Bypass local apps (%d)" -> R.string.extra_968
+        "apps" -> R.string.extra_969
+        "Language" -> R.string.extra_970
+        "Region" -> R.string.extra_971
+        "Routing" -> R.string.extra_972
+        "VPN link" -> R.string.extra_973
+        "Ready to import" -> R.string.extra_974
+        "Backup" -> R.string.extra_975
+        "Backup file selected" -> R.string.extra_976
+        "%d TOP-100 bridges" -> R.string.extra_977
+        "Startup mode" -> R.string.extra_978
+        "Apps" -> R.string.extra_979
+        "After setup, you can transfer configs from your phone via QR code." -> R.string.extra_980
+        "Scanning…" -> R.string.extra_981
+        "Continue without bypassing %s?" -> R.string.extra_982
+        "Found %d local apps on this device (banks, government services, marketplaces, etc.). Without bypassing VPN, they may detect VPN, block sign-in, or fail to load.\n\nAdd them to exceptions now?" -> R.string.extra_983
+        "Add to exceptions (%d)" -> R.string.extra_984
+        "Continue without exceptions" -> R.string.extra_985
+        "Finish and Connect" -> R.string.extra_986
+        "Skip" -> R.string.extra_987
+        "Interactive Training" -> R.string.extra_988
+        "Safe replica · settings unchanged" -> R.string.extra_989
+        "Task" -> R.string.extra_990
+        "DEMO MODE" -> R.string.extra_991
+        "Germany" -> R.string.extra_992
+        "Netherlands" -> R.string.extra_993
+        "Latency" -> R.string.extra_994
+        "Speed" -> R.string.extra_995
+        "Add server (+)" -> R.string.extra_996
+        "From link (Clipboard)" -> R.string.extra_997
+        "Scan QR code" -> R.string.extra_998
+        "Germany (VLESS)" -> R.string.extra_999
+        "Example server added ✓" -> R.string.extra_1000
+        "100 verified bridges ready" -> R.string.extra_1001
+        "Bypass strict DPI blocking in Russia" -> R.string.extra_1002
+        "Quick import TOP-100 (igareck bridges)" -> R.string.extra_1003
+        "Fresh bridges for Russia (WebTunnel, obfs4) from igareck's repository." -> R.string.extra_1004
+        "Downloading 100 igareck bridges from GitHub…" -> R.string.extra_1005
+        "Bridge transports:" -> R.string.extra_1006
+        "Auto · 100" -> R.string.extra_1007
+        "Censorship bypass secret" -> R.string.extra_1008
+        "WebTunnel disguises traffic as normal HTTPS web traffic, and obfs4 obfuscates it. DPI lets the connection through!" -> R.string.extra_1009
+        "Use VPN for selected apps only" -> R.string.extra_1010
+        "Web browser (Chrome / Firefox)" -> R.string.extra_1011
+        "Appearance & Themes" -> R.string.extra_1012
+        "Great job! Lesson completed." -> R.string.extra_1013
+        "Tap 'Continue' to proceed to the next step." -> R.string.extra_1014
+        "Tap the highlighted control on the demo screen" -> R.string.extra_1015
+        "Point your camera at a provider QR code. The real client parses the configuration instantly on-device." -> R.string.extra_1016
+        "Example config" -> R.string.extra_1017
+        "Copy a VLESS/Shadowsocks server or subscription link, paste it into the field, and tap Add." -> R.string.extra_1018
+        "Add example" -> R.string.extra_1019
+        "Quick server selection" -> R.string.extra_1020
+        "Germany (Frankfurt)" -> R.string.extra_1021
+        "Netherlands (Amsterdam)" -> R.string.extra_1022
+        "Tap" -> R.string.extra_1023
+        "Gosuslugi, MAX, Ozon, Wildberries, Yandex, banks, etc." -> R.string.extra_1024
+        "WeChat, Alipay, Taobao, JD, Douyin, Baidu, banks, etc." -> R.string.extra_1025
+        "Snapp, Digikala, Divar, Rubika, Eitaa, Bale, banks, etc." -> R.string.extra_1026
+        "%s — no matching local apps installed." -> R.string.extra_1027
+        "%s — found on device: %d. Routes them directly outside VPN at the OS level." -> R.string.extra_1028
+        "All %d detected local apps are already excluded" -> R.string.extra_1029
+        "Switch to exclusions" -> R.string.extra_1030
+        "Add to exclusions (%d)" -> R.string.extra_1031
+        "Apply & reconnect" -> R.string.extra_1032
+        "Speed-test traffic budget exhausted. New samples after %s. You can raise the budget in balancer settings." -> R.string.extra_1033
+        "Up to 10 nodes · up to 6 Mbps samples per refresh within the traffic budget" -> R.string.extra_1034
+        "No recently verified servers. Tap Refresh list." -> R.string.extra_1035
+        "Exit IP: " -> R.string.extra_1036
+        "Exit IP country unknown" -> R.string.extra_1037
+        "Personal server" -> R.string.extra_1038
+        "Unnamed subscription" -> R.string.extra_1039
+        "Ping OK · no Mbps" -> R.string.extra_1040
+        "Mbps not measured" -> R.string.extra_1041
+        "\"%s\": Error (%s unavailable)" -> R.string.extra_1042
+        "Jump to active server" -> R.string.extra_1043
+        "Select to delete" -> R.string.extra_1044
+        "Disable server" -> R.string.extra_1045
+        "Enable server" -> R.string.extra_1046
+        "Ping" -> R.string.extra_1047
+        "Unstar" -> R.string.extra_1048
+        "Favorite" -> R.string.extra_1049
+        "Remove from favorites" -> R.string.extra_1050
+        "Add to favorites" -> R.string.extra_1051
+        "Folders selected: %d" -> R.string.extra_1052
+        "Clear all" -> R.string.extra_1053
+        "Disable" -> R.string.extra_1054
+        "Enable" -> R.string.extra_1055
+        "Delete selected folders?" -> R.string.extra_1056
+        "%d folders and their servers will be deleted." -> R.string.extra_1057
+        "Deleted: %s" -> R.string.extra_1058
+        "Undo" -> R.string.extra_1059
+        "Select folders" -> R.string.extra_1060
+        "Alive only (%d)" -> R.string.extra_1061
+        "Restored %d preset nodes" -> R.string.extra_1062
+        "Delete server?" -> R.string.extra_1063
+        "Delete selected servers?" -> R.string.extra_1064
+        "%d personal servers will be deleted. This action cannot be undone." -> R.string.extra_1065
+        "Deleted servers: %d" -> R.string.extra_1066
+        "Used: %s · Unlimited" -> R.string.extra_1067
+        "Selected: %d of %d" -> R.string.extra_1068
+        "Telegram channel @splatevpn" -> R.string.extra_1069
+        "News, releases, guides and support" -> R.string.extra_1070
+        "Cyberpunk" -> R.string.extra_1071
+        "Interactive Tour" -> R.string.extra_1072
+        "Connect when opening the app" -> R.string.extra_1073
+        "Start the selected VPN or Tor mode when entering the app" -> R.string.extra_1074
+        "Concurrent ping probes: %d" -> R.string.extra_1075
+        "Fewer threads (2–4) avoid ISP/DPI throttling; more (8–16) check large lists faster." -> R.string.extra_1076
+        "Stream-One" -> R.string.extra_1077
+        "Stream-Up" -> R.string.extra_1078
+        "Packet-Up" -> R.string.extra_1079
+        "stream-one: single HTTP stream per connection." -> R.string.extra_1080
+        "stream-up: separate upload and download streams." -> R.string.extra_1081
+        "packet-up: packetized upload for strict proxies/CDN." -> R.string.extra_1082
+        "auto: Xray selects the best XHTTP transport mode automatically." -> R.string.extra_1083
+        "Temporarily paused while SOCKS5 AntiDPI (%s:%d) is active. Your settings will resume automatically when AntiDPI is turned off." -> R.string.extra_1084
+        "Automatic (Hotspot priority)" -> R.string.extra_1085
+        "%s (unavailable now)" -> R.string.extra_1086
+        "Copy password" -> R.string.extra_1087
+        "Active proxy" -> R.string.extra_1088
+        "Active · " -> R.string.extra_1089
+        "After VPN connects · " -> R.string.extra_1090
+        "New address detected (%s); proxy will rebind automatically." -> R.string.extra_1091
+        "Interface found (%s), but proxy is not bound yet. Tap Apply." -> R.string.extra_1092
+        "On iPhone/other device Wi-Fi settings (ⓘ), use the IP matching the Router subnet with HTTP port %d." -> R.string.extra_1093
+        "Official channel: new release announcements, guides and feedback." -> R.string.extra_1094
+        "Open @splatevpn in Telegram" -> R.string.extra_1095
+        "Support the project" -> R.string.extra_1096
+        "A voluntary donation helps develop SplateVPN. Thank you for your support!" -> R.string.extra_1097
+        "Donate via DonationAlerts" -> R.string.extra_1098
+        "Daily auto-backups (last 7 days kept)" -> R.string.extra_1099
+        "%d servers · %d subs" -> R.string.extra_1100
+        "Restore" -> R.string.extra_1101
+        "Personal servers" -> R.string.extra_1102
+        "Subscription" -> R.string.extra_1103
+        "SERVERS (%d)" -> R.string.extra_1104
+        "Add" -> R.string.extra_1105
+        "Stop" -> R.string.extra_1106
+        "Search server…" -> R.string.extra_1107
+        "No matching servers found" -> R.string.extra_1108
+        "No servers available yet" -> R.string.extra_1109
+        "Add server or subscription" -> R.string.extra_1110
+        "Nodes (%d) · active" -> R.string.extra_1111
+        "Nodes (%d)" -> R.string.extra_1112
+        "Actions" -> R.string.extra_1113
+        "%d servers will be deleted." -> R.string.extra_1114
+        "Rules: %d. Enabled automatically on import and applied when using a server from this subscription. You can turn them off anytime." -> R.string.extra_1115
+        "Rules: %d" -> R.string.extra_1116
+        "Arrows to move, OK to select, Back to return." -> R.string.extra_1117
+        "Logs & diagnostics" -> R.string.extra_1118
+        "Back to server list" -> R.string.extra_1119
+        "Testing ping…" -> R.string.extra_1120
+        "Test ping" -> R.string.extra_1121
+        "No servers yet. Receive servers and settings from your phone in Transfer settings or add a subscription." -> R.string.extra_1122
+        "Open Transfer settings" -> R.string.extra_1123
+        "Connect your phone and TV to the same Wi-Fi or Ethernet network. No TV camera is needed — show the QR on TV and scan it with your phone." -> R.string.extra_1124
+        "Upload" -> R.string.extra_1125
+        "External IP" -> R.string.extra_1126
+        "Interface mode" -> R.string.extra_1127
+        "Simple" -> R.string.extra_1128
+        "Pro" -> R.string.extra_1129
+        "Minimal interface: connect button, server picker, and basic protection." -> R.string.extra_1130
+        "Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics." -> R.string.extra_1131
+        "Open release on GitHub" -> R.string.extra_1132
+        "Release news on Telegram @splatevpn" -> R.string.extra_1133
+        "The update download is incomplete." -> R.string.extra_1134
+        "The downloaded file does not match the release." -> R.string.extra_1135
+        "Android could not read the update APK." -> R.string.extra_1136
+        "The APK is for a different app or version." -> R.string.extra_1137
+        "The APK signature does not match the installed app." -> R.string.extra_1138
+        "Checks DNS, HTTPS and reachability of ChatGPT, Gemini, Claude, Copilot and Perplexity. Selects the best overall provider." -> R.string.extra_1139
+        "Confirming top candidate" -> R.string.extra_1140
+        "Automatic check did not find a working SmartDNS on this route. Try SmartDNS via VPN, Anti-DPI, or choose a provider manually. Details below." -> R.string.extra_1141
+        "Applied %s · accessible: %d/%d" -> R.string.extra_1142
+        "Essentials" -> R.string.extra_1143
+        "Network & routing" -> R.string.extra_1144
+        "Tools & data" -> R.string.extra_1145
+        "System" -> R.string.extra_1146
+        "Automatic connection, subscriptions and permissions" -> R.string.extra_1147
+        "Choose which apps use VPN" -> R.string.extra_1148
+        "Notifications" -> R.string.extra_1149
+        "What to show when connected" -> R.string.extra_1150
+        "Privacy" -> R.string.extra_1151
+        "App lock and disguise" -> R.string.extra_1152
+        "Load balancing" -> R.string.extra_1153
+        "Server selection and fallback" -> R.string.extra_1154
+        "Themes, wallpaper, effects and language" -> R.string.extra_1155
+        "Kill Switch, IPv6, tracker categories and ad blocker" -> R.string.extra_1156
+        "Routing, general DNS, ping mode and concurrency" -> R.string.extra_1157
+        "Rules and routing" -> R.string.extra_1158
+        "Multi-Egress, WARP-out, AND/OR, domains, IPs and profiles" -> R.string.extra_1159
+        "Tor and bridges" -> R.string.extra_1160
+        "Bridges, GitHub subscriptions and node selection" -> R.string.extra_1161
+        "Proxy and VPN sharing" -> R.string.extra_1162
+        "TGWS, MTProto, AntiDPI, VPN + Tor, PAC and LAN" -> R.string.extra_1163
+        "Cloud link import, export and restore" -> R.string.extra_1164
+        "Transfer and sync" -> R.string.extra_1165
+        "Cloud backup, Android TV, Wi-Fi QR and WebDAV" -> R.string.extra_1166
+        "Event log, error reports and network checks" -> R.string.extra_1167
+        "XHTTP, FakeDNS/FakeIP, QUIC, fragment presets and Mux" -> R.string.extra_1168
+        "Core version, Telegram channel and updates" -> R.string.extra_1169
+        "Connection problems" -> R.string.extra_1170
+        "Backup and transfer" -> R.string.extra_1171
+        "Protection" -> R.string.extra_1172
+        "On app open and device restart" -> R.string.extra_1173
+        "Connect after a restart" -> R.string.extra_1174
+        "When to connect and how to pick a server" -> R.string.extra_1175
+        "Manual server selection" -> R.string.extra_1176
+        "Auto-select and warm standby" -> R.string.extra_1177
+        "Automatic server selection" -> R.string.extra_1178
+        "Ad blocking is on" -> R.string.extra_1179
+        "Ad blocking is off" -> R.string.extra_1180
+        "VPN sharing is on" -> R.string.extra_1181
+        "Save settings or move to another device" -> R.string.extra_1182
+        "Check the connection and investigate problems" -> R.string.extra_1183
+        "Opening the app and restarting the device are separate triggers. Turn both off to connect manually." -> R.string.extra_1184
+        "Warm standby can speed up switching when a server fails. Checking backup servers uses data and battery." -> R.string.extra_1185
+        "If filtering breaks a website, add an exception. Android controls blocking connections without VPN. If enabled, internet access stops when VPN drops." -> R.string.extra_1186
+        "DNS looks up a website’s address. If sites stop loading after a DNS change, restore the previous provider. Ping measures server response time." -> R.string.extra_1187
+        "MTU limits packet size. Mux combines streams in one connection. Change one option at a time and check connectivity. Some changes require reconnecting." -> R.string.extra_1188
+        "Rules select which sites use VPN. Multi-Egress lets different sites use different servers." -> R.string.extra_1189
+        "If one app fails, check Applications. If all sites fail, check the network and try another server. For frequent disconnects, check battery restrictions for SplateVPN." -> R.string.extra_1190
+        "Before changing the disguise, remember how to open the app. Keep your secret code safe." -> R.string.extra_1191
+        "Backups can include server access keys. Store them safely and check whether restoring merges or replaces existing data." -> R.string.extra_1192
+        "Bridges help when a direct connection to Tor is unavailable. Use trusted bridge sources." -> R.string.extra_1193
+        "Sharing lets other devices use your connection. Use a trusted network and check password protection." -> R.string.extra_1194
+        "These options apply to selected services. General DNS is under Network and DNS." -> R.string.extra_1195
+        "Android also controls notifications. Check app permissions if alerts are missing." -> R.string.extra_1196
+        "If the interface feels slow, turn off blur and animations. Your theme will be preserved." -> R.string.extra_1197
+        "Where to start" -> R.string.extra_1198
+        "How it works" -> R.string.extra_1199
+        "Start the selected VPN or Tor when opening the app." -> R.string.extra_1200
+        "Choose a server automatically" -> R.string.extra_1201
+        "The app picks a suitable server from your list." -> R.string.extra_1202
+        "Block ads" -> R.string.extra_1203
+        "Blocks some ads in apps and on websites." -> R.string.extra_1204
+        "Changed switches" -> R.string.extra_1205
+        "Restore previous values" -> R.string.extra_1206
+        "Changes this session" -> R.string.extra_1207
+        "Turn off" -> R.string.extra_1208
+        "Everyday controls. Switching modes keeps your settings." -> R.string.extra_1209
+        "All settings, including routing, DNS and Tor." -> R.string.extra_1210
+        "This section needs Pro mode. Your settings will be preserved." -> R.string.extra_1211
+        "Open in Pro" -> R.string.extra_1212
+        "Show less" -> R.string.extra_1213
+        "More options" -> R.string.extra_1214
+        "Favorites" -> R.string.extra_1215
+        "Connect after restart" -> R.string.extra_1216
+        "The app will try to connect when your device starts." -> R.string.extra_1217
+        "Block IPv6 connections" -> R.string.extra_1218
+        "Sites available only over IPv6 may stop opening." -> R.string.extra_1219
+        "Transfer to a phone or Android TV" -> R.string.extra_1220
+        "Enabled in Pro" -> R.string.extra_1221
+        else -> return if (resources.configuration.locales.get(0)?.language == "ru") ru else en
     }
     return resources.getString(id)
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,12 +22,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -41,7 +49,10 @@ import com.danieldk.splatevpn.data.isProtectedWtpn
 import com.danieldk.splatevpn.ui.MainViewModel
 import com.danieldk.splatevpn.ui.components.BalancerSettingsCard
 import com.danieldk.splatevpn.ui.components.DeviceTransferSettingsCard
+import com.danieldk.splatevpn.ui.components.LanRemoteControlCard
+import com.danieldk.splatevpn.ui.components.LocalSplateToast
 import com.danieldk.splatevpn.ui.components.LocalTvControls
+import com.danieldk.splatevpn.ui.components.SplateToastType
 import com.danieldk.splatevpn.ui.components.TorSettingsCard
 import com.danieldk.splatevpn.ui.components.TunnelHealthBanner
 import com.danieldk.splatevpn.ui.components.liquidGlass
@@ -51,9 +62,11 @@ import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import com.danieldk.splatevpn.ui.theme.localized
 import com.danieldk.splatevpn.vpn.VpnState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class TvPage { CONNECTION, SERVERS, APPS, TRANSFER, SETTINGS }
+private enum class TvServerFilter { ALL, ALIVE, FAVORITES }
 
 /** A remote-first Android TV layout with safe overscan, live telemetry, and DPAD focus management. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -72,30 +85,106 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
     val autoSelect by viewModel.isAutoSelect.collectAsState()
     val balancerPreferences by viewModel.balancerPreferences.collectAsState()
     val healthIssue by viewModel.tunnelHealthIssue.collectAsState()
-    val uploadSpeed by viewModel.uploadSpeed.collectAsState()
-    val downloadSpeed by viewModel.downloadSpeed.collectAsState()
     val countryFlag by viewModel.countryFlag.collectAsState()
     val countryName by viewModel.countryName.collectAsState()
     val currentIp by viewModel.currentIp.collectAsState()
     val isPinging by viewModel.isPinging.collectAsState()
+    val updateInfo by viewModel.updateInfo.collectAsState()
+    val tvSettings by viewModel.tvSettings.collectAsState()
+    val favoriteIds by viewModel.favoriteServerIds.collectAsState()
+    val failoverNotice by viewModel.lastFailoverNotice.collectAsState()
     val strings = LocalAppStrings.current
     val colors = LocalAppThemeColors.current
+    val toast = LocalSplateToast.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(TvPage.CONNECTION) }
     var settingsOpenRequest by rememberSaveable { mutableIntStateOf(0) }
     var settingsTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var advancedSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var fullAppsOpen by rememberSaveable { mutableStateOf(false) }
     var manageServers by rememberSaveable { mutableStateOf(false) }
+    var serverFilter by rememberSaveable { mutableStateOf(TvServerFilter.ALL) }
+    var sortByPing by rememberSaveable { mutableStateOf(true) }
     var quickServers by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val openUpdateDialogRequested by viewModel.openUpdateDialogRequested.collectAsState()
+    LaunchedEffect(openUpdateDialogRequested, updateInfo) {
+        if (openUpdateDialogRequested && updateInfo != null) {
+            showUpdateDialog = true
+            viewModel.consumeOpenUpdateDialogRequest()
+        }
+    }
+    var guestUnlocked by rememberSaveable { mutableStateOf(false) }
+    var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var lastInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var oledDimmed by remember { mutableStateOf(false) }
     var modeBusy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var offerBusy by remember { mutableStateOf(false) }
     var offerError by remember { mutableStateOf<String?>(null) }
     val connectFocus = remember { FocusRequester() }
-    val navConnectionFocus = remember { FocusRequester() }
+    val menuFocus = remember { TvPage.entries.associateWith { FocusRequester() } }
+    val navConnectionFocus = menuFocus.getValue(TvPage.CONNECTION)
+    var palette by remember { mutableStateOf(false) }
+    TvOnResume {
+        if (tvSettings.appMonitorEnabled) com.danieldk.splatevpn.vpn.TvAppMonitor.sync(context, true)
+    }
+    if (palette) TvPalette(viewModel) { palette = false }
     val inputModeManager = LocalInputModeManager.current
     val vpnActive = state != VpnState.DISCONNECTED && state != VpnState.FAILED
     val enabledNodes = remember(nodes, subscriptions, disabledIds) { nodes.filter(viewModel::isNodeEnabled) }
+    val filteredTvNodes = remember(enabledNodes, serverFilter, favoriteIds, sortByPing) {
+        val base = when (serverFilter) {
+            TvServerFilter.ALL -> enabledNodes
+            TvServerFilter.ALIVE -> enabledNodes.filter { it.ping > 0L }
+            TvServerFilter.FAVORITES -> enabledNodes.filter { it.id in favoriteIds }
+        }
+        if (sortByPing) base.sortedBy { if (it.ping > 0L) it.ping else Long.MAX_VALUE } else base
+    }
+
+    // Show subtle corner toast on TV when auto-balancer switches server.
+    LaunchedEffect(failoverNotice, tvSettings.showFailoverToasts) {
+        val msg = failoverNotice
+        if (!msg.isNullOrBlank()) {
+            if (tvSettings.showFailoverToasts) {
+                toast.show(msg, SplateToastType.INFO)
+            }
+            viewModel.clearFailoverNotice()
+        }
+    }
+
+    // OLED burn-in protection: dim static UI softly after 3 minutes of remote inactivity.
+    LaunchedEffect(tvSettings.oledIdleDimEnabled, lastInteractionMs) {
+        oledDimmed = false
+        if (tvSettings.oledIdleDimEnabled) {
+            delay(180_000L)
+            oledDimmed = true
+        }
+    }
+
+    // Keep TV screen awake during QR transfer, diagnostics, or update download.
+    val shouldKeepAwake = tvSettings.keepScreenOn && (page == TvPage.TRANSFER || showDiagnostics || showUpdateDialog)
+    DisposableEffect(shouldKeepAwake, context) {
+        val window = (context as? android.app.Activity)?.window
+        if (shouldKeepAwake) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            if (shouldKeepAwake) window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    fun requireGuestUnlockIfNeeded(action: () -> Unit) {
+        if (!tvSettings.isGuestLockEnabled || guestUnlocked) {
+            action()
+        } else {
+            pinError = null
+            pendingPinAction = action
+        }
+    }
 
     LaunchedEffect(connectFocus, inputModeManager, transferOfferPending) {
         if (transferOfferPending) return@LaunchedEffect
@@ -109,21 +198,42 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
         error = null
     }
 
-    BackHandler(enabled = page != TvPage.CONNECTION) {
-        page = TvPage.CONNECTION
-        scope.launch {
-            withFrameNanos { }
-            runCatching { navConnectionFocus.requestFocus() }
+    BackHandler(enabled = page == TvPage.CONNECTION) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressMs < 2_500L) {
+            (context as? android.app.Activity)?.finish()
+        } else {
+            lastBackPressMs = now
+            toast.show(
+                strings.localized("Нажмите «Назад» ещё раз для выхода", "Press Back again to exit"),
+                SplateToastType.INFO
+            )
         }
     }
-    BackHandler(enabled = page == TvPage.SERVERS && manageServers) {
-        manageServers = false
+    BackHandler(enabled = page != TvPage.CONNECTION) {
+        when {
+            page == TvPage.SETTINGS && advancedSettingsOpen -> advancedSettingsOpen = false
+            page == TvPage.APPS && fullAppsOpen -> fullAppsOpen = false
+            page == TvPage.SERVERS && manageServers -> manageServers = false
+            else -> {
+                page = TvPage.CONNECTION
+                scope.launch {
+                    withFrameNanos { }
+                    runCatching { navConnectionFocus.requestFocus() }
+                }
+            }
+        }
     }
 
-    fun openSettings(category: SettingsCategory? = null) {
-        settingsTarget = category?.name
-        settingsOpenRequest++
-        page = TvPage.SETTINGS
+    var openAntiDpi by remember { mutableStateOf(false) }
+    fun openSettings(category: SettingsCategory? = null, antiDpi: Boolean = false) {
+        requireGuestUnlockIfNeeded {
+            openAntiDpi = antiDpi
+            settingsTarget = category?.name
+            settingsOpenRequest++
+            advancedSettingsOpen = category != null
+            page = TvPage.SETTINGS
+        }
     }
 
     fun selectMode(useTor: Boolean) {
@@ -172,8 +282,41 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
         }
     }
 
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) {
+                    lastInteractionMs = System.currentTimeMillis()
+                    if (oledDimmed) oledDimmed = false
+                    when (event.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        android.view.KeyEvent.KEYCODE_PROG_GREEN -> {
+                            onToggleConnect()
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_MENU,
+                        android.view.KeyEvent.KEYCODE_PROG_YELLOW -> {
+                            quickServers = true
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_INFO,
+                        android.view.KeyEvent.KEYCODE_PROG_BLUE -> {
+                            showDiagnostics = true
+                            true
+                        }
+                        else -> false
+                    }
+                } else false
+            }
+    ) {
     Row(
-        Modifier.fillMaxSize().background(colors.background).padding(horizontal = 36.dp, vertical = 26.dp)
+        Modifier.fillMaxSize()
+            .padding(
+                horizontal = (12 + tvSettings.overscanHorizontalDp).dp,
+                vertical = (10 + tvSettings.overscanVerticalDp).dp
+            )
             .testTag("tvMainScreen"),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
@@ -216,23 +359,40 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                destinations.forEach { (destination, label, icon) ->
+                destinations.forEachIndexed { index, (destination, label, icon) ->
                     TvActionButton(
                         label = label,
                         onClick = {
                             if (destination == TvPage.SETTINGS) openSettings() else page = destination
                             if (destination == TvPage.SERVERS) manageServers = false
+                            if (destination == TvPage.APPS) fullAppsOpen = false
                         },
-                        modifier = if (destination == TvPage.CONNECTION) Modifier.focusRequester(navConnectionFocus) else Modifier,
+                        modifier = Modifier.focusRequester(menuFocus.getValue(destination)).focusProperties {
+                            destinations.getOrNull(index - 1)?.let { up = menuFocus.getValue(it.first) }
+                            destinations.getOrNull(index + 1)?.let { down = menuFocus.getValue(it.first) }
+                        },
                         selected = page == destination,
                         tag = "tvPage:${destination.name}",
                         icon = icon
                     )
                 }
+                TvActionButton(strings.localized("Темы", "Themes"), {
+                    requireGuestUnlockIfNeeded { palette = true }
+                }, tag = "tvPalette", icon = Icons.Default.Palette)
+                updateInfo?.let { info ->
+                    TvActionButton(
+                        label = strings.localized("Обновление v${info.version}", "Update v${info.version}"),
+                        subtitle = strings.localized("Нажмите OK для установки", "Press OK to install"),
+                        onClick = { showUpdateDialog = true },
+                        selected = true,
+                        tag = "tvRailUpdate",
+                        icon = Icons.Default.SystemUpdate
+                    )
+                }
             }
             Text(
-                strings.localized("Стрелки — выбор, OK — действие, Назад — возврат.", "Arrows to move, OK to select, Back to return."),
-                color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp
+                strings.localized("Стрелки — выбор · OK — действие · Play — VPN · Menu — сервер · Info — статус", "Arrows: move · OK: select · Play: VPN · Menu: server · Info: status"),
+                color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp
             )
         }
 
@@ -254,6 +414,19 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
             }
             when (page) {
                 TvPage.CONNECTION -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    updateInfo?.let { info ->
+                        item(key = "tv_update_banner") {
+                            TvActionButton(
+                                label = strings.localized("Доступно обновление SplateVPN v${info.version}", "Update available: SplateVPN v${info.version}"),
+                                subtitle = strings.localized("Нажмите OK, чтобы скачать и установить обновление на телевизор", "Press OK to download and install the update on TV"),
+                                onClick = { showUpdateDialog = true },
+                                selected = true,
+                                prominent = false,
+                                tag = "tvUpdateBanner",
+                                icon = Icons.Default.SystemUpdateAlt
+                            )
+                        }
+                    }
                     item(key = "connection") {
                         TvConnectionControls(
                             state = state,
@@ -268,10 +441,39 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                             connectFocusRequester = connectFocus
                         )
                     }
+                    item(key = "quickRow1") {
+                        val (_, antiDpi) = rememberTvAntiDpiStatus(viewModel)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TvActionButton(
+                                label = strings.localized("Выбрать сервер", "Choose a server"),
+                                onClick = { quickServers = true },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvChooseServer",
+                                icon = Icons.Default.Dns
+                            )
+                            TvActionButton(
+                                label = "Anti-DPI",
+                                onClick = { openSettings(antiDpi = true) },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvQuickAntiDpi",
+                                subtitle = antiDpi.label(strings),
+                                subtitleColor = antiDpi.color(colors),
+                                selected = antiDpi.running,
+                                icon = Icons.Default.Shield
+                            )
+                            TvActionButton(
+                                label = strings.localized("Сеть и DNS", "Network and DNS"),
+                                onClick = { openSettings(SettingsCategory.NETWORK) },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvNetworkSettings",
+                                icon = Icons.Default.Public
+                            )
+                        }
+                    }
                     if (state == VpnState.CONNECTED) item(key = "telemetry") {
                         TvTelemetryStrip(
-                            downloadSpeed = downloadSpeed,
-                            uploadSpeed = uploadSpeed,
+                            downloadSpeedFlow = viewModel.downloadSpeed,
+                            uploadSpeedFlow = viewModel.uploadSpeed,
                             countryFlag = countryFlag,
                             countryName = countryName,
                             currentIp = currentIp,
@@ -287,24 +489,6 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                     if (!tor.enabled) item(key = "balancer") {
                         TvBalancerControls(autoSelect, balancerPreferences, viewModel::setAutoSelect, viewModel::setBalancerPreferences)
                     }
-                    item(key = "quickRow1") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TvActionButton(
-                                label = strings.localized("Выбрать сервер", "Choose a server"),
-                                onClick = { quickServers = true },
-                                modifier = Modifier.weight(1f),
-                                tag = "tvChooseServer",
-                                icon = Icons.Default.Dns
-                            )
-                            TvActionButton(
-                                label = strings.localized("Сеть и DNS", "Network and DNS"),
-                                onClick = { openSettings(SettingsCategory.NETWORK) },
-                                modifier = Modifier.weight(1f),
-                                tag = "tvNetworkSettings",
-                                icon = Icons.Default.Public
-                            )
-                        }
-                    }
                     item(key = "quickRow2") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvActionButton(
@@ -316,7 +500,7 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                             )
                             TvActionButton(
                                 label = strings.localized("Журнал и диагностика", "Logs & diagnostics"),
-                                onClick = { showLogs = true },
+                                onClick = { showDiagnostics = true },
                                 modifier = Modifier.weight(1f),
                                 tag = "tvLogs",
                                 icon = Icons.Default.Terminal
@@ -348,7 +532,7 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvActionButton(
                                 label = strings.tabNodes + " · " + strings.localized("Подписки", "Subscriptions"),
-                                onClick = { manageServers = true },
+                                onClick = { requireGuestUnlockIfNeeded { manageServers = true } },
                                 modifier = Modifier.weight(1f),
                                 tag = "tvManageServers",
                                 icon = Icons.Default.Settings
@@ -364,6 +548,39 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                                     icon = Icons.Default.Speed
                                 )
                             }
+                        }
+                    }
+                    if (!browsingTor && enabledNodes.isNotEmpty()) item(key = "serversFilters") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvActionButton(
+                                label = strings.localized("Все (${enabledNodes.size})", "All (${enabledNodes.size})"),
+                                selected = serverFilter == TvServerFilter.ALL,
+                                onClick = { serverFilter = TvServerFilter.ALL },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvFilterAll"
+                            )
+                            TvActionButton(
+                                label = strings.localized("Живые", "Alive"),
+                                selected = serverFilter == TvServerFilter.ALIVE,
+                                onClick = { serverFilter = TvServerFilter.ALIVE },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvFilterAlive"
+                            )
+                            TvActionButton(
+                                label = strings.localized("Избранные", "Favorites"),
+                                selected = serverFilter == TvServerFilter.FAVORITES,
+                                onClick = { serverFilter = TvServerFilter.FAVORITES },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvFilterFav"
+                            )
+                            TvActionButton(
+                                label = if (sortByPing) strings.localized("По пингу", "By ping") else strings.localized("По порядку", "Default"),
+                                selected = sortByPing,
+                                onClick = { sortByPing = !sortByPing },
+                                modifier = Modifier.weight(1f),
+                                tag = "tvSortPing",
+                                icon = Icons.AutoMirrored.Filled.Sort
+                            )
                         }
                     }
                     if (browsingTor) item(key = "torCard") {
@@ -387,7 +604,7 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                             )
                         }
                     }
-                    if (!browsingTor) items(enabledNodes, key = { it.id }) { node ->
+                    if (!browsingTor) items(filteredTvNodes, key = { it.id }) { node ->
                         val pingLabel = when {
                             node.ping > 0L -> "${node.ping} ms"
                             node.ping < 0L -> strings.localized("Недоступен", "Failed")
@@ -430,29 +647,93 @@ fun TvMainScreen(viewModel: MainViewModel, onToggleConnect: () -> Unit) {
                             "Connect your phone and TV to the same Wi-Fi or Ethernet network. No TV camera is needed — show the QR on TV and scan it with your phone."), color = colors.textSecondary, fontSize = 17.sp)
                     }
                     item { DeviceTransferSettingsCard(viewModel.deviceTransferManager, viewModel.webDavSyncManager, vpnActive) }
+                    item { LanRemoteControlCard(viewModel) }
                 }
-                TvPage.APPS -> PerAppScreen(viewModel)
-                TvPage.SETTINGS -> SettingsScreen(viewModel, settingsOpenRequest, settingsTarget)
+                TvPage.APPS -> if (fullAppsOpen) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvActionButton(
+                            label = strings.localized("Назад к пресетам ТВ", "Back to TV presets"),
+                            onClick = { fullAppsOpen = false },
+                            tag = "tvBackToTvApps",
+                            icon = Icons.AutoMirrored.Filled.ArrowBack
+                        )
+                        Box(Modifier.weight(1f)) { PerAppScreen(viewModel) }
+                    }
+                } else {
+                    TvNativeAppsScreen(viewModel, onOpenFullPerApp = { fullAppsOpen = true })
+                }
+                TvPage.SETTINGS -> if (advancedSettingsOpen) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvActionButton(
+                            label = strings.localized("Назад к настройкам телевизора", "Back to TV settings"),
+                            onClick = { advancedSettingsOpen = false },
+                            tag = "tvBackToTvSettings",
+                            icon = Icons.AutoMirrored.Filled.ArrowBack
+                        )
+                        Box(Modifier.weight(1f)) { SettingsScreen(viewModel, settingsOpenRequest, settingsTarget) }
+                    }
+                } else {
+                    TvDedicatedSettingsPanel(
+                        viewModel = viewModel,
+                        onOpenAdvancedSettings = { advancedSettingsOpen = true },
+                        openAntiDpi = openAntiDpi,
+                        onOpenWebRemote = { page = TvPage.TRANSFER }
+                    )
+                }
             }
         }
     }
+    if (oledDimmed) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+    }
+    }
     if (quickServers) QuickServerPickerDialog(viewModel, { quickServers = false }, {
-        quickServers = false; manageServers = true; page = TvPage.SERVERS
+        quickServers = false; requireGuestUnlockIfNeeded { manageServers = true; page = TvPage.SERVERS }
     })
+    if (showDiagnostics) TvCompactDiagnosticsDialog(
+        viewModel = viewModel,
+        onOpenFullLogs = { showDiagnostics = false; showLogs = true },
+        onDismiss = { showDiagnostics = false }
+    )
     if (showLogs) LogsDialog(viewModel = viewModel, onDismiss = { showLogs = false })
+    updateInfo?.let { info ->
+        if (showUpdateDialog) {
+            UpdateDialog(viewModel = viewModel, updateInfo = info, onDismiss = { showUpdateDialog = false })
+        }
+    }
+    pendingPinAction?.let { action ->
+        TvGuestPinDialog(
+            title = strings.localized("Гостевой замок", "Guest lock"),
+            subtitle = strings.localized("Введите 4 стрелки пульта для доступа к настройкам", "Enter your 4-arrow remote code to unlock"),
+            errorText = pinError,
+            onConfirm = { seq ->
+                if (viewModel.tvPreferences.verifyGuestPin(seq)) {
+                    guestUnlocked = true
+                    pendingPinAction = null
+                    pinError = null
+                    action()
+                } else {
+                    pinError = strings.localized("Неверная комбинация стрелок", "Wrong arrow sequence")
+                }
+            },
+            onDismiss = { pendingPinAction = null; pinError = null }
+        )
+    }
     if (transferOfferPending) TvTransferOfferDialog(offerBusy, offerError,
         onReceive = { finishTransferOffer(true) }, onLater = { finishTransferOffer(false) })
 }
 
 @Composable
 private fun TvTelemetryStrip(
-    downloadSpeed: String,
-    uploadSpeed: String,
+    downloadSpeedFlow: kotlinx.coroutines.flow.StateFlow<String>,
+    uploadSpeedFlow: kotlinx.coroutines.flow.StateFlow<String>,
     countryFlag: String,
     countryName: String,
     currentIp: String,
     onRefreshIp: () -> Unit
 ) {
+    val downloadSpeed by downloadSpeedFlow.collectAsState()
+    val uploadSpeed by uploadSpeedFlow.collectAsState()
     val strings = LocalAppStrings.current
     val colors = LocalAppThemeColors.current
     Row(
@@ -590,7 +871,8 @@ internal fun TvActionButton(
     prominent: Boolean = false,
     icon: ImageVector? = null,
     trailingText: String? = null,
-    trailingColor: Color? = null
+    trailingColor: Color? = null,
+    subtitleColor: Color? = null
 ) {
     val colors = LocalAppThemeColors.current
     val tvControls = LocalTvControls.current
@@ -646,7 +928,7 @@ internal fun TvActionButton(
                     overflow = TextOverflow.Ellipsis
                 )
                 subtitle?.let {
-                    Text(it, color = colors.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(it, color = subtitleColor ?: colors.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             trailingText?.let {

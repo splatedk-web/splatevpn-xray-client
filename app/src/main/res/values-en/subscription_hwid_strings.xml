@@ -4,4 +4,17 @@
     <string name="subscription_hwid_hint">Send this installation’s ID to this subscription only. No IMEI or MAC address. Reinstalling or clearing app data creates a new ID and may require the provider to reset a device slot.</string>
     <string name="subscription_hwid_required">This subscription requires HWID. Enable device binding in its settings and update again.</string>
     <string name="subscription_hwid_device_limit">The subscription’s device limit has been reached. Ask the provider to remove an unused device. Your saved servers have been kept.</string>
+    <string name="subscription_hwid_profile_title">Device identity</string>
+    <string name="subscription_hwid_profile_reset">Reset</string>
+    <string name="subscription_hwid_field_id">HWID (X-HWID)</string>
+    <string name="subscription_hwid_field_os">OS (X-Device-OS)</string>
+    <string name="subscription_hwid_field_os_ver">OS version (X-Ver-OS)</string>
+    <string name="subscription_hwid_field_model">Model (X-Device-Model)</string>
+    <string name="subscription_hwid_original_hint">Original: %s</string>
+    <string name="subscription_hwid_default_note">Original HWID for this subscription</string>
+    <string name="subscription_hwid_copy">Copy HWID</string>
+    <string name="subscription_hwid_copied">HWID copied</string>
+    <string name="subscription_hwid_randomize">Generate random HWID</string>
+    <string name="subscription_hwid_invalid_id">4–128 printable ASCII characters without spaces</string>
+    <string name="subscription_hwid_invalid_header">1–64 printable ASCII characters</string>
 </resources>

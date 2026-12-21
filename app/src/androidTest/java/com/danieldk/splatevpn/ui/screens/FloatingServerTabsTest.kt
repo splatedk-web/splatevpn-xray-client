@@ -45,17 +45,17 @@ class FloatingServerTabsTest {
                 }
             }
         }
-        assertLabelsAndCountsCentered(listOf("Узлы", "Подписки", "Личные"), listOf("536", "5/5", "9"))
+        assertLabelsAndCountsCentered(listOf("Узлы", "Личные"), listOf("536", "9"))
         save("servers-tabs-alignment-ru.png", compose.onNodeWithTag("alignmentHeader").captureToImage().asAndroidBitmap())
     }
 
-    @Test fun scrollingContentReachesBehindTheHeaderInsteadOfAClippedRectangle() {
+    @Test fun scrolledRowsKeepClearOfThePinnedHeader() {
         compose.setContent {
             SplateVPNTheme(languageSetting = "en") {
                 CompositionLocalProvider(LocalGlassBlurEnabled provides false) {
                     FloatingServerListPanel(Modifier.width(300.dp).height(280.dp).background(Color.Black).testTag("panel"),
-                        header = { Box(Modifier.fillMaxWidth().height(64.dp)) }) { inset ->
-                        LazyColumn(Modifier.fillMaxSize().testTag("underlayList"), contentPadding = PaddingValues(top = inset)) {
+                        header = { Box(Modifier.fillMaxWidth().height(64.dp)) }) {
+                        LazyColumn(Modifier.fillMaxSize().testTag("underlayList")) {
                             items((0..19).toList()) { index ->
                                 Box(Modifier.fillMaxWidth().height(60.dp).background(Color(0xFF22CC66)).testTag("row:$index"))
                             }
@@ -66,17 +66,18 @@ class FloatingServerTabsTest {
         }
         val first = compose.onNodeWithTag("panel").captureToImage()
         val initialPixel = first.toPixelMap()[first.width / 2, first.height / 12]
-        assertTrue("The first item starts below the floating header", initialPixel.green < .1f)
+        assertTrue("The first item starts below the pinned header", initialPixel.green < .1f)
         compose.onNodeWithTag("underlayList").performTouchInput { swipeUp() }
         compose.waitForIdle()
         val scrolled = compose.onNodeWithTag("panel").captureToImage()
         val behindHeader = scrolled.toPixelMap()[scrolled.width / 2, scrolled.height / 12]
-        assertTrue("Scrolled rows must occupy the area behind the header", behindHeader.green > .6f)
-        save("servers-overlay-underlay-qa.png", scrolled.asAndroidBitmap())
+        assertTrue("Scrolled rows still leave the header clear", behindHeader.green < .1f)
+        assertTrue("List content should still be visible below the header", scrolled.toPixelMap()[scrolled.width / 2, scrolled.height / 2].green > .6f)
+        save("servers-pinned-header-qa.png", scrolled.asAndroidBitmap())
     }
 
     @Test fun enlargedTextFitsInsideTheCapsuleAndReducedMotionStillSelectsImmediately() {
-        val mode = mutableStateOf(NodeViewMode.SUBSCRIPTIONS)
+        val mode = mutableStateOf(NodeViewMode.ALL)
         compose.setContent {
             SplateVPNTheme(languageSetting = "en") {
                 val deviceDensity = LocalDensity.current.density
@@ -86,8 +87,8 @@ class FloatingServerTabsTest {
                     LocalUiPerformanceSettings provides UiPerformanceSettings(animationsEnabled = false)
                 ) {
                     FloatingServerListPanel(Modifier.width(300.dp).height(280.dp).background(Color(0xFF05151E)).testTag("panel"),
-                        header = { ServerCategoryTabs(mode.value, 1909, 6, 6, 0) { mode.value = it } }) { inset ->
-                        LazyColumn(Modifier.fillMaxSize().testTag("underlayList"), contentPadding = PaddingValues(top = inset)) {
+                        header = { ServerCategoryTabs(mode.value, 1909, 6, 6, 0) { mode.value = it } }) {
+                        LazyColumn(Modifier.fillMaxSize().testTag("underlayList")) {
                             items((0..19).toList()) { index ->
                                 Box(Modifier.fillMaxWidth().height(60.dp).background(Color(0xFF244B5B)).testTag("row:$index"))
                             }
@@ -100,13 +101,17 @@ class FloatingServerTabsTest {
         val capsule = compose.onNodeWithTag("categoryCapsule").fetchSemanticsNode().boundsInRoot
         assertTrue(capsule.top >= header.top)
         assertTrue(capsule.bottom <= header.bottom)
-        assertLabelsAndCountsCentered(listOf("Nodes", "Subscriptions", "Personal"), listOf("1909", "6/6", "0"))
-        compose.onNodeWithText("6/6", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("Subscriptions", useUnmergedTree = true)
+        assertLabelsAndCountsCentered(listOf("Nodes", "Personal"), listOf("1909", "0"))
+        compose.onNodeWithText("1909", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Nodes", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                 val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                 assertTrue(action(layouts))
-                assertFalse("At 130% text scale the category label must remain readable", layouts.single().hasVisualOverflow)
+                val layout = layouts.single()
+                val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+                val lineSpan = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+                assertFalse("At 130% text scale the category label must remain readable", layout.didOverflowHeight || ellipsized)
+                assertTrue("At 130% text scale the category label must fit its measured width", lineSpan <= layout.size.width + 1f)
             }
         val row = compose.onNodeWithTag("row:0").fetchSemanticsNode().boundsInRoot
         assertTrue("The initial row remains clear of the capsule", row.top > header.bottom)
@@ -121,7 +126,7 @@ class FloatingServerTabsTest {
     }
 
     private fun assertLabelsAndCountsCentered(labels: List<String>, counts: List<String>) {
-        val modes = listOf(NodeViewMode.ALL, NodeViewMode.SUBSCRIPTIONS, NodeViewMode.PERSONAL)
+        val modes = listOf(NodeViewMode.ALL, NodeViewMode.PERSONAL)
         var countCenterY: Float? = null
         modes.indices.forEach { index ->
             val segment = compose.onNodeWithTag("serverCategory:${modes[index].name}")

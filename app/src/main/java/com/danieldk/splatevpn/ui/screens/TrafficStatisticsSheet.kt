@@ -7,7 +7,7 @@ import com.danieldk.splatevpn.ui.components.SplateIconButton as IconButton
 
 import com.danieldk.splatevpn.ui.components.SplateAlertDialog as AlertDialog
 
-import androidx.compose.animation.AnimatedContent
+import com.danieldk.splatevpn.ui.components.RollingCounterText
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danieldk.splatevpn.data.TrafficDay
+import com.danieldk.splatevpn.data.TrafficDetails
 import com.danieldk.splatevpn.ui.components.liquidGlass
 import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import kotlinx.coroutines.delay
@@ -54,13 +55,15 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit, onDismiss: () -> Unit) {
+internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit, onDismiss: () -> Unit,
+    details: TrafficDetails? = null, onDetails: (Boolean) -> Unit = {}) {
     val text = toolsText()
     val colors = LocalAppThemeColors.current
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); delay(30_000) } }
     var anchorEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     var selectedEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var week by rememberSaveable { mutableStateOf(false) }
     var month by rememberSaveable { mutableStateOf(false) }
     var metric by rememberSaveable { mutableStateOf("all") }
     var confirmClear by remember { mutableStateOf(false) }
@@ -75,7 +78,7 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
     }
     val chartDays = chartDates.map { history[it] ?: TrafficDay(it) }
     val totals = if (month) days.filter { it.date.year == anchor.year && it.date.month == anchor.month }
-        else listOfNotNull(history[selected])
+        else if (week) chartDates.mapNotNull(history::get) else listOfNotNull(history[selected])
     val rx = totals.sumOf { it.rx }
     val tx = totals.sumOf { it.tx }
     val timeMs = totals.sumOf { it.connectedMs }
@@ -86,21 +89,22 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
 
     ToolsSheet(text("Статистика трафика", "Traffic statistics"), onDismiss) {
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PeriodChip(text("День", "Day"), !month, Modifier.weight(1f)) { month = false; navigate(selected.coerceAtMost(today)) }
-            PeriodChip(text("Месяц", "Month"), month, Modifier.weight(1f)) { month = true; navigate(selected) }
+            PeriodChip(text("День", "Day"), !month && !week, Modifier.weight(1f)) { week = false; month = false; navigate(selected.coerceAtMost(today)) }
+            PeriodChip(text("Неделя", "Week"), week, Modifier.weight(1f)) { week = true; month = false; navigate(selected) }
+            PeriodChip(text("Месяц", "Month"), month, Modifier.weight(1f)) { week = false; month = true; navigate(selected) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { navigate(if (month) monthStart.minusMonths(1) else selected.minusDays(1)) }) {
+            IconButton(onClick = { navigate(if (month) monthStart.minusMonths(1) else if (week) anchor.minusWeeks(1) else selected.minusDays(1)) }) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, text("Предыдущий период", "Previous period"), tint = colors.textPrimary)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text((if (month) anchor.format(monthFormat) else selected.format(dayFormat)).replaceFirstChar { it.titlecase(text.locale) },
+                Text((if (month) anchor.format(monthFormat) else if (week) chartDates.first().format(DateTimeFormatter.ofPattern("d MMM", text.locale)) + " – " + anchor.format(dayFormat) else selected.format(dayFormat)).replaceFirstChar { it.titlecase(text.locale) },
                     color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2)
-                Text(if (month) text("Итоги месяца", "Monthly totals") else text("Итоги дня", "Daily totals"), color = colors.textSecondary, fontSize = 11.sp)
+                Text(if (month) text("Итоги месяца", "Monthly totals") else if (week) text("Итоги недели", "Weekly totals") else text("Итоги дня", "Daily totals"), color = colors.textSecondary, fontSize = 11.sp)
             }
-            IconButton(enabled = if (month) monthStart < today.withDayOfMonth(1) else selected < today,
-                onClick = { navigate(if (month) monthStart.plusMonths(1) else selected.plusDays(1)) }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, text("Следующий период", "Next period"), tint = colors.textPrimary.copy(alpha = if ((if (month) monthStart < today.withDayOfMonth(1) else selected < today)) 1f else 0.3f))
+            IconButton(enabled = if (month) monthStart < today.withDayOfMonth(1) else if (week) anchor < today else selected < today,
+                onClick = { navigate(if (month) monthStart.plusMonths(1) else if (week) anchor.plusWeeks(1).coerceAtMost(today) else selected.plusDays(1)) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, text("Следующий период", "Next period"), tint = colors.textPrimary.copy(alpha = if ((if (month) monthStart < today.withDayOfMonth(1) else if (week) anchor < today else selected < today)) 1f else 0.3f))
             }
             IconButton(onClick = { showCalendar = true }) {
                 Icon(Icons.Default.CalendarMonth, text("Выбрать дату", "Choose date"), tint = colors.accentCyan)
@@ -108,9 +112,7 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
         }
         Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, accentBorder = colors.accentCyan).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text("Всего трафика", "Total traffic"), color = colors.textSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 0.1.sp)
-            AnimatedContent(targetState = trafficBytes(rx + tx), label = "traffic_total") { amount ->
-                Text(amount, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 32.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
-            }
+            RollingCounterText(trafficBytes(rx + tx), color = colors.textPrimary, fontSize = 32.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Schedule, contentDescription = null, tint = colors.accentCyan, modifier = Modifier.size(15.dp))
                 Text(text("Подключение: ", "Connected: ") + duration(timeMs), color = colors.textSecondary, fontSize = 12.sp)
@@ -165,6 +167,11 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
                 Text(text("Подключение: ", "Connected: ") + duration(day.connectedMs), color = colors.textSecondary, fontSize = 12.sp)
             }
         }
+        if (details != null) {
+            val first = if (month || week) chartDates.first() else selected
+            val last = if (month || week) chartDates.last() else selected
+            TrafficBreakdown(details, first, last, onDetails, days.isEmpty())
+        }
         if (totals.isEmpty()) {
             Text(text("За этот период данных пока нет. Статистика появится после подключения VPN.", "No data for this period yet. Statistics appear after connecting VPN."), color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
         }
@@ -175,11 +182,30 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
         Text(text("Трафик VPN-интерфейса, включая прямые маршруты внутри него. История хранится 400 дней и собирается с этой версии. При аварийном завершении последние 15 секунд могут не сохраниться.",
             "VPN interface traffic, including its direct routes. History is retained for 400 days and starts with this version. A crash may lose the last 15 seconds."), color = colors.textSecondary, fontSize = 11.sp, lineHeight = 16.sp)
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-        title = { Text(text("Очистить статистику?", "Clear statistics?")) },
-        text = { Text(text("Вся история трафика и времени подключения будет удалена.", "All traffic and connection-time history will be deleted.")) },
-        confirmButton = { TextButton(onClick = { onClear(); confirmClear = false }) { Text(text("Удалить", "Delete")) } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(text("Отмена", "Cancel")) } })
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = {
+            com.danieldk.splatevpn.ui.components.SplateDialogHeader(
+                title = text("Очистить статистику?", "Clear statistics?"),
+                icon = Icons.Default.DeleteSweep,
+                accent = colors.accentCrimson
+            )
+        },
+        text = {
+            Text(
+                text = text("Вся история трафика и времени подключения будет удалена.", "All traffic and connection-time history will be deleted."),
+                color = colors.textSecondary,
+                fontSize = 13.sp
+            )
+        },
+        confirmButton = {
+            com.danieldk.splatevpn.ui.components.SplateButton(
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accentCrimson),
+                onClick = { onClear(); confirmClear = false }
+            ) { Text(text("Удалить", "Delete")) }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(text("Отмена", "Cancel")) } }
+    )
     if (showCalendar) {
         val state = rememberDatePickerState(initialSelectedDateMillis = selected.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
             selectableDates = object : SelectableDates {
@@ -198,10 +224,10 @@ internal fun TrafficStatisticsSheet(days: List<TrafficDay>, onClear: () -> Unit,
 }
 
 @Composable
-private fun PeriodChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PeriodChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = LocalAppThemeColors.current
     Box(modifier.liquidGlass(cornerRadius = 12, accentBorder = if (selected) colors.accentCyan else null,
-        backgroundColor = if (selected) colors.accentCyan.copy(alpha = 0.12f) else null)
+        tint = if (selected) colors.accentCyan.copy(alpha = 0.12f) else null)
         .tvFocusOutline().selectable(selected = selected, role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
         Text(label, color = if (selected) colors.accentCyan else colors.textSecondary, fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -216,7 +242,7 @@ private fun TrafficMetricCard(title: String, amount: String, icon: ImageVector, 
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
             Text(title, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(amount, color = accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RollingCounterText(amount, color = accent, fontSize = 18.sp)
     }
 }
 

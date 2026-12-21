@@ -71,7 +71,7 @@ class WebDavSyncManager @Inject constructor(
     private val store = AtomicFile(File(context.noBackupFilesDir, "webdav-credentials.json"))
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val client = com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().followRedirects(false).followSslRedirects(false)
         .proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     private var loaded = false
@@ -80,7 +80,7 @@ class WebDavSyncManager @Inject constructor(
     private fun revisionKey(url: String) = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
         .joinToString("") { "%02x".format(it) }
     private fun networkClient() = if (settingsManager.isSourceDownloadsViaVpn())
-        com.danieldk.splatevpn.vpn.LocalProxyAccess.client(client) else client
+        com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client) else client
     private fun rememberRevision(url: String, etag: String?) {
         val data = metadata()
         if (etag.isNullOrBlank() || etag.startsWith("W/")) data.remove(revisionKey(url))
@@ -89,13 +89,20 @@ class WebDavSyncManager @Inject constructor(
     }
     private suspend fun <T> sendRequest(client: OkHttpClient, request: Request, consume: (okhttp3.Response) -> T): T =
         suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
+            val call = client.newAsyncCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, error: java.io.IOException) { continuation.resumeWithException(error) }
+                override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    try { continuation.resume(response.use(consume)) }
-                    catch (error: Exception) { continuation.resumeWithException(error) }
+                    val result = try {
+                        response.use(consume)
+                    } catch (error: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(error)
+                        return
+                    }
+                    if (continuation.isActive) continuation.resume(result)
                 }
             })
         }

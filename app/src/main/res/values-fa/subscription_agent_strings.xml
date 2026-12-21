@@ -2,4 +2,8 @@
     <string name="subscription_agent_title">کلاینت اشتراک: %1$s</string>
     <string name="subscription_agent_auto">خودکار</string>
     <string name="subscription_agent_hint">User-Agent ارسال‌شده به این ارائه‌دهنده اشتراک را تغییر می‌دهد. HWID جداگانه کنترل می‌شود.</string>
+    <string name="subscription_agent_auto_resolved">انتخاب خودکار (آخرین): %1$s</string>
+    <string name="subscription_agent_auto_default">پیش‌فرض (خودکار): %1$s</string>
+    <string name="subscription_agent_auto_default_fallback">پیش‌فرض (خودکار): %1$s (جایگزین: %2$s)</string>
+    <string name="subscription_agent_header_preview">User-Agent: %1$s</string>
 </resources>

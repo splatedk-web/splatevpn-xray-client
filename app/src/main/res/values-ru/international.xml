@@ -43,7 +43,9 @@
     <string name="geodata_auto">Обновлять ежедневно в безлимитной сети</string>
     <string name="geodata_check">Проверить и обновить</string>
     <string name="geodata_rollback">Вернуть предыдущие базы</string>
-    <string name="geodata_failed">Обновление не удалось. Рабочие базы сохранены. Попробуйте через подключённый VPN.</string>
+    <string name="geodata_failed">Не удалось изменить базы маршрутизации. Рабочая версия сохранена.</string>
+    <string name="geodata_wifi_required">Подключитесь к Wi‑Fi для обновления баз маршрутизации.</string>
+    <string name="geodata_vpn_required">Подключите VPN для обновления баз с текущими настройками загрузки.</string>
     <string name="geodata_checked">Последняя проверка</string>
     <string name="routing_tools_title">Инструменты маршрутизации</string>
     <string name="network_profiles_title">Профили по типу сети</string>
@@ -81,8 +83,7 @@
     <string name="onboarding_connect">Завершить и подключиться</string>
     <string name="onboarding_backup">Выбрать резервную копию</string>
     <string name="onboarding_backup_selected">Копия выбрана. Данные будут объединены после подтверждения.</string>
-    <string name="source_access_title">Доступ к источникам и восстановление</string>
-    <string name="source_access_vpn">Загружать подписки и геобазы через подключённый VPN</string>
+    <string name="source_access_vpn">Подписки и базы через VPN</string>
     <string name="source_access_help">Нужен уже работающий VPN-сервер. Если VPN отключён, загрузка завершится ошибкой и не переключится на обычную сеть. Для первой подписки отключите эту опцию.</string>
     <string name="source_offline_help">Офлайн-восстановление: храните зашифрованную копию или QR конфигурации на другом устройстве. Импортируйте через серверы или резервные копии. Для зеркала измените URL источника вручную; приложение не подменяет провайдера незаметно. При ошибке TLS проверьте дату телефона и сертификат источника.</string>
     <string name="backup_confirm_password">Повторите пароль для экспорта</string>
@@ -95,6 +96,9 @@
     <string name="github_title">Открытый проект</string>
     <string name="github_description">Код приложения, новые версии и ваши идеи — на GitHub.</string>
     <string name="github_open">Открыть репозиторий</string>
+    <string name="website_title">Официальный сайт</string>
+    <string name="website_description">Официальные сборки, описание обновлений, инструкции и зеркала SplateVPN.</string>
+    <string name="website_open">Открыть spl-project.cyou</string>
     <string name="help_details">Как это работает</string>
     <string name="rules_sites">Правила сайтов</string>
     <string name="backup_encrypt_hint">Защитить экспортируемый файл паролем.</string>

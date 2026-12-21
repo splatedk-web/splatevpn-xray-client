@@ -48,7 +48,6 @@ class QuickSpeedRefreshNativeTest {
         try {
             settings.completeOnboarding("en", "ru", "global", false)
             settings.setInitializedPresetSubscriptions(true)
-            settings.setInitializedSponsorSubscription()
             settings.setAutoUpdateInterval("off")
             settings.setAutoConnectOnBoot(false)
             settings.setAutoSelectServer(false)

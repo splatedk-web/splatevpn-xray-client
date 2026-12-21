@@ -21,6 +21,8 @@ internal fun PageHeader(
     modifier: Modifier = Modifier,
     count: String? = null,
     countColor: Color = LocalAppThemeColors.current.accentCyan,
+    secondaryCount: String? = null,
+    secondaryCountColor: Color = LocalAppThemeColors.current.accentAmber,
     trailing: @Composable (() -> Unit)? = null
 ) {
     val colors = LocalAppThemeColors.current
@@ -33,6 +35,12 @@ internal fun PageHeader(
                     Text(count, color = countColor, fontSize = 12.sp, lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.background(countColor.copy(alpha = 0.13f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+                if (secondaryCount != null) {
+                    Text(secondaryCount, color = secondaryCountColor, fontSize = 12.sp, lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.background(secondaryCountColor.copy(alpha = 0.13f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }

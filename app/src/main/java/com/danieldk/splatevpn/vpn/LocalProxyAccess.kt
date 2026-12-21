@@ -48,28 +48,48 @@ object LocalProxyAccess {
         val credentials: LocalProxyCredentials?,
         val socksPort: Int,
         val dnsProbePort: Int?,
+        val dnsCheckCredentials: LocalProxyCredentials?,
         val alive: () -> Boolean
     )
+    private val ipv4Regex = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
     private val generations = java.util.concurrent.atomic.AtomicLong()
+    private val _generationFlow = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val generationFlow: kotlinx.coroutines.flow.StateFlow<Long> = _generationFlow
+    private val networkEpochs = java.util.concurrent.atomic.AtomicLong()
+    private val _networkEpochFlow = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val networkEpochFlow: kotlinx.coroutines.flow.StateFlow<Long> = _networkEpochFlow
     @Volatile private var runtime: Runtime? = null
     val active get() = runtime?.credentials
     val activeSocksPort: Int get() = runtime?.socksPort ?: SplateConstants.XRAY_SOCKS_PORT
     val activeDnsProbePort: Int get() = runtime?.dnsProbePort ?: SplateConstants.DNS_CHECK_SOCKS_PORT
+    val activeDnsCheckCredentials: LocalProxyCredentials? get() = runtime?.dnsCheckCredentials
     val isAvailable get() = runtime?.alive?.invoke() == true
+    internal fun notifyPhysicalNetworkChanged(): Long {
+        val next = networkEpochs.incrementAndGet()
+        _networkEpochFlow.value = next
+        return next
+    }
     @Synchronized internal fun publish(credentials: LocalProxyCredentials?, alive: () -> Boolean): Long =
-        publish(credentials, SplateConstants.XRAY_SOCKS_PORT, null, alive)
+        publish(credentials, SplateConstants.XRAY_SOCKS_PORT, null, null, alive)
 
     @Synchronized internal fun publish(
         credentials: LocalProxyCredentials?,
         socksPort: Int = SplateConstants.XRAY_SOCKS_PORT,
         dnsProbePort: Int? = null,
+        dnsCheckCredentials: LocalProxyCredentials? = null,
         alive: () -> Boolean = { true }
     ): Long {
         val token = generations.incrementAndGet()
-        runtime = Runtime(token, credentials, socksPort, dnsProbePort, alive)
+        runtime = Runtime(token, credentials, socksPort, dnsProbePort, dnsCheckCredentials, alive)
+        _generationFlow.value = token
         return token
     }
-    @Synchronized internal fun revoke(token: Long?) { if (token != null && runtime?.token == token) runtime = null }
+    @Synchronized internal fun revoke(token: Long?) {
+        if (token != null && runtime?.token == token) {
+            runtime = null
+            _generationFlow.value = generations.incrementAndGet()
+        }
+    }
     internal fun isOwnedPort(port: Int): Boolean {
         val current = runtime
         return port == SplateConstants.XRAY_SOCKS_PORT ||
@@ -81,7 +101,9 @@ object LocalProxyAccess {
     private class SocksTunnelSocket(
         private val proxyPort: Int,
         private val credentials: LocalProxyCredentials?,
-        private val requireRunningVpn: Boolean
+        private val requireRunningVpn: Boolean,
+        private val expectedOwner: Runtime?,
+        private val useDnsCheckCredentials: Boolean = false
     ) : Socket() {
         override fun connect(endpoint: SocketAddress?, timeout: Int) {
             val inet = endpoint as? InetSocketAddress ?: throw IOException("Unsupported address: $endpoint")
@@ -89,18 +111,26 @@ object LocalProxyAccess {
             val port = inet.port
             val timeoutMs = timeout.coerceAtLeast(1500)
             super.connect(InetSocketAddress(SplateConstants.XRAY_SOCKS_ADDRESS, proxyPort), timeoutMs)
-            negotiateSocks(this, credentials, host, port, timeoutMs, requireRunningVpn)
+            val previousTimeout = runCatching { soTimeout }.getOrDefault(0)
+            soTimeout = timeoutMs
+            try {
+                negotiateSocksInternal(this, credentials, host, port, timeoutMs, requireRunningVpn, expectedOwner, useDnsCheckCredentials)
+            } finally {
+                runCatching { soTimeout = previousTimeout }
+            }
         }
     }
 
     private class SocksTunnelSocketFactory(
         private val proxyPort: Int,
         private val credentials: LocalProxyCredentials?,
-        private val requireRunningVpn: Boolean
+        private val requireRunningVpn: Boolean,
+        private val expectedOwner: Runtime?,
+        private val useDnsCheckCredentials: Boolean = false
     ) : SocketFactory() {
-        override fun createSocket(): Socket = SocksTunnelSocket(proxyPort, credentials, requireRunningVpn)
+        override fun createSocket(): Socket = SocksTunnelSocket(proxyPort, credentials, requireRunningVpn, expectedOwner, useDnsCheckCredentials)
         override fun createSocket(host: String, port: Int): Socket {
-            val s = SocksTunnelSocket(proxyPort, credentials, requireRunningVpn)
+            val s = SocksTunnelSocket(proxyPort, credentials, requireRunningVpn, expectedOwner, useDnsCheckCredentials)
             s.connect(InetSocketAddress.createUnresolved(host, port), 10_000)
             return s
         }
@@ -150,12 +180,47 @@ object LocalProxyAccess {
                     return listOf(InetAddress.getByAddress(hostname, byteArrayOf(127, 0, 0, 1)))
                 }
             })
-            .socketFactory(SocksTunnelSocketFactory(port, effectiveCredentials, requireRunningVpn))
+            .socketFactory(SocksTunnelSocketFactory(port, effectiveCredentials, requireRunningVpn, owner))
             .addInterceptor { chain ->
                 if (requireRunningVpn && (runtime !== owner || owner?.alive?.invoke() != true)) throw IOException("VPN connection changed")
                 chain.proceed(chain.request())
             }
             .build()
+    }
+
+    /** OkHttp client configured for DNS provider checks via the single local SOCKS5 listener. */
+    fun dnsCheckSocksClient(base: OkHttpClient): OkHttpClient {
+        val owner = runtime ?: throw IOException("VPN must be connected for this request")
+        if (!owner.alive()) throw IOException("VPN must be connected for this request")
+        val useDnsCreds = owner.dnsCheckCredentials != null
+        val port = if (useDnsCreds) owner.socksPort else (owner.dnsProbePort ?: owner.socksPort)
+        val effectiveCredentials = if (useDnsCreds) owner.dnsCheckCredentials else owner.credentials
+        return base.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return listOf(InetAddress.getByAddress(hostname, byteArrayOf(127, 0, 0, 1)))
+                }
+            })
+            .socketFactory(SocksTunnelSocketFactory(port, effectiveCredentials, true, owner, useDnsCreds))
+            .addInterceptor { chain ->
+                if (runtime !== owner || !owner.alive()) throw IOException("VPN connection changed")
+                chain.proceed(chain.request())
+            }
+            .build()
+    }
+
+    /** RFC 1928 & RFC 1929 SOCKS5 CONNECT for TCP DNS provider checks via the active VPN runtime. */
+    internal fun connectDnsCheckSocks(socket: Socket, host: String, port: Int, timeoutMs: Int) {
+        require(port in 1..65535)
+        val owner = runtime ?: throw IOException("VPN must be connected for this request")
+        if (!owner.alive()) throw IOException("VPN must be connected for this request")
+        val useDnsCreds = owner.dnsCheckCredentials != null
+        val proxyPort = if (useDnsCreds) owner.socksPort else (owner.dnsProbePort ?: owner.socksPort)
+        val effectiveCredentials = if (useDnsCreds) owner.dnsCheckCredentials else owner.credentials
+        socket.soTimeout = timeoutMs
+        socket.connect(InetSocketAddress(SplateConstants.XRAY_SOCKS_ADDRESS, proxyPort), timeoutMs)
+        negotiateSocksInternal(socket, effectiveCredentials, host, port, timeoutMs, true, owner, useDnsCreds)
     }
 
     /** RFC 1928 & RFC 1929 authentication and SOCKS5 CONNECT, preserving remote DNS for tunnel checks. */
@@ -166,14 +231,35 @@ object LocalProxyAccess {
         if (owner != null && !owner.alive()) throw IOException("VPN must be connected for this request")
         socket.soTimeout = timeoutMs
         socket.connect(InetSocketAddress(SplateConstants.XRAY_SOCKS_ADDRESS, proxyPort), timeoutMs)
-        negotiateSocks(socket, credentials, host, port, timeoutMs, requireRunningVpn)
+        negotiateSocksInternal(socket, credentials, host, port, timeoutMs, requireRunningVpn, owner, false)
     }
 
-    internal fun negotiateSocks(socket: Socket, credentials: LocalProxyCredentials?,
-        host: String, port: Int, timeoutMs: Int, requireRunningVpn: Boolean) {
-        val owner = if (requireRunningVpn) runtime ?: throw IOException("VPN must be connected for this request") else null
+    internal fun negotiateSocks(
+        socket: Socket,
+        credentials: LocalProxyCredentials?,
+        host: String,
+        port: Int,
+        timeoutMs: Int,
+        requireRunningVpn: Boolean
+    ) = negotiateSocksInternal(socket, credentials, host, port, timeoutMs, requireRunningVpn, expectedOwner = null, useDnsCheckCredentials = false)
+
+    private fun negotiateSocksInternal(
+        socket: Socket,
+        credentials: LocalProxyCredentials?,
+        host: String,
+        port: Int,
+        timeoutMs: Int,
+        requireRunningVpn: Boolean,
+        expectedOwner: Runtime?,
+        useDnsCheckCredentials: Boolean = false
+    ) {
+        val owner = if (requireRunningVpn) {
+            (expectedOwner ?: runtime) ?: throw IOException("VPN must be connected for this request")
+        } else null
         if (requireRunningVpn && (runtime !== owner || owner?.alive?.invoke() != true)) throw IOException("VPN connection changed")
-        val access = if (owner != null) owner.credentials else credentials
+        val access = if (owner != null) {
+            if (useDnsCheckCredentials) owner.dnsCheckCredentials ?: owner.credentials else owner.credentials
+        } else credentials
         val output = socket.getOutputStream()
         val input = DataInputStream(socket.getInputStream())
         val methods = if (access != null) byteArrayOf(5, 1, 2) else byteArrayOf(5, 1, 0)
@@ -199,7 +285,7 @@ object LocalProxyAccess {
         } else if (selectedMethod != 0) {
             throw IOException("Local proxy rejected authentication method (selected: $selectedMethod)")
         }
-        val isIpv4 = host.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$"""))
+        val isIpv4 = host.matches(ipv4Regex)
         val requestBytes = if (isIpv4) {
             val parts = host.split('.').map { it.toInt() }
             if (parts.all { it in 0..255 }) {

@@ -1,5 +1,7 @@
 package com.danieldk.splatevpn.vpn
 
+import com.danieldk.splatevpn.data.withSessionPing
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,14 +17,26 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.danieldk.splatevpn.R
+import com.danieldk.splatevpn.data.ChainProxyConfig
+import com.danieldk.splatevpn.data.ChainProxyMode
+import com.danieldk.splatevpn.data.IGARECK_ACTIVATION_PENDING
+import com.danieldk.splatevpn.data.IGARECK_WIFI_REQUIRED
+import com.danieldk.splatevpn.data.IGARECK_DEBUGGING_OFF
+import com.danieldk.splatevpn.data.IGARECK_START_FAILED
+import com.danieldk.splatevpn.data.IGARECK_TUNING
+import com.danieldk.splatevpn.data.IgareckController
+import com.danieldk.splatevpn.data.IgareckPreparationException
+import com.danieldk.splatevpn.data.IgareckRuntime
 import androidx.core.app.NotificationCompat
 import android.app.PendingIntent
 import com.danieldk.splatevpn.MainActivity
 import com.danieldk.splatevpn.SplateConstants
 import com.danieldk.splatevpn.data.ServerRepository
+import com.danieldk.splatevpn.data.probeConfiguration
 import com.danieldk.splatevpn.data.SettingsManager
 import com.danieldk.splatevpn.data.AppLogManager
-import com.v2ray.ang.service.TProxyService
+import com.danieldk.splatevpn.data.usesUdpTransport
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import com.danieldk.splatevpn.data.AiDnsAutoSelector
 import com.danieldk.splatevpn.data.AiDnsChoice
@@ -39,6 +54,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import com.danieldk.splatevpn.data.ServerNode
+import com.danieldk.splatevpn.data.MultiEgressConfig
 import com.danieldk.splatevpn.data.currentNetworkFingerprint
 import com.danieldk.splatevpn.data.forConnection
 import java.util.Locale
@@ -47,93 +63,48 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class SplateVpnService : VpnService() {
 
+    @Inject lateinit var trafficDetails: com.danieldk.splatevpn.data.TrafficDetails
     @Inject lateinit var trafficHistory: com.danieldk.splatevpn.data.TrafficHistory
 
     companion object {
-        private val vpnMutex = Mutex()
+        internal const val ACTION_START_ON_BOOT = "com.danieldk.splatevpn.action.START_ON_BOOT"
+        internal val vpnMutex = Mutex()
         @Volatile
         var isServiceActive: Boolean = false
             private set
-        private val failedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
-        internal var deadServerClock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
-        val deadServerIds: Set<String>
-            get() {
-                val now = deadServerClock()
-                return failedUntil.entries.mapNotNullTo(hashSetOf()) { (id, until) ->
-                    if (now < until) id else {
-                        failedUntil.remove(id, until)
-                        null
-                    }
-                }
-            }
-
-        fun markDeadServer(serverId: String) {
-            failedUntil[serverId] = deadServerClock() + 60_000L
-        }
-
         @Volatile
-        var lastAutoSwitchTimestamp: Long = 0L
-            internal set
+        var isServiceRunning: Boolean = false
+            private set
+        private val quarantine = ServerQuarantineTracker()
 
-        private val switchTimestamps = java.util.concurrent.ConcurrentLinkedQueue<Long>()
-        private const val SLIDING_WINDOW_MS = 300_000L // 5 минут скользящее окно
-        private const val MAX_OPTIMIZE_SWITCHES_IN_WINDOW = 4 // максимум 4 фоновых оптимизации за 5 минут
-        private const val DEAD_NODE_COOLDOWN_MS = 1_000L // 1 секунда минимальная пауза между переключениями мертвых узлов
-        private const val OPTIMIZE_COOLDOWN_MS = 60_000L // 60 секунд для фоновой оптимизации качества
+        internal var deadServerClock: () -> Long
+            get() = quarantine.deadServerClock
+            set(value) { quarantine.deadServerClock = value }
+
+        val deadServerIds: Set<String>
+            get() = quarantine.deadServerIds
+
+        fun markDeadServer(serverId: String) = quarantine.markDeadServer(serverId)
+
+        var lastAutoSwitchTimestamp: Long
+            get() = quarantine.lastAutoSwitchTimestamp
+            internal set(value) { quarantine.lastAutoSwitchTimestamp = value }
 
         val consecutiveAutoSwitchCount: Int
-            get() = cleanAndGetWindowCount()
+            get() = quarantine.consecutiveAutoSwitchCount
 
-        private fun cleanAndGetWindowCount(): Int {
-            val now = System.currentTimeMillis()
-            while (true) {
-                val oldest = switchTimestamps.peek() ?: break
-                if (now - oldest > SLIDING_WINDOW_MS) {
-                    switchTimestamps.poll()
-                } else {
-                    break
-                }
-            }
-            return switchTimestamps.size
-        }
+        fun canAutoSwitch(
+            isDeadNode: Boolean,
+            optimizeCooldownMs: Long = ServerQuarantineTracker.OPTIMIZE_COOLDOWN_MS
+        ): Boolean = quarantine.canAutoSwitch(isDeadNode, optimizeCooldownMs)
 
-        fun canAutoSwitch(isDeadNode: Boolean, optimizeCooldownMs: Long = OPTIMIZE_COOLDOWN_MS): Boolean {
-            val now = System.currentTimeMillis()
-            val minCooldown = if (isDeadNode) DEAD_NODE_COOLDOWN_MS else optimizeCooldownMs
-            if (now - lastAutoSwitchTimestamp < minCooldown) {
-                return false
-            }
-            if (!isDeadNode) {
-                val count = cleanAndGetWindowCount()
-                if (count >= MAX_OPTIMIZE_SWITCHES_IN_WINDOW) {
-                    return false
-                }
-            }
-            return true
-        }
+        fun recordAutoSwitch() = quarantine.recordAutoSwitch()
 
-        fun recordAutoSwitch() {
-            val now = System.currentTimeMillis()
-            lastAutoSwitchTimestamp = now
-            switchTimestamps.add(now)
-        }
+        fun resetAutoSwitchLimits() = quarantine.resetAutoSwitchLimits()
 
-        fun resetAutoSwitchLimits() {
-            switchTimestamps.clear()
-            lastAutoSwitchTimestamp = 0L
-        }
+        fun clearDeadServers() = quarantine.clearDeadServers()
 
-        fun clearDeadServers() {
-            failedUntil.clear()
-            resetAutoSwitchLimits()
-        }
-
-        fun unmarkDeadServer(serverId: String) {
-            failedUntil.remove(serverId)
-        }
-
-
-
+        fun unmarkDeadServer(serverId: String) = quarantine.unmarkDeadServer(serverId)
     }
 
     @Inject
@@ -166,93 +137,709 @@ class SplateVpnService : VpnService() {
     @Inject lateinit var torBridgeProbeRepository: com.danieldk.splatevpn.data.TorBridgeProbeRepository
     @Inject lateinit var liveConnectionTracker: LiveConnectionTracker
     @Inject lateinit var subscriptionDao: com.danieldk.splatevpn.data.SubscriptionDao
+    @Inject lateinit var igareck: IgareckController
+    @Inject lateinit var candidatePerformance: com.danieldk.splatevpn.data.CandidatePerformanceRepository
+    @Inject lateinit var tvPreferences: com.danieldk.splatevpn.data.TvPreferences
     private var awgSocketProtection: AwgSocketProtection? = null
-    private var usingTor = false
-    private var torNode: ServerNode? = null
-    private var preparedLanAccess: LanAccess? = null
-    private var preparedLocalProxyAccess: LocalProxyCredentials? = null
-    private var preparedSocksPort: Int = SplateConstants.XRAY_SOCKS_PORT
-    private var preparedDnsProbePort: Int? = null
-    private var preparedAppIdentityAccess: AppIdentityAccess? = null
-    private var preparedAppIdentityResolver: TProxyService.FlowIdentityResolver? = null
-    private var localProxyRuntimeToken: Long? = null
+    @Volatile internal var usingTor = false
+    @Volatile private var usingStandaloneAntiDpi = false
+    @Volatile private var usingVpnOverTor = false
+    @Volatile private var preparedVpnOverTor: com.danieldk.splatevpn.data.VpnOverTorConfig? = null
+    @Volatile private var torNode: ServerNode? = null
+    @Volatile private var antiDpiNode: ServerNode? = null
+    @Volatile private var preparedLanAccess: LanAccess? = null
+    @Volatile private var preparedLocalProxyAccess: LocalProxyCredentials? = null
+    @Volatile private var preparedSocksPort: Int = SplateConstants.XRAY_SOCKS_PORT
+    @Volatile private var preparedDnsProbePort: Int? = null
+    @Volatile private var preparedDnsCheckCredentials: LocalProxyCredentials? = null
+    @Volatile private var preparedAppIdentityAccess: AppIdentityAccess? = null
+    @Volatile private var preparedAppIdentityResolver: SplateTunBridge.FlowIdentityResolver? = null
+    @Volatile private var localProxyRuntimeToken: Long? = null
     private var preparedSubscriptionRules: SubscriptionRulesSnapshot? = null
     @Volatile private var appliedSubscriptionRules: SubscriptionRulesSnapshot? = null
     private var preparedAdvancedRules: List<com.google.gson.JsonObject> = emptyList()
     @Volatile private var appliedAdvancedRules: List<com.google.gson.JsonObject>? = null
 
     @Volatile private var vpnInterface: ParcelFileDescriptor? = null
-    private var tProxyService: TProxyService? = null
-    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var startupJob: Job? = null
+    @Volatile private var tProxyService: SplateTunBridge? = null
+    private data class TunConfiguration(
+        val mtu: Int,
+        val usingTor: Boolean,
+        val dnsProvider: String,
+        val plan: PerAppRoutingPlan
+    )
+    @Volatile private var activeTunConfiguration: TunConfiguration? = null
+    private val flowResolverStopping = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val serviceExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        Log.e("SplateVpn", "Uncaught background coroutine exception", throwable)
+        runCatching {
+            appLogManager.e("SplateVpn", "Фоновая ошибка службы: ${throwable.javaClass.simpleName}: ${throwable.message}", throwable)
+        }
+    }
+    internal val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + serviceExceptionHandler)
+    @Volatile private var startupJob: Job? = null
     private val torRecoveryBudget = CoreRestartBudget(maxRetries = 3)
     private var statsJob: Job? = null
-    private var balancerJob: Job? = null
-    private var standbyJob: Job? = null
-    private var optimizationJob: Job? = null
+    private val physicalNetworkProbe by lazy {
+        VpnPhysicalNetworkProbe(
+            context = this,
+            settingsManager = settingsManager,
+            scope = serviceScope,
+            connectivityManagerProvider = { connectivityManager },
+            currentNetworkProvider = { currentNetwork }
+        )
+    }
+    private val balancerController by lazy { VpnBalancerController(this) }
+    internal var latencyMonitorJob: Job? = null
     private var postConnectCheckJob: Job? = null
+    private var postConnectIpJob: Job? = null
     private var postConnectDiagnosticJob: Job? = null
-    private val autoSwitchMutex = Mutex()
+    internal val autoSwitchMutex = Mutex()
     private var autoSelectObserverJob: Job? = null
     private var aiDnsMonitorJob: Job? = null
+    private var lanMonitorJob: Job? = null
+    @Volatile private var lastLanAutoReloadAtMs: Long = 0L
     private var torMonitorJob: Job? = null
     private var torHealthJob: Job? = null
-    private var recoveryJob: Job? = null
-    private val isStopping = java.util.concurrent.atomic.AtomicBoolean(false)
+    internal var recoveryJob: Job? = null
+    private var networkLostDebounceJob: Job? = null
+    private var wifiPromotionJob: Job? = null
+    private var wifiPromotionTarget: Network? = null
+    internal val isStopping = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val isRestarting = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val networkHandoverInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private val physicalNetworkFlow = MutableStateFlow<Network?>(null)
-    @Volatile private var networkInterrupted = false
-    @Volatile private var currentNetwork: Network? = null
+    internal data class PhysicalNetworkState(val network: Network?, val generation: Long)
+    private val underlyingNetworkLock = Any()
+    internal val physicalNetworkFlow = MutableStateFlow(PhysicalNetworkState(null, 0))
+    @Volatile private var igareckPreparedNetwork: Network? = null
+    @Volatile internal var currentNetwork: Network? = null
         set(value) {
-            if (field != null && value == null) networkInterrupted = true
-            val changed = field != value
-            field = value
-            if (changed && value != null) AmneziaWgRuntime.rebindAll()
-            physicalNetworkFlow.value = value
-            com.danieldk.splatevpn.data.NetworkAccessPolicy.setVpnUnderlyingNetwork(value)
-        }
-
-    override fun onCreate() {
-        super.onCreate()
-        awgSocketProtection = AwgSocketProtection(this) { fd -> currentNetwork?.bindSocket(fd) }
-        createNotificationChannel()
-        serviceScope.launch {
-            settingsManager.notificationPreferences.collect {
-                if (isServiceActive && vpnStatusManager.state.value == VpnState.CONNECTED) {
-                    val name = vpnStatusManager.connectedServerProfile?.name.orEmpty()
-                    val title = if (name.isNotBlank()) notificationText(com.danieldk.splatevpn.R.string.notification_connected, name) else "SplateVPN"
-                    updateNotification(title, "↓ ${vpnStatusManager.downloadSpeed.value} • ↑ ${vpnStatusManager.uploadSpeed.value}", traffic = true)
+            val changed = synchronized(underlyingNetworkLock) {
+                if (field == value) return@synchronized false
+                field = value
+                com.danieldk.splatevpn.data.NetworkAccessPolicy.setVpnUnderlyingNetwork(value)
+                physicalNetworkFlow.value = PhysicalNetworkState(value, physicalNetworkFlow.value.generation + 1)
+                true
+            }
+            if (changed && value != null) {
+                LocalProxyAccess.notifyPhysicalNetworkChanged()
+                serviceScope.launch(Dispatchers.IO) {
+                    AmneziaWgRuntime.rebindAll()
+                    IgareckRuntime.rootRefreshUplink(this@SplateVpnService)
                 }
             }
         }
+
+    private var networkTransitionMonitor: NetworkTransitionMonitor? = null
+    internal val stallDetector = TunnelStallDetector()
+    internal val insights get() = vpnStatusManager.insights
+    private var preparedLinkKey = ""
+    private var preparedDnsName = ""
+    private var preparedRoutes = emptyList<EgressRoute>()
+    private var routeWatch: Job? = null
+    private var mtuWatch: Job? = null
+    private var mtuGeneration = -1L
+    private var mtuBackoff = MtuBackoff()
+    private val egressSignals = kotlinx.coroutines.channels.Channel<String>(16)
+
+    private fun tunnelMtu(): Int {
+        if (!settingsManager.autoMtuEnabled() || usingTor) {
+            mtuBackoff = MtuBackoff()
+            return settingsManager.getMtu()
+        }
+        val network = requireNotNull(preparedPhysicalNetwork)
+        if (mtuGeneration != network.generation) {
+            mtuBackoff = MtuBackoff()
+            mtuGeneration = network.generation
+        }
+        val uplink = if (Build.VERSION.SDK_INT >= 29) network.network?.let {
+            getSystemService(ConnectivityManager::class.java)?.getLinkProperties(it)?.mtu
+        } else null
+        return minOf(mtuBackoff.limit, insights.history(preparedLinkKey).automaticMtu(uplink ?: 0, System.currentTimeMillis()))
+    }
+
+    private fun handlePacketError() {
+        if (!settingsManager.autoMtuEnabled() || usingTor || isStopping.get() ||
+            vpnStatusManager.state.value != VpnState.CONNECTED || appliedPhysicalNetwork != physicalNetworkFlow.value) return
+        val mtu = activeTunConfiguration?.mtu ?: return
+        if (mtuBackoff.onError(android.os.SystemClock.elapsedRealtime(), mtu)) {
+            mtuWatch?.cancel()
+            insights.note("Ошибки размера пакетов · MTU ↓", "Packet size errors · MTU ↓")
+            requestRecoveryReload()
+        }
+    }
+
+    private fun watchRoutes(current: () -> Boolean) {
+        mtuWatch?.cancel()
+        routeWatch?.cancel()
+        val upstream = appliedPhysicalNetwork
+        fun valid() = current() && upstream == physicalNetworkFlow.value
+        if (usingTor) return
+        val mtu = activeTunConfiguration?.mtu
+        if (mtu != null && settingsManager.autoMtuEnabled()) {
+            mtuWatch = serviceScope.launch(Dispatchers.IO) {
+                val rx = vpnStatusManager.sessionRxBytes.value
+                val tx = vpnStatusManager.sessionTxBytes.value
+                var saved = false
+                val start = android.os.SystemClock.elapsedRealtime()
+                while (valid() && settingsManager.autoMtuEnabled()) {
+                    delay(3000)
+                    if (valid() && insights.payloadDrops.value >= 3 && canProbePhysicalNetwork() && !usingVpnOverTor) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (valid() && insights.payloadDrops.value >= 3 && mtuBackoff.onStall(
+                                    android.os.SystemClock.elapsedRealtime(), mtu)) {
+                                insights.payloadDrops.value = 0
+                                insights.note("Малые ответы проходят, загрузка зависла · пробуем меньший MTU",
+                                    "Small responses pass but downloads stall · trying lower MTU")
+                                requestRecoveryReload()
+                            }
+                        }
+                    }
+                    if (saved || android.os.SystemClock.elapsedRealtime() - start < 30_000) continue
+                    if (valid() && settingsManager.autoMtuEnabled() &&
+                        vpnStatusManager.sessionRxBytes.value - rx >= 65536 &&
+                        vpnStatusManager.sessionTxBytes.value > tx && vpnStatusManager.tunnelRttMsValue > 0) {
+                        insights.update(mtu = mtu)
+                        saved = true
+                    }
+                }
+            }
+        }
+        val routes = preparedRoutes
+        if (routes.isEmpty() || usingVpnOverTor) return
+        while (egressSignals.tryReceive().isSuccess) Unit
+        routeWatch = serviceScope.launch(Dispatchers.IO) {
+            var cursor = 0
+            val misses = mutableSetOf<String>()
+            val trial = mutableSetOf<String>()
+            var first = true
+            while (isActive && valid()) {
+                val wait = if (first && routes.any { it.candidates.isNotEmpty() }) 8000L else if (settingsManager.getBalancerPreferences().metric == com.danieldk.splatevpn.data.BalancerMetric.ECONOMY) 240_000L else 60_000L
+                first = false
+                val signal = withTimeoutOrNull(wait) { egressSignals.receive() }
+                if (!valid() || !canProbePhysicalNetwork()) continue
+                val due = routes.firstNotNullOfOrNull { r -> r.retry(multiEgressFailover)?.let { r to it } }
+                val route = if (signal != null) routes.find { it.tag == signal } ?: continue
+                    else due?.first ?: routes[cursor++ % routes.size]
+                val retry = due?.takeIf { signal == null }?.second
+                // Cold Auto has no service proof. Alternate qualification with monitoring the fallback.
+                val candidate = if (signal == null && retry == null && route.candidates.isNotEmpty() &&
+                    (route.selected == null || trial.add(route.slot))) {
+                    route.candidates.firstOrNull { !multiEgressFailover.isFailedOver(route.key(it)) &&
+                        serverRepository.qualityTracker.canProbe(it.id) }
+                } else {
+                    trial.remove(route.slot)
+                    null
+                }
+                val node = retry ?: candidate ?: route.selected ?: continue
+                val recovering = retry != null || candidate != null
+                val affected = routes.filter { it.tag == route.tag && it.selected == node }
+                try {
+                    if (!valid() || !settingsManager.isServerEnabled(node, settingsManager.disabledServerIds.value, System.currentTimeMillis()) ||
+                        subscriptionDao.getAllSubscriptionsSync().any { it.id == node.subId && !it.enabled }) continue
+                    if (!valid()) continue
+                    val goal = route.goal.takeIf { node == route.preferred || candidate != null }
+                    val ok = if (route.app && candidate != null) {
+                        val disabled = subscriptionDao.getAllSubscriptionsSync().filterNot { it.enabled }.map { it.id }.toSet()
+                        val pool = route.candidates.filter {
+                            it.subId !in disabled && settingsManager.isServerEnabled(it) &&
+                                serverRepository.qualityTracker.canProbe(it.id) &&
+                                !multiEgressFailover.isFailedOver(route.key(it))
+                        }.take(if (settingsManager.getBalancerPreferences().metric ==
+                                com.danieldk.splatevpn.data.BalancerMetric.ECONOMY) 1 else 3)
+                        val results = serverRepository.verifyGroup(pool)
+                        if (!valid()) continue
+                        val network = com.danieldk.splatevpn.data.NetworkAccessPolicy.physicalNetworkKey(this@SplateVpnService)
+                        val config = settingsManager.probeConfiguration()
+                        val now = System.currentTimeMillis()
+                        pool.any { n -> (results[n.id] ?: -1) > 0 &&
+                            serverRepository.verifiedDelays.value[n.id]?.readyForFailover(n, network, config, now) == true }
+                    } else serverRepository.verifyEgress(node, goal)
+                    if (!valid() || !canProbePhysicalNetwork()) continue
+                    if (!recovering && ok) {
+                        val rtt = serverRepository.verifiedDelays.value[node.id]?.delayMs
+                        if (rtt != null) insights.exits.value = insights.exits.value.map {
+                            if (it.tag == route.tag) it.copy(delay = rtt) else it
+                        }
+                        misses.remove(route.tag)
+                        continue
+                    }
+                    if (!ok) {
+                        if (!recovering && signal == null && misses.add(route.tag)) continue
+                        if (!isPhysicalInternetAlive()) continue
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!valid()) return@withContext
+                        if (ok) multiEgressFailover.clearTag(route.key(node))
+                        else if (recovering) multiEgressFailover.markFailed(route.key(node))
+                        else affected.forEach { multiEgressFailover.markFailed(it.key(node)) }
+                        if (!recovering || ok) {
+                            val label = if (route.app) "App" else route.slot
+                            if (ok) insights.note("$label · передача восстановлена", "$label · transfer recovered")
+                            else insights.note("$label · сбой передачи", "$label · transfer failed")
+                            requestRecoveryReload()
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Policy changes and unavailable probes are not evidence of a dead route.
+                }
+                delay(2000)
+            }
+        }
+    }
+
+    private val multiEgressFailover = MultiEgressFailoverTracker()
+    @Volatile private var preparedStatsApiPort: Int? = null
+    @Volatile internal var preparedHasMultiEgress: Boolean = false
+    @Volatile private var lastNetworkHandoverReloadAtMs: Long = 0L
+    @Volatile internal var screenWakeRequested: Boolean = false
+    private val statsScreenWakeup = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val latencyScreenWakeup = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    internal val balancerWakeup = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var screenOnReceiver: android.content.BroadcastReceiver? = null
+    private var packageInstallReceiver: com.danieldk.splatevpn.data.PackageInstallReceiver? = null
+
+    internal fun isScreenInteractive(): Boolean = runCatching {
+        val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        pm?.isInteractive != false
+    }.getOrDefault(true)
+
+    internal fun isPowerSaveMode(): Boolean = runCatching {
+        val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        pm?.isPowerSaveMode == true
+    }.getOrDefault(false)
+
+    internal fun currentBatteryPercent(): Int = runCatching {
+        val bm = getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+    }.getOrDefault(100)
+
+    // Automatic requests share a single pending reload. Explicit commands still supersede startup.
+    private var pendingRecovery: Job? = null
+    private fun requestRecoveryReload() {
+        if (isStopping.get() || !isServiceActive) return
+        if (vpnStatusManager.state.value == VpnState.RECONNECTING) {
+            pendingRecovery?.cancel()
+            reloadVpn()
+            return
+        }
+        pendingRecovery?.cancel()
+        val session = vpnStatusManager.sessionToken
+        val upstream = physicalNetworkFlow.value
+        pendingRecovery = serviceScope.launch(Dispatchers.Main) {
+            delay(150)
+            startupJob?.join()
+            if (isStopping.get() || !isServiceActive || session != vpnStatusManager.sessionToken ||
+                upstream != physicalNetworkFlow.value || startupJob?.isActive == true) return@launch
+            reloadVpn()
+        }
+    }
+
+    @Volatile private var dnsReserve: DnsReserve? = null
+    private var dnsRestoreJob: Job? = null
+    private var preparedDnsReserve: DnsReserve? = null
+    internal var preparedHasOtherRoutes = false
+
+    private fun monitorDnsReturn() {
+        dnsRestoreJob?.cancel()
+        val reserve = dnsReserve ?: return
+        val endpoint = com.danieldk.splatevpn.data.DnsProviderCatalog.encrypted.first { it.key == reserve.primary }
+        val session = vpnStatusManager.sessionToken
+        fun current() = !isStopping.get() && !usingTor && isServiceActive &&
+            vpnStatusManager.state.value == VpnState.CONNECTED && vpnStatusManager.sessionToken == session &&
+            dnsReserve == reserve && vpnStatusManager.connectedServerId == reserve.server &&
+            physicalNetworkFlow.value.generation == reserve.generation &&
+            settingsManager.getDnsProvider() == reserve.primary && settingsManager.isDnsRecoveryEnabled()
+        dnsRestoreJob = serviceScope.launch {
+            var pauseMs = 120_000L
+            while (current()) {
+                delay(pauseMs)
+                pauseMs = (pauseMs * 2).coerceAtMost(600_000L)
+                if (!current() || !canProbePhysicalNetwork() || speedtestManager.isRunning) continue
+                if (!primaryDnsRecovered(endpoint, { current() && canProbePhysicalNetwork() },
+                        check = tunnelHealthAdvisor::permittedDnsCheck)) continue
+                autoSwitchMutex.withLock {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (current() && canProbePhysicalNetwork()) {
+                            dnsReserve = null
+                            appLogManager.i("DNS", "Основной DNS снова отвечает, возвращаем ${reserve.primary}")
+                            requestRecoveryReload()
+                        }
+                    }
+                }
+                return@launch
+            }
+        }
+    }
+
+    private suspend fun applyConfirmedDnsReserve(session: Long, node: String, upstream: PhysicalNetworkState) {
+        withContext(Dispatchers.Main.immediate) {
+            if (usingTor || usingVpnOverTor || !isServiceActive || isStopping.get() ||
+                vpnStatusManager.state.value != VpnState.CONNECTED || vpnStatusManager.sessionToken != session ||
+                vpnStatusManager.connectedServerId != node || upstream != physicalNetworkFlow.value ||
+                upstream != appliedPhysicalNetwork || !canProbePhysicalNetwork() ||
+                !settingsManager.isDnsRecoveryEnabled()) return@withContext
+            val selected = settingsManager.getDnsProvider()
+            val existing = dnsReserve
+            val backup = tunnelHealthAdvisor.confirmedDnsCandidate(session, existing?.backup ?: selected)
+                ?: return@withContext
+            val reserve = existing ?: DnsReserve(selected, backup.key, node, upstream.generation)
+            if (!reserve.applies(true, selected, node, upstream.generation)) return@withContext
+            // While using a reserve only a confirmed return to the original provider is allowed.
+            if (existing != null && backup.key != selected) return@withContext
+            insights.note("Сбой DNS · переключение на ${backup.key}", "DNS failure · switching to ${backup.key}")
+            dnsReserve = if (existing == null) reserve else null
+            appLogManager.w("DNS", "Подтверждён сбой ${existing?.backup ?: selected}, переход на ${backup.key}")
+            requestRecoveryReload()
+        }
+    }
+
+    /** Shared by startup, manual health checks and the balancer. Never penalize a node for a DNS-only outage. */
+    internal suspend fun recoverConnection(node: ServerNode, session: Long, smallResponsePassed: Boolean,
+                                          reason: String): Boolean {
+        if (!autoSwitchMutex.tryLock()) return false
+        try {
+            val upstream = physicalNetworkFlow.value
+            val revision = settingsManager.selectionRevision()
+            val selected = settingsManager.getDnsProvider()
+            val customUrl = settingsManager.getCustomDohUrl()
+            fun current() = !isStopping.get() && !usingTor && isServiceActive &&
+                vpnStatusManager.state.value == VpnState.CONNECTED && vpnStatusManager.sessionToken == session &&
+                vpnStatusManager.connectedServerId == node.id && upstream == appliedPhysicalNetwork &&
+                physicalNetworkFlow.value == upstream && settingsManager.selectionRevision() == revision &&
+                settingsManager.getDnsProvider() == selected && settingsManager.getCustomDohUrl() == customUrl &&
+                settingsManager.areChecksAllowed()
+            if (!current() || !canProbePhysicalNetwork()) return false
+            val ipAlive = !smallResponsePassed && com.danieldk.splatevpn.data.NetworkAccessPolicy.withChecks(this) {
+                vpnStatusManager.probeDirectIpViaTunnel(timeoutMs = 2800)
+            }
+            when (recoveryStep(current(), canProbePhysicalNetwork(), smallResponsePassed, ipAlive)) {
+                RecoveryStep.WAIT -> return false
+                RecoveryStep.CHECK_DNS -> {
+                    val confirmed = withTimeoutOrNull(22_000L) { tunnelHealthAdvisor.checkDnsFailure() }
+                    if (!current() || !canProbePhysicalNetwork()) return false
+                    if (confirmed == true) {
+                        applyConfirmedDnsReserve(session, node.id, upstream)
+                        return false
+                    }
+                }
+                RecoveryStep.CHECK_SERVER -> Unit
+            }
+            return current() && handleNodeUnhealthyLocked(node, reason)
+        } catch (_: com.danieldk.splatevpn.data.WifiRequiredException) {
+            return false
+        } finally {
+            autoSwitchMutex.unlock()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        isServiceRunning = true
+        quarantine.attachQualityTracker(serverRepository.qualityTracker)
+        awgSocketProtection = AwgSocketProtection(this) { fd -> currentNetwork?.bindSocket(fd) }
+        com.danieldk.splatevpn.data.SocketDesyncRuntime.setSocketProtector { socket -> protect(socket) }
+        com.danieldk.splatevpn.data.SocketDesyncRuntime.setDatagramSocketProtector { socket -> protect(socket) }
+        val wakeReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_ON) {
+                    appLogManager.i("SplateVpn", "Screen awake, VPN=${vpnStatusManager.state.value}, stopping=${isStopping.get()}")
+                    screenWakeRequested = true
+                    statsScreenWakeup.trySend(Unit)
+                    latencyScreenWakeup.trySend(Unit)
+                    balancerWakeup.trySend(Unit)
+                    if (tvPreferences.state.value.reconnectOnWake &&
+                        hasStartedVpn &&
+                        !isStopping.get() &&
+                        vpnStatusManager.state.value in setOf(VpnState.DISCONNECTED, VpnState.FAILED)
+                    ) {
+                        runCatching {
+                            androidx.core.content.ContextCompat.startForegroundService(
+                                this@SplateVpnService,
+                                Intent(this@SplateVpnService, SplateVpnService::class.java).apply { action = "START" }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                wakeReceiver,
+                android.content.IntentFilter(Intent.ACTION_SCREEN_ON),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenOnReceiver = wakeReceiver
+        }
+        runCatching {
+            val installReceiver = com.danieldk.splatevpn.data.PackageInstallReceiver(settingsManager)
+            val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+                addDataScheme("package")
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                installReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            packageInstallReceiver = installReceiver
+        }
+        xrayCoreManager.onXrayLogLine = { rawLine ->
+            val failedMultiTag = stallDetector.recordXrayLogLine(rawLine)
+            if (failedMultiTag != null) egressSignals.trySend(failedMultiTag)
+            if (rawLine.contains("packet too large", true) || rawLine.contains("message too long", true)) {
+                val token = vpnStatusManager.sessionToken
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    if (token == vpnStatusManager.sessionToken) handlePacketError()
+                }
+            }
+        }
+        networkTransitionMonitor = NetworkTransitionMonitor(this, serviceScope) { event ->
+            if (isServiceActive && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED) {
+                val recentlyReloaded = android.os.SystemClock.elapsedRealtime() - lastNetworkHandoverReloadAtMs < 5_000L
+                appLogManager.i("SplateVpnService", "Physical transport switched ${event.from} -> ${event.to}")
+                if (usingTor && torRuntime.state.value.phase == TorPhase.RUNNING) {
+                    if (!recentlyReloaded) {
+                        lastNetworkHandoverReloadAtMs = android.os.SystemClock.elapsedRealtime()
+                        serviceScope.launch(Dispatchers.IO) {
+                            torRuntime.setNetworkDisabled(true)
+                            torRuntime.setNetworkDisabled(false)
+                        }
+                    }
+                    return@NetworkTransitionMonitor
+                }
+                if (settingsManager.isAutoSelectServer() && settingsManager.getBalancerPreferences().maintainsStandby) {
+                    serviceScope.launch(Dispatchers.IO) {
+                        runCatching { serverRepository.refreshStandbyServers(deadServerIds.toSet(), sampleDownload = false) }
+                    }
+                }
+                // physicalNetworkFlow owns the primary reload on Network handle changes.
+                // Only trigger a fallback reload here if the transport changed on the same Network handle
+                // and no handover reload is already running or just completed.
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    val alreadyHandled = networkHandoverInFlight.get() ||
+                        startupJob?.isActive == true ||
+                        android.os.SystemClock.elapsedRealtime() - lastNetworkHandoverReloadAtMs < 5_000L
+                    if (!alreadyHandled && isServiceActive && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED) {
+                        lastNetworkHandoverReloadAtMs = android.os.SystemClock.elapsedRealtime()
+                        requestRecoveryReload()
+                    }
+                }
+            }
+        }.also { it.start() }
+        xrayCoreManager.onCoreRestartedByWatchdog = {
+            serviceScope.launch(Dispatchers.IO) {
+                if (isStopping.get() || !isServiceActive) return@launch
+                vpnMutex.withLock {
+                    if (isStopping.get() || !isServiceActive) return@withLock
+                    val existingTun = vpnInterface ?: return@withLock
+                    val config = activeTunConfiguration ?: return@withLock
+                    val previous = tProxyService
+                    tProxyService = null
+                    stopTProxySafely(previous)
+                    writeHevConfig(config.mtu)
+                    startHevOnInterface(existingTun, config.plan)
+                }
+            }
+        }
+        xrayCoreManager.onCoreUnrecoverableFailure = { reason ->
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                if (!isStopping.getAndSet(true)) {
+                    appLogManager.e("SplateVpn", "Ядро Xray остановлено окончательно ($reason); закрытие TUN-интерфейса.")
+                    val previousStartup = startupJob
+                    previousStartup?.cancel()
+                    startupJob = serviceScope.launch {
+                        previousStartup?.join()
+                        vpnMutex.withLock {
+                            cleanupAndStopLocked(stopService = true, inactiveState = VpnState.FAILED)
+                        }
+                    }
+                }
+            }
+        }
+        // Diagnostics can also be triggered by resolver errors while the generic health URL still works.
         serviceScope.launch {
-            while (isActive) { delay(1000); temporaryRouting.prune() }
+            tunnelHealthAdvisor.dnsIssue.collectLatest { issue ->
+                if (issue == null || !settingsManager.isDnsRecoveryEnabled()) return@collectLatest
+                val token = vpnStatusManager.sessionToken
+                val server = vpnStatusManager.connectedServerId ?: return@collectLatest
+                val upstream = physicalNetworkFlow.value
+                autoSwitchMutex.withLock { applyConfirmedDnsReserve(token, server, upstream) }
+            }
+        }
+        tunnelHealthAdvisor.onConfirmedTunnelFailure = { failedServerId, failedSession ->
+            if (isServiceActive && !isStopping.get() &&
+                settingsManager.isAutoSelectServer() &&
+                settingsManager.getBalancerPreferences().monitorsConnection
+            ) {
+                serviceScope.launch(Dispatchers.IO) {
+                    val node = vpnStatusManager.connectedServerProfile
+                    if (node != null && node.id == failedServerId &&
+                        vpnStatusManager.sessionToken == failedSession &&
+                        vpnStatusManager.state.value == VpnState.CONNECTED
+                    ) {
+                        recoverConnection(node, failedSession, false, "Туннель не пропускает входящий трафик (Silent Blackhole)")
+                    }
+                }
+            }
+        }
+        createNotificationChannel()
+        serviceScope.launch {
+            try {
+                var lastStealthNotification = settingsManager.getNotificationPreferences().stealthNotification
+                var lastDisguiseVersion = com.danieldk.splatevpn.data.AppDisguiseManager.disguiseVersion.value
+                combine(
+                    settingsManager.notificationPreferences,
+                    com.danieldk.splatevpn.data.AppDisguiseManager.disguiseVersion,
+                    vpnStatusManager.torRttMs,
+                    vpnStatusManager.rttMs
+                ) { prefs, disguiseVersion, _, _ -> prefs.stealthNotification to disguiseVersion }.collect { (stealthNow, disguiseVersion) ->
+                    val stealthChanged = stealthNow != lastStealthNotification
+                    val disguiseChanged = disguiseVersion != lastDisguiseVersion
+                    val presentationChanged = stealthChanged || disguiseChanged
+                    if (presentationChanged) {
+                        lastStealthNotification = stealthNow
+                        lastDisguiseVersion = disguiseVersion
+                    }
+                    val currentState = vpnStatusManager.state.value
+                    val activeVpn = isServiceActive && currentState != VpnState.DISCONNECTED && currentState != VpnState.FAILED
+                    if (!activeVpn) return@collect
+                    if (currentState != VpnState.CONNECTED) {
+                        if (!presentationChanged) return@collect
+                        val statusBody = vpnStatusManager.statusMessage.value.orEmpty().ifBlank {
+                            notificationText(com.danieldk.splatevpn.R.string.notification_starting)
+                        }
+                        runCatching {
+                            val rebuilt = notifications.build("SplateVPN", statusBody, traffic = false)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                startForeground(VpnNotificationController.NOTIFICATION_ID, rebuilt, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                            } else {
+                                startForeground(VpnNotificationController.NOTIFICATION_ID, rebuilt)
+                            }
+                            ForegroundNotificationCoordinator.markActive(
+                                ForegroundNotificationCoordinator.OWNER_VPN,
+                                VpnNotificationController.NOTIFICATION_ID
+                            )
+                        }.onFailure {
+                            updateNotification("SplateVPN", statusBody, traffic = false)
+                        }
+                        return@collect
+                    }
+                    if (!presentationChanged && (stealthNow || !isScreenInteractive())) {
+                        return@collect
+                    }
+                    val name = vpnStatusManager.connectedServerProfile?.name?.let { if (usingVpnOverTor) "$it → Tor" else it }.orEmpty()
+                    val title = if (name.isNotBlank()) notificationText(com.danieldk.splatevpn.R.string.notification_connected, name) else "SplateVPN"
+                    val downSpeedStr = vpnStatusManager.downloadSpeed.value
+                    val body = "↓ $downSpeedStr  •  ↑ ${vpnStatusManager.uploadSpeed.value}"
+                    if (presentationChanged) {
+                        runCatching {
+                            val rebuilt = notifications.build(title, body, traffic = true)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                startForeground(VpnNotificationController.NOTIFICATION_ID, rebuilt, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                            } else {
+                                startForeground(VpnNotificationController.NOTIFICATION_ID, rebuilt)
+                            }
+                            ForegroundNotificationCoordinator.markActive(
+                                ForegroundNotificationCoordinator.OWNER_VPN,
+                                VpnNotificationController.NOTIFICATION_ID
+                            )
+                        }.onFailure {
+                            updateNotification(title, body, traffic = true)
+                        }
+                    } else {
+                        updateNotification(title, body, traffic = true)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SplateVpn", "Notification observer failed: ${e.message}")
+            }
+        }
+        serviceScope.launch {
+            try {
+                temporaryRouting.entries.collectLatest { entries ->
+                    if (entries.isEmpty()) return@collectLatest
+                    val nextExpiry = entries.minOf { it.expiresAt }
+                    while (currentCoroutineContext().isActive && temporaryRouting.entries.value == entries) {
+                        val waitMs = (nextExpiry - System.currentTimeMillis()).coerceAtLeast(1L)
+                        delay(waitMs)
+                        temporaryRouting.prune()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SplateVpn", "Temporary routing observer failed: ${e.message}")
+            }
         }
         serviceScope.launch {
             combine(temporaryRouting.entries, physicalNetworkFlow, vpnStatusManager.state) { entries, network, state ->
-                Triple(entries, physicalNetworkKind(network), state)
-            }.collectLatest { (entries, kind, state) ->
+                Triple(entries, network, state)
+            }.collectLatest { (entries, upstream, state) ->
                 if (state == VpnState.CONNECTED && !isStopping.get()) {
-                    val actualNetwork = currentNetwork
-                    val networkChanged = actualNetwork != null &&
-                        (networkInterrupted || (appliedPhysicalNetwork != null && actualNetwork != appliedPhysicalNetwork))
-                    if (networkChanged) {
-                        delay(700)
-                        if (currentNetwork != actualNetwork || vpnStatusManager.state.value != VpnState.CONNECTED) return@collectLatest
+                    try {
+                        val actualNetwork = upstream.network
+                        val networkChanged = actualNetwork != null && upstream != appliedPhysicalNetwork
+                        val igareckNeedsPreparation = actualNetwork != null && actualNetwork != igareckPreparedNetwork &&
+                            settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK &&
+                            (usingTor || ChainProxyConfig.supportsChainingAsTarget(vpnStatusManager.connectedServerProfile))
+                        if (networkChanged || igareckNeedsPreparation) {
+                            networkHandoverInFlight.set(true)
+                            try {
+                                awaitPhysicalNetworkSettled(maxWaitMs = 1_800L)
+                                delay(250)
+                            } finally {
+                                networkHandoverInFlight.set(false)
+                            }
+                            if (physicalNetworkFlow.value != upstream || vpnStatusManager.state.value != VpnState.CONNECTED) return@collectLatest
+                        }
+                        val kind = physicalNetworkKind(actualNetwork)
+                        val routesChanged = appliedTemporaryEntries != entries
+                        val kindChanged = kind != null && kind != appliedNetworkKind
+                        val profileChanged = kindChanged && networkBindings.apply(requireNotNull(kind))
+                        appliedNetworkKind = kind
+                        if (profileChanged) appLogManager.i("NetworkProfile", "Applied approved profile: $kind")
+                        if (networkChanged) {
+                            appLogManager.i("NetworkHandover", "Physical network changed; resetting dead server quarantine and reopening sessions")
+                            if (usingTor && torRuntime.state.value.phase == TorPhase.RUNNING &&
+                                !routesChanged && !profileChanged && !igareckNeedsPreparation
+                            ) {
+                                lastNetworkHandoverReloadAtMs = android.os.SystemClock.elapsedRealtime()
+                                withContext(Dispatchers.IO) {
+                                    torRuntime.setNetworkDisabled(true)
+                                    torRuntime.setNetworkDisabled(false)
+                                }
+                                appliedPhysicalNetwork = upstream
+                                return@collectLatest
+                            }
+                            if (!usingTor && kindChanged && settingsManager.isAutoSelectServer() &&
+                                settingsManager.getBalancerPreferences().maintainsStandby
+                            ) {
+                                serviceScope.launch(Dispatchers.IO) {
+                                    runCatching { serverRepository.refreshStandbyServers(deadServerIds.toSet(), sampleDownload = false) }
+                                }
+                            }
+                        }
+                        if (routesChanged || profileChanged || networkChanged || igareckNeedsPreparation) withContext(Dispatchers.Main.immediate) {
+                            if (networkChanged || igareckNeedsPreparation) {
+                                lastNetworkHandoverReloadAtMs = android.os.SystemClock.elapsedRealtime()
+                            }
+                            requestRecoveryReload()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        appLogManager.w("SplateVpn", "Network handover observer skipped error: ${e.message}")
                     }
-                    val routesChanged = appliedTemporaryEntries != entries
-                    val kindChanged = kind != null && kind != appliedNetworkKind
-                    val profileChanged = kindChanged && networkBindings.apply(requireNotNull(kind))
-                    appliedNetworkKind = kind
-                    if (profileChanged) appLogManager.i("NetworkProfile", "Applied approved profile: $kind")
-                    if (actualNetwork != null) appliedPhysicalNetwork = actualNetwork
-                    if (networkChanged) {
-                        clearDeadServers()
-                        appLogManager.i("NetworkHandover", "Physical network changed; resetting dead server quarantine and reopening sessions")
-                    }
-                    if (routesChanged || profileChanged || networkChanged) withContext(Dispatchers.Main.immediate) { reloadVpn() }
                 }
             }
         }
@@ -270,21 +857,28 @@ class SplateVpnService : VpnService() {
                 delay(150)
                 startupJob?.join()
                 if (usingTor || !isServiceActive || isStopping.get() || vpnStatusManager.state.value != VpnState.CONNECTED) return@collectLatest
-                val current = SubscriptionRulesSnapshot.desired(serverRepository.selectedServer.first(), subscriptionDao.getAllSubscriptionsSync())
-                val currentAdvanced = runCatching { com.danieldk.splatevpn.data.AdvancedRoutingRules.compile(
-                    com.danieldk.splatevpn.data.AdvancedRoutingRules.decode(settingsManager.advancedRoutingJson())) }.getOrNull()
-                withContext(Dispatchers.Main.immediate) {
-                    if (!usingTor && isServiceActive && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED &&
-                        startupJob?.isActive != true && current?.nodeId == vpnStatusManager.connectedServerId &&
-                        (appliedSubscriptionRules?.needsReload(current, vpnStatusManager.connectedServerId) == true || appliedAdvancedRules != currentAdvanced)) {
-                        appLogManager.i("SubscriptionRules", "Active subscription routing changed; applying the approved rules")
-                        reloadVpn()
+                try {
+                    val current = SubscriptionRulesSnapshot.desired(serverRepository.selectedServer.first(), subscriptionDao.getAllSubscriptionsSync())
+                    val currentAdvanced = runCatching { com.danieldk.splatevpn.data.AdvancedRoutingRules.compile(
+                        com.danieldk.splatevpn.data.AdvancedRoutingRules.decode(settingsManager.advancedRoutingJson())) }.getOrNull()
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!usingTor && isServiceActive && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED &&
+                            startupJob?.isActive != true && current?.nodeId == vpnStatusManager.connectedServerId &&
+                            (appliedSubscriptionRules?.needsReload(current, vpnStatusManager.connectedServerId) == true || appliedAdvancedRules != currentAdvanced)) {
+                            appLogManager.i("SubscriptionRules", "Active subscription routing changed; applying the approved rules")
+                            requestRecoveryReload()
+                        }
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    appLogManager.w("SubscriptionRules", "Routing update check failed: ${e.message}")
                 }
             }
         }
     }
 
+    private var tvSession: String? = null
     private var hasStartedVpn = false
 
     internal inner class ProtectionBinder : android.os.Binder() {
@@ -303,21 +897,45 @@ class SplateVpnService : VpnService() {
     private fun ensureForegroundNotification() {
         val notification = buildNotification("SplateVPN", notificationText(com.danieldk.splatevpn.R.string.notification_starting))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(VpnNotificationController.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
-            startForeground(1, notification)
+            startForeground(VpnNotificationController.NOTIFICATION_ID, notification)
         }
+        ForegroundNotificationCoordinator.markActive(
+            ForegroundNotificationCoordinator.OWNER_VPN,
+            VpnNotificationController.NOTIFICATION_ID
+        )
     }
 
+    private val nonForegroundActions = setOf("STOP", "DISMISS_ALERT", "OPEN_CAPTIVE_PORTAL", "OPEN_DATE_SETTINGS")
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != "STOP") {
+        val action = intent?.action
+        if (action !in nonForegroundActions) {
             ensureForegroundNotification()
         }
-        when (intent?.action) {
-            "START", null, SERVICE_INTERFACE -> { hasStartedVpn = true; startVpn() }
+        when (action) {
+            TvAppMonitor.START -> {
+                if (!hasStartedVpn && !isStopping.get() && tvPreferences.state.value.appMonitorEnabled) {
+                    tvSession = intent.getStringExtra(TvAppMonitor.SESSION)
+                    hasStartedVpn = true
+                    startVpn(waitForIgareckWifi = false)
+                } else if (!hasStartedVpn) stopSelf()
+            }
+            TvAppMonitor.STOP -> {
+                if (tvSession != null && tvSession == intent.getStringExtra(TvAppMonitor.SESSION)) {
+                    tvSession = null
+                    stopVpn()
+                } else if (!hasStartedVpn) stopSelf()
+            }
+            "START", ACTION_START_ON_BOOT, null, SERVICE_INTERFACE -> {
+                tvSession = null
+                hasStartedVpn = true
+                startVpn(waitForIgareckWifi = action != "START")
+            }
             "RELOAD" -> { hasStartedVpn = true; reloadVpn() }
             "RESTART_MODE" -> { hasStartedVpn = true; restartConnectionMode() }
-            "STOP" -> { hasStartedVpn = true; stopVpn() }
+            "STOP" -> { tvSession = null; hasStartedVpn = true; stopVpn() }
             "APPLY_DNS" -> {
                 hasStartedVpn = true
                 val providerKey = intent.getStringExtra("dns_provider")
@@ -341,10 +959,20 @@ class SplateVpnService : VpnService() {
                 hasStartedVpn = true
                 dnsHealthAdvisor.dismiss()
                 serviceScope.launch {
+                    if (isStopping.get() || !isServiceActive) return@launch
+                    val session = vpnStatusManager.sessionToken
+                    val revision = settingsManager.selectionRevision()
                     val currentId = vpnStatusManager.connectedServerId
-                    val candidates = serverRepository.getRankedCandidateServers(excludeIds = setOfNotNull(currentId))
-                    val nextServer = candidates.firstOrNull() ?: serverRepository.autoSelectFastestServer(excludeIds = setOfNotNull(currentId), urgent = true)
-                    if (nextServer != null) {
+                    val nextServer = serverRepository.autoSelectFastestServer(
+                        excludeIds = deadServerIds + setOfNotNull(currentId),
+                        urgent = true,
+                        commitSelection = false,
+                        allowSpeedProbe = false
+                    )
+                    if (nextServer != null && !isStopping.get() && isServiceActive &&
+                        session == vpnStatusManager.sessionToken &&
+                        revision == settingsManager.selectionRevision() &&
+                        currentId == vpnStatusManager.connectedServerId) {
                         serverRepository.setActiveServer(nextServer.id)
                         withContext(Dispatchers.Main.immediate) { reloadVpn() }
                     }
@@ -352,6 +980,7 @@ class SplateVpnService : VpnService() {
             }
             "SET_MTU_1280" -> {
                 hasStartedVpn = true
+                settingsManager.setAutoMtu(false)
                 settingsManager.setMtu(1280)
                 dnsHealthAdvisor.dismiss()
                 reloadVpn()
@@ -373,13 +1002,19 @@ class SplateVpnService : VpnService() {
             "OPEN_CAPTIVE_PORTAL" -> {
                 val portalUrl = intent.getStringExtra("portal_url") ?: "http://connectivitycheck.gstatic.com/generate_204"
                 try {
-                    val browserIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(portalUrl)).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val portalUri = android.net.Uri.parse(portalUrl)
+                    if (portalUri.scheme in setOf("http", "https")) {
+                        val browserIntent = Intent(Intent.ACTION_VIEW, portalUri).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(browserIntent)
+                    } else {
+                        Log.w("SplateVpn", "Rejected non-HTTP captive portal URL scheme: ${portalUri.scheme}")
                     }
-                    startActivity(browserIntent)
                 } catch (e: Exception) {
                     Log.w("SplateVpn", "Failed to open captive portal: ${e.message}")
                 }
+                if (!isServiceActive && !hasStartedVpn) stopSelf(startId)
             }
             "OPEN_DATE_SETTINGS" -> {
                 dnsHealthAdvisor.dismiss()
@@ -391,12 +1026,15 @@ class SplateVpnService : VpnService() {
                 } catch (e: Exception) {
                     Log.w("SplateVpn", "Failed to open date settings: ${e.message}")
                 }
+                if (!isServiceActive && !hasStartedVpn) stopSelf(startId)
             }
             "DISMISS_ALERT" -> {
                 dnsHealthAdvisor.dismiss()
+                if (!isServiceActive && !hasStartedVpn) stopSelf(startId)
             }
         }
-        return START_NOT_STICKY
+        val stickyActions = action == null || action !in nonForegroundActions && action != "STOP" && action != "PAUSE_VPN_120S"
+        return if (hasStartedVpn && stickyActions && !isStopping.get()) START_STICKY else START_NOT_STICKY
     }
 
     private fun pauseVpn() {
@@ -420,41 +1058,45 @@ class SplateVpnService : VpnService() {
         }
     }
 
-    private fun startVpn() {
+    private fun startVpn(waitForIgareckWifi: Boolean) {
         val wasStopping = isStopping.get()
         if (!wasStopping && (startupJob?.isActive == true || (isServiceActive && vpnStatusManager.state.value != VpnState.FAILED))) return
         val previousStop = startupJob.takeIf { wasStopping }
         previousStop?.cancel()
         isStopping.set(false)
+        com.danieldk.splatevpn.data.AppPerformance.stats.start(android.os.SystemClock.elapsedRealtime())
         // onStartCommand already entered the foreground before dispatching START.
         startupJob = serviceScope.launch {
             previousStop?.join()
             currentCoroutineContext().ensureActive()
-            startVpnInternal()
+            startVpnInternal(waitForIgareckWifi)
         }
     }
 
-    private suspend fun startVpnInternal() = vpnMutex.withLock {
+    private suspend fun startVpnInternal(waitForIgareckWifi: Boolean) = vpnMutex.withLock {
         torRecoveryBudget.reset()
-        startVpnLocked()
+        startVpnLocked(waitForIgareckWifi)
     }
 
-    private suspend fun startVpnLocked() {
+    private suspend fun startVpnLocked(waitForIgareckWifi: Boolean = false) {
         try {
             currentCoroutineContext().ensureActive()
             check(settingsManager.canUseNetworkSettings()) { "Open SplateVPN to recover settings before connecting." }
             val storedTorSettings = torRepository.load()
-            val torSettings = storedTorSettings
+            var torSettings = storedTorSettings
             check(torRepository.storageError.value == null) { "Open Tor settings and recover the saved configuration before connecting." }
             usingTor = torSettings.enabled
-            vpnStatusManager.setState(if (!usingTor && settingsManager.isAutoSelectServer()) VpnState.SELECTING_SERVER else VpnState.STARTING_CORE)
+            usingStandaloneAntiDpi = !usingTor && settingsManager.isStandaloneAntiDpiEnabled()
+            vpnStatusManager.setState(if (!usingTor && !usingStandaloneAntiDpi && settingsManager.isAutoSelectServer()) VpnState.SELECTING_SERVER else VpnState.STARTING_CORE)
             // Ensure any previous tunnel/core/tun are cleaned up before starting
             try {
-                tProxyService?.stop()
+                val prevBridge = tProxyService
                 tProxyService = null
+                stopTProxySafely(prevBridge)
                 if (!isServiceActive) {
                     vpnInterface?.close()
                     vpnInterface = null
+                    activeTunConfiguration = null
                 }
                 xrayCoreManager.stopCore()
             } catch (e: CancellationException) {
@@ -464,46 +1106,122 @@ class SplateVpnService : VpnService() {
             }
 
             // Ensure default servers exist if none
-            if (!usingTor) serverRepository.initDefaultServers()
+            if (!usingTor && !usingStandaloneAntiDpi) serverRepository.initDefaultServers()
+
+            // Track physical network availability early so offline startups wake immediately when internet returns.
+            currentNetwork = getPhysicalNetwork()
+            registerNetworkCallback()
+
+            val selectingServer = !usingTor && !usingStandaloneAntiDpi && settingsManager.isAutoSelectServer()
+            val startupState = if (selectingServer) VpnState.SELECTING_SERVER else VpnState.STARTING_CORE
+            var igareckPreparedOnStartup = false
+            if (settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK && canProbePhysicalNetwork()) {
+                val target = if (usingTor) null else serverRepository.getActiveServerSync()
+                if (usingTor || selectingServer || ChainProxyConfig.supportsChainingAsTarget(target)) {
+                    prepareIgareckForStartup(target, startupState, waitForIgareckWifi)
+                    igareckPreparedOnStartup = true
+                }
+            }
 
             // Auto-select fastest server if enabled
-            if (!usingTor && settingsManager.isAutoSelectServer() && settingsManager.areChecksAllowed()) {
-                Log.d("SplateVpn", "Auto-select is enabled: testing pings and selecting fastest server")
-                appLogManager.i("SplateVpn", "Автовыбор: ожидаем проверку рабочего сервера")
-                val selectionStarted = android.os.SystemClock.elapsedRealtime()
-                val sourcesBefore = serverRepository.allSubscriptions.first().associate { it.id to it.lastUpdated }
-                var verified = serverRepository.autoSelectFastestServer(
-                    excludeIds = deadServerIds, reuseRecentSelection = true
-                )
-                if (verified == null && settingsManager.areChecksAllowed() &&
-                    serverRepository.allSubscriptions.first().associate { it.id to it.lastUpdated } != sourcesBefore) {
-                    appLogManager.i("SplateVpn", "Подписки изменились во время поиска. Проверяем обновлённые узлы")
-                    verified = serverRepository.autoSelectFastestServer(
-                        excludeIds = deadServerIds, urgent = true, allowSpeedProbe = false
-                    )
+            if (!usingTor && !usingStandaloneAntiDpi && settingsManager.isAutoSelectServer() && settingsManager.areChecksAllowed()) {
+                var verified: ServerNode? = null
+                var wasWaitingForNetwork = !canProbePhysicalNetwork()
+                if (!wasWaitingForNetwork) {
+                    Log.d("SplateVpn", "Auto-select is enabled: testing pings and selecting fastest server")
+                    appLogManager.i("SplateVpn", "Автовыбор: ожидаем проверку рабочего сервера")
+                    val selectionStarted = android.os.SystemClock.elapsedRealtime()
+                    val sourcesBefore = serverRepository.allSubscriptions.first().associate { it.id to it.lastUpdated }
+                    var upstream = physicalNetworkFlow.value
+                    verified = physicalNetworkFlow.whileCurrentNetwork(upstream) {
+                        val result = serverRepository.autoSelectFastestServer(
+                            excludeIds = deadServerIds, reuseRecentSelection = true
+                        )
+                        if (result == null && canProbePhysicalNetwork() &&
+                            serverRepository.allSubscriptions.first().associate { it.id to it.lastUpdated } != sourcesBefore
+                        ) {
+                            appLogManager.i("SplateVpn", "Подписки изменились во время поиска. Проверяем обновлённые узлы")
+                            serverRepository.autoSelectFastestServer(
+                                excludeIds = deadServerIds, urgent = true, allowSpeedProbe = false
+                            )
+                        } else result
+                    }
+                    // If NetworkCallback settled a new physical network mid-startup (e.g. 3-7ms cancellation),
+                    // retry once immediately instead of falling straight into the RECONNECTING loop.
+                    if (verified == null && physicalNetworkFlow.value != upstream && canProbePhysicalNetwork() &&
+                        !isStopping.get() && currentCoroutineContext().isActive &&
+                        settingsManager.isAutoSelectServer() && settingsManager.areChecksAllowed()
+                    ) {
+                        delay(150L)
+                        if (canProbePhysicalNetwork() && !isStopping.get() && currentCoroutineContext().isActive) {
+                            upstream = physicalNetworkFlow.value
+                            verified = physicalNetworkFlow.whileCurrentNetwork(upstream) {
+                                serverRepository.autoSelectFastestServer(
+                                    excludeIds = deadServerIds, reuseRecentSelection = true
+                                )
+                            }
+                        }
+                    }
+                    wasWaitingForNetwork = physicalNetworkFlow.value != upstream
+                    appLogManager.i("SplateVpn", "Автовыбор завершён за ${android.os.SystemClock.elapsedRealtime() - selectionStarted} мс; рабочий сервер найден: ${verified != null}")
+                } else {
+                    appLogManager.w("SplateVpn", "Физическая сеть недоступна при старте; ожидаем интернет перед поиском сервера.")
                 }
-                appLogManager.i("SplateVpn", "Автовыбор завершён за ${android.os.SystemClock.elapsedRealtime() - selectionStarted} мс; рабочий сервер найден: ${verified != null}")
+
                 if (verified == null) {
-                    appLogManager.w("SplateVpn", "Рабочие серверы не найдены при первичном поиске. Переходим в непрерывный поиск...")
-                    vpnStatusManager.setState(VpnState.RECONNECTING, "Сервера не найдены. Поиск…")
-                    updateNotification("Splate VPN", "Сервера не найдены. Поиск…")
+                    val initialMsg = if (wasWaitingForNetwork) "Ожидание сети. Поиск серверов…" else "Сервера не найдены. Поиск…"
+                    if (!wasWaitingForNetwork) {
+                        appLogManager.w("SplateVpn", "Рабочие серверы не найдены при первичном поиске. Переходим в непрерывный поиск...")
+                    }
+                    vpnStatusManager.setState(VpnState.RECONNECTING, initialMsg)
+                    updateNotification("Splate VPN", initialMsg)
 
                     var retryAttempt = 0
                     while (verified == null && !isStopping.get() && currentCoroutineContext().isActive) {
-                        retryAttempt++
-                        val waitDelay = when {
-                            retryAttempt <= 2 -> 3000L
-                            retryAttempt <= 5 -> 5000L
-                            else -> 10000L
-                        }
-                        delay(waitDelay)
-                        if (isStopping.get() || !currentCoroutineContext().isActive) return
-
                         if (!settingsManager.isAutoSelectServer()) break
                         if (!canProbePhysicalNetwork()) {
+                            wasWaitingForNetwork = true
                             vpnStatusManager.setState(VpnState.RECONNECTING, "Ожидание сети. Поиск серверов…")
                             updateNotification("Splate VPN", "Ожидание сети. Поиск серверов…")
+                            withTimeoutOrNull(5_000L) {
+                                physicalNetworkFlow.first { it.network != null && canProbePhysicalNetwork() }
+                            }
                             continue
+                        }
+
+                        val upstream = physicalNetworkFlow.value
+                        if (wasWaitingForNetwork) {
+                            wasWaitingForNetwork = false
+                            retryAttempt = 0
+                            clearDeadServers()
+                            awaitPhysicalNetworkSettled()
+                            if (!canProbePhysicalNetwork()) continue
+                            appLogManager.i("SplateVpn", "Интернет восстановлен; запускаем подбор рабочего сервера")
+                        } else {
+                            retryAttempt++
+                            val waitDelay = when {
+                                retryAttempt <= 2 -> 2500L
+                                retryAttempt <= 5 -> 5000L
+                                else -> 8000L
+                            }
+                            physicalNetworkFlow.whileCurrentNetwork(upstream) { delay(waitDelay) }
+                            if (isStopping.get() || !currentCoroutineContext().isActive) return
+                            if (!settingsManager.isAutoSelectServer()) break
+                            if (!canProbePhysicalNetwork()) continue
+                        }
+                        if (physicalNetworkFlow.value != upstream) {
+                            wasWaitingForNetwork = true
+                            continue
+                        }
+
+                        if ((!igareckPreparedOnStartup || igareckPreparedNetwork != upstream.network) &&
+                            settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK
+                        ) {
+                            val target = serverRepository.getActiveServerSync()
+                            if (selectingServer || ChainProxyConfig.supportsChainingAsTarget(target)) {
+                                prepareIgareckForStartup(target, VpnState.RECONNECTING, waitForIgareckWifi)
+                                igareckPreparedOnStartup = true
+                            }
                         }
 
                         vpnStatusManager.setState(VpnState.RECONNECTING, "Сервера не найдены. Поиск…")
@@ -517,11 +1235,15 @@ class SplateVpnService : VpnService() {
                             continue
                         }
 
-                        verified = serverRepository.autoSelectFastestServer(
-                            excludeIds = deadServerIds,
-                            urgent = true,
-                            allowSpeedProbe = false
-                        )
+                        verified = physicalNetworkFlow.whileCurrentNetwork(upstream) {
+                            serverRepository.autoSelectFastestServer(
+                                excludeIds = deadServerIds,
+                                urgent = true,
+                                allowSpeedProbe = false,
+                                allowSlowFallback = retryAttempt > 0 && retryAttempt % 2 == 0
+                            )
+                        }
+                        wasWaitingForNetwork = physicalNetworkFlow.value != upstream
                     }
 
                     if (isStopping.get() || !currentCoroutineContext().isActive) return
@@ -529,17 +1251,70 @@ class SplateVpnService : VpnService() {
                         appLogManager.i("SplateVpn", "Рабочий сервер найден: ${verified.name} (${verified.ping}ms)")
                     }
                 }
+            } else if (!igareckPreparedOnStartup && settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK) {
+                val target = if (usingTor) null else serverRepository.getActiveServerSync()
+                if (usingTor || selectingServer || ChainProxyConfig.supportsChainingAsTarget(target)) {
+                    prepareIgareckForStartup(target, startupState, waitForIgareckWifi)
+                }
             }
 
+            val vpnOverTor = !usingTor && !usingStandaloneAntiDpi && settingsManager.getChainProxyConfig().isVpnOverTorActive
+            usingVpnOverTor = vpnOverTor
             val activeNode = if (usingTor) {
+                antiDpiNode = null
+                if (!torSettings.directOnly && torSettings.bridges.isEmpty() && torSettings.bridgeSubscriptions.isNotEmpty()) {
+                    vpnStatusManager.setState(VpnState.STARTING_CORE, "Tor: загрузка мостов…")
+                    updateNotification("Tor", "Tor: загрузка мостов…")
+                    torSettings = torRepository.ensureBridgesReady()
+                    if (torSettings.bridges.isNotEmpty()) {
+                        appLogManager.i("SplateVpn", "Tor: автоматически загружено мостов: ${torSettings.bridges.size}")
+                    } else {
+                        error("Tor: could not download bridges. Refresh the bridge subscription and try again.")
+                    }
+                }
                 updateNotification("Tor", "Tor: подключение к сети…")
-                val port = torRuntime.start(torSettings)
+                val torUpstreamSocks = settingsManager.getChainProxyConfig().localSocksOrNull()
+                if (torUpstreamSocks != null) {
+                    appLogManager.i("Tor", "Tor использует локальный SOCKS5 (AntiDPI): ${torUpstreamSocks.host}:${torUpstreamSocks.port}")
+                }
+                val port = torRuntime.start(torSettings, upstreamSocks = torUpstreamSocks)
                 val torCreds = torRuntime.socksCredentials
                 ServerNode(id = "splate-tor", name = "Tor", protocol = "socks", address = "127.0.0.1", port = port,
                     uuid = torCreds?.password.orEmpty(), encryption = torCreds?.username.orEmpty(), security = "none").also { torNode = it }
-            } else {
+            } else if (usingStandaloneAntiDpi) {
                 torRuntime.stop()
                 torNode = null
+                vpnStatusManager.setState(VpnState.STARTING_CORE, "Anti-DPI: запуск…")
+                updateNotification("Anti-DPI", "Anti-DPI: запуск…")
+                igareckPreparedNetwork = igareck.prepare(
+                    target = null,
+                    allowTuning = { false },
+                    waitForWifi = waitForIgareckWifi,
+                    requireStandalone = true,
+                    onProgress = { msg ->
+                        vpnStatusManager.setState(VpnState.STARTING_CORE, msg)
+                        updateNotification("Anti-DPI", msg)
+                    }
+                )
+                val endpoint = IgareckRuntime.activeSocksEndpoint()
+                    ?: error("Anti-DPI не запустился. Проверьте настройки во вкладке Anti-DPI.")
+                appLogManager.i("SplateVpn", "Режим только Anti-DPI: локальный SOCKS5 ${endpoint.host}:${endpoint.port}")
+                ServerNode(
+                    id = "splate-antidpi",
+                    name = "Anti-DPI",
+                    protocol = "socks",
+                    address = endpoint.host,
+                    port = endpoint.port,
+                    uuid = "",
+                    encryption = "",
+                    security = "none"
+                ).also { antiDpiNode = it }
+            } else {
+                if (!vpnOverTor) {
+                    torRuntime.stop()
+                }
+                torNode = null
+                antiDpiNode = null
                 serverRepository.getActiveServerSync()
             }
             if (activeNode == null) {
@@ -548,26 +1323,43 @@ class SplateVpnService : VpnService() {
                 return
             }
 
+            if (!usingTor && !usingStandaloneAntiDpi && selectingServer && ChainProxyConfig.supportsChainingAsTarget(activeNode)) {
+                prepareIgareckForStartup(activeNode, VpnState.STARTING_CORE, waitForIgareckWifi)
+            } else if (!usingTor && !usingStandaloneAntiDpi && !ChainProxyConfig.supportsChainingAsTarget(activeNode)) {
+                igareckPreparedNetwork = null
+                if (runCatching { igareck.stopIfIdle() }.getOrDefault(false)) {
+                    appLogManager.i(
+                        "SplateVpn",
+                        "Anti-DPI остановлен для узла '${activeNode.name}' [${activeNode.protocol}] (протокол не использует цепочный прокси)"
+                    )
+                }
+            }
             val configJson = generateXrayConfig(activeNode, isReload = false)
 
             // 1. Start Xray Core Process
             vpnStatusManager.setState(VpnState.STARTING_CORE)
-            val started = xrayCoreManager.startCore(configJson)
+            val started = xrayCoreManager.startCore(configJson) { busyPort ->
+                generateXrayConfig(activeNode, isReload = false, busySocksPort = busyPort)
+            }
             if (!started) {
                 appLogManager.e("SplateVpn", "Не удалось запустить ядро Xray, отмена запуска VPN")
                 vpnStatusManager.setState(VpnState.FAILED, vpnStatusManager.errorMessage.value ?: "Xray core failed to start")
                 cleanupAndStopLocked()
                 return
             }
+            if (usingVpnOverTor) {
+                startTorOverVpnLocked(activeNode, forceRestart = false)
+            }
             vpnStatusManager.setState(VpnState.CONNECTING)
             localProxyRuntimeToken = LocalProxyAccess.publish(
                 preparedLocalProxyAccess,
                 socksPort = preparedSocksPort,
-                dnsProbePort = preparedDnsProbePort
+                dnsProbePort = preparedDnsProbePort,
+                dnsCheckCredentials = preparedDnsCheckCredentials
             ) { xrayCoreManager.isRunning() }
 
             // 2. Create hev-socks5-tunnel configuration (configured MTU prevents packet black holes)
-            val mtu = settingsManager.getMtu()
+            val mtu = tunnelMtu()
             writeHevConfig(mtu)
 
             // 3. Setup Android TUN interface and start tProxyService
@@ -587,19 +1379,24 @@ class SplateVpnService : VpnService() {
             }
             appLogManager.i("SplateVpn", "TUN интерфейс успешно создан (FD=${vpnFd.fd})")
             isServiceActive = true
+            if (networkCallback == null) registerNetworkCallback()
 
-            // 4. Register network callback to track active physical network
-            registerNetworkCallback()
+            // 4. Start Traffic Stats Monitor with node info
+            val displayName = if (usingVpnOverTor) "${activeNode.name} → Tor" else activeNode.name
+            startStatsMonitor(displayName)
 
-            // 5. Start Traffic Stats Monitor with node info
-            startStatsMonitor(activeNode.name)
-
-            // 6. Transition to CONNECTED immediately (< 200ms)
+            // 5. Transition to CONNECTED immediately (< 200ms)
             confirmActiveRouting()
             vpnStatusManager.connectedServerProfile = activeNode
             vpnStatusManager.connectedServerId = activeNode.id
             liveConnectionTracker.setActiveServerName(activeNode.name)
+            vpnStatusManager.setTorTrafficActive(usingTor || usingVpnOverTor)
+            recoveryJob?.cancel()
+            recoveryJob = null
             vpnStatusManager.setState(VpnState.CONNECTED)
+            if (!usingTor && !usingVpnOverTor) {
+                vpnStatusManager.seedInitialRtt(activeNode.ping)
+            }
             if (usingTor) startTorMonitor()
             com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(this@SplateVpnService)
             com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(this@SplateVpnService)
@@ -611,9 +1408,16 @@ class SplateVpnService : VpnService() {
                 startAutoSelectObserver()
                 startAiDnsMonitor()
             }
+            startLanMonitor()
 
             // 7. Perform Health Check & IP details detection in background
             launchPostConnectChecks(activeNode, isSwitch = false)
+            serviceScope.launch(Dispatchers.IO) {
+                com.danieldk.splatevpn.data.RegionalAppsBypassNotifier.notifyIfNeeded(
+                    applicationContext,
+                    settingsManager
+                )
+            }
 
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
@@ -623,18 +1427,38 @@ class SplateVpnService : VpnService() {
             if (!isServiceActive) {
                 withContext(NonCancellable) {
                     try {
-                        tProxyService?.stop()
+                        unregisterNetworkCallback()
+                        currentNetwork = null
+                        val prevBridge = tProxyService
                         tProxyService = null
+                        stopTProxySafely(prevBridge)
                         vpnInterface?.close()
                         vpnInterface = null
+                        activeTunConfiguration = null
                         LocalProxyAccess.revoke(localProxyRuntimeToken)
                         localProxyRuntimeToken = null
                         xrayCoreManager.stopCore()
-                        if (usingTor) torRuntime.stop()
+                        if (usingTor || usingVpnOverTor) torRuntime.stop()
                     } catch (_: Exception) {}
                 }
             }
             throw e
+        } catch (e: IgareckPreparationException) {
+            currentCoroutineContext().ensureActive()
+            val message = e.message ?: IGARECK_START_FAILED
+            if (!isStopping.get() && (message == IGARECK_ACTIVATION_PENDING ||
+                    message == IGARECK_WIFI_REQUIRED || message == IGARECK_DEBUGGING_OFF)) {
+                appLogManager.w("SplateVpn", "Ожидание активации сетевого модуля Anti-DPI: $message")
+                isServiceActive = true
+                igareckPreparedNetwork = null
+                vpnStatusManager.setState(VpnState.RECONNECTING, message, preserveSession = true)
+                updateNotification("Splate VPN", message)
+                startIgareckRecoveryLocked()
+                return
+            }
+            appLogManager.e("SplateVpn", "Ошибка Anti-DPI при старте VPN: $message", e)
+            vpnStatusManager.setState(VpnState.FAILED, message)
+            cleanupAndStopLocked()
         } catch (e: Exception) {
             // Some blocking libraries wrap an interrupted cancellation as IOException.
             // A superseded startup must not publish FAILED or stop the replacement service.
@@ -643,6 +1467,18 @@ class SplateVpnService : VpnService() {
             vpnStatusManager.setState(VpnState.FAILED, e.message)
             cleanupAndStopLocked()
         }
+    }
+
+    private suspend fun prepareIgareckForStartup(target: ServerNode?, startupState: VpnState, waitForWifi: Boolean) {
+        if (settingsManager.getChainProxyConfig().mode != ChainProxyMode.IGARECK) return
+        igareckPreparedNetwork = igareck.prepare(target, allowTuning = { vpnInterface == null }, waitForWifi = waitForWifi) { progress ->
+            vpnStatusManager.setState(startupState, progress)
+            updateNotification("SplateVPN", notificationText(
+                if (progress == IGARECK_TUNING)
+                    R.string.connection_igareck_tuning else R.string.connection_igareck_starting
+            ))
+        }
+        vpnStatusManager.setState(startupState)
     }
 
     private fun aiDnsMonitorConfig() = AiDnsMonitorConfig(
@@ -656,37 +1492,93 @@ class SplateVpnService : VpnService() {
         vpnRoute = vpnStatusManager.connectedServerProfile?.let { com.danieldk.splatevpn.data.AiDnsVpnRoute.capture(it, settingsManager, serverRepository.requiresTlsFragment(it.id)) }
     )
 
-    private fun startTorMonitor() {
-        torMonitorJob?.cancel()
+    private fun startTorTrafficChecks() {
         torHealthJob?.cancel()
-        torRecoveryBudget.started()
+        if (!usingTor && !usingVpnOverTor) return
         torHealthJob = serviceScope.launch(Dispatchers.IO) {
             val health = TorTrafficHealthCounter<Network>()
-            var probeIntervalMs = 15_000L
-            while (isActive && usingTor && !isStopping.get()) {
-                delay(probeIntervalMs)
+            var probeIntervalMs = 5_000L
+            while (isActive && !isStopping.get()) {
+                var remainingMs = probeIntervalMs
+                while (remainingMs > 0L && isActive && !isStopping.get()) {
+                    val stepMs = minOf(remainingMs, 2_000L)
+                    delay(stepMs)
+                    remainingMs -= stepMs
+                    val watchNetwork = currentNetwork
+                    val watchSession = vpnStatusManager.sessionToken
+                    if (watchNetwork != null && usingTor && IgareckRuntime.isSupported &&
+                        vpnStatusManager.state.value == VpnState.CONNECTED &&
+                        settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK &&
+                        IgareckRuntime.status(this@SplateVpnService).let { !it.anyRunning && (it.startComplete || it.startRequest == 0L) } &&
+                        currentNetwork == watchNetwork && vpnStatusManager.sessionToken == watchSession &&
+                        vpnStatusManager.state.value == VpnState.CONNECTED
+                    ) {
+                        appLogManager.w("Tor", "Anti-DPI listener stopped; recovering the Tor connection")
+                        torRuntime.reportTrafficFailure(upstreamStopped = true)
+                        return@launch
+                    }
+                }
                 val network = currentNetwork
-                if (network == null || !settingsManager.areChecksAllowed() || vpnStatusManager.state.value != VpnState.CONNECTED) {
+                val session = vpnStatusManager.sessionToken
+                val connected = vpnStatusManager.state.value == VpnState.CONNECTED
+                val plainTor = usingTor
+                if (network == null || !connected || !settingsManager.areChecksAllowed()) {
+                    vpnStatusManager.updateTorRttIfCurrent(session, -1L)
                     health.reset()
                     probeIntervalMs = 15_000L
                     continue
                 }
-                if (vpnStatusManager.downBytesPerSec.value >= 16_384L) {
+                val ping = try {
+                    settingsManager.withCheckNetwork {
+                        // The regular Xray route can bypass Tor for some destinations in VPN → Tor mode.
+                        if (plainTor) vpnStatusManager.measureXrayRtt(15_000) else torRuntime.measureExitRtt(15_000)
+                    }
+                } catch (_: com.danieldk.splatevpn.data.WifiRequiredException) {
+                    null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w("Tor", "Tor latency check failed", error)
+                    -1L
+                }
+                val published = currentNetwork == network && vpnStatusManager.updateTorRttIfCurrent(session, ping ?: -1L)
+                if (!published || ping == null) {
                     health.reset()
-                    probeIntervalMs = 15_000L
+                    probeIntervalMs = 5_000L
                     continue
                 }
-                val healthy = try { vpnStatusManager.performHealthCheck(timeoutMs = 15_000) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { false }
+                val healthy = ping > 0L || vpnStatusManager.downBytesPerSec.value >= 16_384L
                 probeIntervalMs = if (healthy) 15_000L else 5_000L
-                if (health.record(network, currentNetwork, healthy)) {
-                    appLogManager.w("Tor", "Three HTTPS checks failed; rebuilding Tor connection")
-                    torRuntime.reportTrafficFailure()
-                    return@launch
+                if (plainTor) {
+                    val orHealthy = torRuntime.isOrConnHealthy()
+                    when (health.evaluateEscalation(network, currentNetwork, healthy, orHealthy)) {
+                        TorRecoveryAction.NONE -> Unit
+                        TorRecoveryAction.ROTATE_CIRCUIT -> {
+                            appLogManager.w("Tor", "HTTPS check failed while bridge ORCONN is healthy; rotating Exit circuit (NEWNYM)")
+                            torRuntime.closeActiveCircuits()
+                            torRuntime.newIdentity()
+                        }
+                        TorRecoveryAction.HOT_ROTATE_BRIDGE -> {
+                            appLogManager.w("Tor", "Repeated HTTPS failure; attempting hot bridge rotation via SETCONF")
+                            if (!torRuntime.rotateNextBridgeHot()) {
+                                torRuntime.reportTrafficFailure(blameBridge = !orHealthy)
+                                return@launch
+                            }
+                        }
+                        TorRecoveryAction.RESTART_TUNNEL -> {
+                            appLogManager.w("Tor", "HTTPS checks failed; rebuilding Tor connection (orHealthy=$orHealthy)")
+                            torRuntime.reportTrafficFailure(blameBridge = !orHealthy)
+                            return@launch
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private fun startTorMonitor() {
+        torMonitorJob?.cancel()
+        torRecoveryBudget.started()
         torMonitorJob = serviceScope.launch(Dispatchers.Main.immediate) {
             torRuntime.state.first { it.phase == TorPhase.FAILED || it.phase == TorPhase.STOPPED }
             if (!usingTor || isStopping.get() || !isServiceActive) return@launch
@@ -694,40 +1586,63 @@ class SplateVpnService : VpnService() {
             startupJob = serviceScope.launch {
                 previousStartup?.join()
                 vpnMutex.withLock {
-                    if (!usingTor || isStopping.get() || !isServiceActive) return@withLock
-                    val node = torNode ?: return@withLock
-                    if (!torRecoveryBudget.crashed()) {
-                        vpnStatusManager.setState(VpnState.FAILED, "Tor reconnect limit reached")
-                        cleanupAndStopLocked()
-                        return@withLock
-                    }
+                    if (!usingTor || isStopping.get() || !isServiceActive ||
+                        torRuntime.state.value.phase == TorPhase.RUNNING
+                    ) return@withLock
                     val settings = torRepository.load()
                     if (!settings.enabled || torRepository.storageError.value != null) {
                         vpnStatusManager.setState(VpnState.FAILED, "Tor configuration changed")
                         cleanupAndStopLocked()
                         return@withLock
                     }
-                    vpnStatusManager.setState(VpnState.RECONNECTING)
-                    updateNotification("Tor", notificationText(com.danieldk.splatevpn.R.string.notification_starting))
-                    appLogManager.w("Tor", "Recovering Tor without releasing the VPN interface")
-                    try {
-                        delay(1_000L * torRecoveryBudget.failures)
-                        val newTorPort = torRuntime.start(settings)
-                        val newTorCreds = torRuntime.socksCredentials
-                        torNode = node.copy(
-                            port = newTorPort,
-                            uuid = newTorCreds?.password.orEmpty(),
-                            encryption = newTorCreds?.username.orEmpty()
-                        )
-                        reloadVpnLocked()
-                        if (vpnStatusManager.state.value == VpnState.CONNECTED && usingTor) startTorMonitor()
-                    } catch (error: Exception) {
-                        currentCoroutineContext().ensureActive()
-                        if (error is CancellationException && error !is TimeoutCancellationException) throw error
-                        appLogManager.w("Tor", "Tor recovery failed: ${error.javaClass.simpleName}")
-                        vpnStatusManager.setState(VpnState.FAILED, torRuntime.state.value.error ?: "Tor reconnect failed")
-                        cleanupAndStopLocked()
+                    reloadVpnLocked()
+                }
+            }
+        }
+    }
+
+    private fun startLanMonitor() {
+        lanMonitorJob?.cancel()
+        lanMonitorJob = null
+        if (!settingsManager.isShareLanEnabled()) return
+        lanMonitorJob = serviceScope.launch {
+            var missingTicks = 0
+            while (isActive && isServiceActive && !isStopping.get()) {
+                delay(3_500L)
+                try {
+                    if (!settingsManager.isShareLanEnabled()) return@launch
+                    if (vpnStatusManager.state.value != VpnState.CONNECTED) continue
+                    val currentBound = preparedLanAccess?.bindAddress
+                    val selectedInterface = settingsManager.getLanInterface()
+                    val desired = LanShareManager.selectEndpoint(lanShareManager.getActiveLanEndpoints(), selectedInterface)
+                    if (desired?.ipAddress == currentBound) {
+                        missingTicks = 0
+                        continue
                     }
+                    if (desired == null) {
+                        missingTicks++
+                        if (missingTicks < 2) continue
+                    } else {
+                        missingTicks = 0
+                        delay(600L)
+                        if (!isActive || isStopping.get() || !settingsManager.isShareLanEnabled()) return@launch
+                        val stabilized = LanShareManager.selectEndpoint(lanShareManager.getActiveLanEndpoints(), settingsManager.getLanInterface())
+                        if (stabilized?.ipAddress != desired.ipAddress || stabilized?.ipAddress == preparedLanAccess?.bindAddress) {
+                            continue
+                        }
+                    }
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    if (nowMs - lastLanAutoReloadAtMs < 10_000L) continue
+                    if (vpnStatusManager.state.value != VpnState.CONNECTED || isStopping.get()) continue
+                    lastLanAutoReloadAtMs = nowMs
+                    val detail = desired?.let { "${it.displayName}: ${it.ipAddress}" } ?: "интерфейс отключён"
+                    appLogManager.i("LAN", "Обнаружено изменение LAN-сети ($currentBound -> $detail), обновляем прокси...")
+                    withContext(Dispatchers.Main.immediate) { requestRecoveryReload() }
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("SplateVpn", "LAN monitor tick failed: ${e.message}")
                 }
             }
         }
@@ -763,7 +1678,7 @@ class SplateVpnService : VpnService() {
                         settingsManager.setAiSmartDnsChoice(replacement.choice)
                         aiDnsAutoSelector.clearAutomaticSwitchResult()
                         appLogManager.i("AiDnsMonitor", "Автопереключение SmartDNS: ${expected.choice.providerKey} → ${replacement.choice.providerKey}, TLS=${replacement.choice.tlsFragment}")
-                        reloadVpn()
+                        requestRecoveryReload()
                     }
                 }
             })
@@ -775,24 +1690,30 @@ class SplateVpnService : VpnService() {
         if (usingTor) return
         autoSelectObserverJob = serviceScope.launch {
             combine(settingsManager.isAutoSelectFlow, settingsManager.balancerPreferences) { enabled, prefs -> enabled to prefs }
+                .distinctUntilChanged()
+                .drop(1)
                 .collect { (isEnabled, prefs) ->
-                if (vpnStatusManager.state.value == VpnState.CONNECTED) startAutoBalancerJob()
-
-            }
+                    when (vpnStatusManager.state.value) {
+                        VpnState.CONNECTED -> startAutoBalancerJob()
+                        VpnState.RECONNECTING -> {
+                            if (isEnabled && prefs.monitorsConnection) {
+                                startBackgroundServerRecovery()
+                            } else {
+                                recoveryJob?.cancel()
+                                recoveryJob = null
+                            }
+                        }
+                        else -> {}
+                    }
+                }
         }
-    }
-
-    private suspend fun handleNodeUnhealthy(node: ServerNode, reason: String): Boolean {
-        if (!autoSwitchMutex.tryLock()) return false
-        try { return handleNodeUnhealthyLocked(node, reason) }
-        finally { autoSwitchMutex.unlock() }
     }
 
     private suspend fun handleNodeUnhealthyLocked(node: ServerNode, reason: String): Boolean {
         val session = vpnStatusManager.sessionToken
         val selectionRevision = settingsManager.selectionRevision()
-        val network = currentNetwork
-        fun stillCurrent() = canRecoverServers(VpnState.CONNECTED, session, selectionRevision) && currentNetwork == network
+        val upstream = physicalNetworkFlow.value
+        fun stillCurrent() = canRecoverServers(VpnState.CONNECTED, session, selectionRevision) && physicalNetworkFlow.value == upstream
 
         if (!stillCurrent()) return false
         if (serverRepository.selectedServer.first()?.let { com.danieldk.splatevpn.data.QuickServerSelection.profile(it) } !=
@@ -805,6 +1726,18 @@ class SplateVpnService : VpnService() {
             return false
         }
 
+        if (settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK &&
+            IgareckRuntime.isSupported &&
+            !usingTor &&
+            ChainProxyConfig.supportsChainingAsTarget(node) &&
+            !runCatching { IgareckRuntime.status(this@SplateVpnService).anyRunning }.getOrDefault(false)
+        ) {
+            appLogManager.w("SplateVpn", "Anti-DPI прокси не активен при проверке '${node.name}'; восстанавливаем Anti-DPI без блокировки серверов.")
+            igareckPreparedNetwork = null
+            withContext(Dispatchers.Main.immediate) { requestRecoveryReload() }
+            return false
+        }
+
         // Circuit Breaker: для аварийного переключения мертвого узла проверяем только минимальный интервал кулдауна
         if (!canAutoSwitch(isDeadNode = true)) {
             appLogManager.w("SplateVpn", "⚡ Автопереключение узла временно отложено (кулдаун активен). Повтор в следующем цикле...")
@@ -813,29 +1746,35 @@ class SplateVpnService : VpnService() {
 
         if (!stillCurrent()) return false
         // Recovery owns probe capacity; background optimization/reserve refresh must yield.
-        standbyJob?.cancel()
-        optimizationJob?.cancel()
-        val nextBest = serverRepository.autoSelectFastestServer(
-            excludeIds = deadServerIds + node.id,
-            urgent = true,
-            commitSelection = false,
-            allowSpeedProbe = false
-        )
+        balancerController.cancelStandbyAndOptimization()
+        val nextBest = physicalNetworkFlow.whileCurrentNetwork(upstream) {
+            serverRepository.autoSelectFastestServer(
+                excludeIds = deadServerIds + node.id,
+                urgent = true,
+                commitSelection = false,
+                allowSpeedProbe = false
+            )
+        }
 
         if (!stillCurrent()) return false
         // Try a verified standby before spending time diagnosing the failed node.
         // When no replacement works, preserve actionable DNS/fragmentation repairs.
-        if (!stillCurrent()) return false
         if (node.id !in deadServerIds) {
-            val attributed = serverRepository.recordServerFailure(node)
+            val attributed = serverRepository.recordServerFailure(node, confirmedOtherTunnelWorks = nextBest != null)
             if (!stillCurrent()) return false
             if (attributed) markDeadServer(node.id)
-            else appLogManager.i("SplateVpn", "Доступность сети вне VPN не подтверждена. Поиск продолжается без карантина узла.")
+            else {
+                // Under whitelists direct non-VPN probes can be blocked even when this node is broken;
+                // exclude it temporarily during recovery so we don't immediately re-pick the same node.
+                markDeadServer(node.id)
+                appLogManager.i("SplateVpn", "Доступность сети вне VPN не подтверждена; узел временно исключён из текущего поиска.")
+            }
         }
         serverRepository.updateServerPingIfUnchanged(node, -1L)
         if (nextBest != null && serverRepository.activateAutoCandidate(nextBest, node, ::stillCurrent)) {
             return reloadAfterAutoSwitch(::stillCurrent,
-                "Аварийное переключение с узла '${node.name}' на '${nextBest.name}'")
+                "Аварийное переключение с узла '${node.name}' на '${nextBest.name}'",
+                "Сервер не отвечает · аварийное переключение" to "Server unavailable · emergency failover")
         }
         withContext(Dispatchers.Main.immediate) {
             if (stillCurrent()) {
@@ -852,112 +1791,149 @@ class SplateVpnService : VpnService() {
         return false
     }
 
-    private fun canRecoverServers(state: VpnState, session: Long, selectionRevision: Long): Boolean =
+    internal fun canRecoverServers(state: VpnState, session: Long, selectionRevision: Long): Boolean =
         !isStopping.get() && isServiceActive && vpnStatusManager.state.value == state &&
+            (state != VpnState.CONNECTED || physicalNetworkFlow.value == appliedPhysicalNetwork) &&
             vpnStatusManager.sessionToken == session && settingsManager.selectionRevision() == selectionRevision &&
             settingsManager.isAutoSelectServer() && settingsManager.getBalancerPreferences().monitorsConnection &&
             settingsManager.areChecksAllowed()
 
-    private fun startBackgroundServerRecovery() {
+    private fun startBackgroundServerRecovery() = balancerController.startBackgroundServerRecovery()
+
+    internal suspend fun prepareIgareckDuringRecovery(
+        activeNode: ServerNode?,
+        requireTargetEligibility: Boolean,
+        recovering: () -> Boolean
+    ): Boolean {
+        if (settingsManager.getChainProxyConfig().mode != ChainProxyMode.IGARECK || !IgareckRuntime.isSupported) {
+            return true
+        }
+        if (requireTargetEligibility && activeNode != null && !ChainProxyConfig.supportsChainingAsTarget(activeNode)) {
+            return true
+        }
+        return try {
+            val prepared = igareck.prepare(activeNode, allowTuning = { false }, waitForWifi = true) { progress ->
+                if (recovering()) {
+                    vpnStatusManager.setState(VpnState.RECONNECTING, progress, preserveSession = true)
+                }
+            }
+            if (recovering()) {
+                igareckPreparedNetwork = prepared
+            }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IgareckPreparationException) {
+            val message = error.message ?: IGARECK_START_FAILED
+            if (recovering()) {
+                vpnStatusManager.setState(VpnState.RECONNECTING, message, preserveSession = true)
+                updateNotification("Splate VPN", message)
+            }
+            false
+        }
+    }
+
+    private fun startIgareckRecoveryLocked() {
         if (recoveryJob?.isActive == true || isStopping.get() || !isServiceActive) return
-        fun recovering() = !isStopping.get() && isServiceActive &&
-            vpnStatusManager.state.value == VpnState.RECONNECTING
+        fun recovering() = !isStopping.get() && isServiceActive && vpnStatusManager.state.value == VpnState.RECONNECTING
 
         recoveryJob = serviceScope.launch {
-            appLogManager.i("SplateVpn", "Запущен фоновый поиск серверов для восстановления связи...")
+            appLogManager.i("SplateVpn", "Запущено фоновое восстановление Anti-DPI...")
             var attempt = 0
             while (isActive && recovering()) {
                 attempt++
                 delay(when {
-                    attempt <= 2 -> 3_000L
+                    attempt <= 2 -> 2_000L
                     attempt <= 5 -> 5_000L
                     else -> 10_000L
                 })
                 if (!recovering()) break
-
-                // A handover invalidates the in-flight probe, but recovery still owns the next attempt.
-                val session = vpnStatusManager.sessionToken
-                val revision = settingsManager.selectionRevision()
-                val network = currentNetwork
-                fun stillCurrent() = canRecoverServers(VpnState.RECONNECTING, session, revision) && currentNetwork == network
-                val internetAvailable = canProbePhysicalNetwork()
-                vpnMutex.withLock {
-                    if (recovering() && vpnStatusManager.sessionToken == session && currentNetwork == network) {
-                        val message = if (internetAvailable) "Сервера не найдены. Поиск…" else "Ожидание сети. Поиск серверов…"
-                        vpnStatusManager.setState(VpnState.RECONNECTING, message)
-                        updateNotification("Splate VPN", message)
-                    }
+                if (settingsManager.getChainProxyConfig().mode != ChainProxyMode.IGARECK || !IgareckRuntime.isSupported) {
+                    withContext(Dispatchers.Main.immediate) { requestRecoveryReload() }
+                    break
                 }
-                if (!internetAvailable || !stillCurrent()) continue
-
-                try {
-                    val current = serverRepository.selectedServer.first()
-                    val found = serverRepository.autoSelectFastestServer(
-                        excludeIds = deadServerIds,
-                        urgent = true,
-                        commitSelection = false,
-                        allowSpeedProbe = false
-                    )
-                    if (found != null && serverRepository.activateAutoCandidate(found, current, ::stillCurrent) &&
-                        reloadAfterAutoSwitch(::stillCurrent, "Найден рабочий сервер: '${found.name}' (${found.ping}ms)")) break
-                } catch (_: com.danieldk.splatevpn.data.WifiRequiredException) {
+                if (!hasUsablePhysicalNetwork()) {
+                    vpnStatusManager.setState(VpnState.RECONNECTING, "Ожидание сети…", preserveSession = true)
+                    updateNotification("Splate VPN", "Ожидание сети…")
                     continue
+                }
+                val activeNode = if (usingTor) torNode else serverRepository.getActiveServerSync()
+                try {
+                    val ready = prepareIgareckDuringRecovery(
+                        activeNode, requireTargetEligibility = false, recovering = ::recovering
+                    )
+                    if (ready && recovering()) {
+                        appLogManager.i("SplateVpn", "Anti-DPI восстановлен в фоне; возобновляем VPN-туннель.")
+                        withContext(Dispatchers.Main.immediate) { requestRecoveryReload() }
+                        break
+                    }
                 } catch (cancelled: CancellationException) {
-                    currentCoroutineContext().ensureActive()
-                    if (stillCurrent()) throw cancelled
+                    throw cancelled
                 } catch (error: Exception) {
-                    appLogManager.w("SplateVpn", "Ошибка попытки восстановления: ${error.javaClass.simpleName}. Поиск будет повторён.")
-                    Log.w("SplateVpn", "Recovery attempt failed", error)
+                    Log.w("SplateVpn", "Anti-DPI recovery attempt failed", error)
                 }
             }
         }
     }
 
-    private suspend fun reloadAfterAutoSwitch(stillCurrent: () -> Boolean, message: String): Boolean =
+    internal suspend fun reloadAfterAutoSwitch(stillCurrent: () -> Boolean, message: String,
+                                              reason: Pair<String, String>): Boolean =
         withContext(Dispatchers.Main.immediate) {
             if (!stillCurrent()) return@withContext false
             recordAutoSwitch()
             appLogManager.i("SplateVpn", message)
-            reloadVpn()
+            insights.note(reason.first, reason.second)
+            vpnStatusManager.publishFailoverNotice(message)
+            requestRecoveryReload()
             true
         }
 
-    private fun reloadVpn() {
-        if (isStopping.get()) return
+    private fun reloadVpn(tuneIgareck: Boolean = false) {
+        if (isStopping.get() && !isRestarting.get()) return
         // A reload that replaces startup must join the same cancellable command chain.
-        if (startupJob?.isActive == true) {
+        if (startupJob?.isActive == true || isRestarting.get()) {
             restartConnectionMode()
             return
         }
         startupJob = serviceScope.launch {
-            reloadVpnInternal()
+            reloadVpnInternal(tuneIgareck)
         }
     }
 
     private fun restartConnectionMode() {
+        isRestarting.set(true)
         isStopping.set(true)
         val previousStartup = startupJob
         previousStartup?.cancel()
         startupJob = serviceScope.launch {
-            previousStartup?.join()
-            vpnMutex.withLock {
-                currentCoroutineContext().ensureActive()
-                cleanupAndStopLocked(stopService = false)
-                currentCoroutineContext().ensureActive()
-                isStopping.set(false)
-                torRecoveryBudget.reset()
-                startVpnLocked()
+            try {
+                previousStartup?.join()
+                vpnMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    cleanupAndStopLocked(stopService = false)
+                    currentCoroutineContext().ensureActive()
+                    isStopping.set(false)
+                    isRestarting.set(false)
+                    torRecoveryBudget.reset()
+                    startVpnLocked()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                isRestarting.set(false)
             }
         }
     }
 
-    private suspend fun reloadVpnInternal() = vpnMutex.withLock {
-        reloadVpnLocked()
+    private suspend fun reloadVpnInternal(tuneIgareck: Boolean) = vpnMutex.withLock {
+        reloadVpnLocked(tuneIgareck)
     }
 
-    private suspend fun reloadVpnLocked() {
+    private suspend fun reloadVpnLocked(tuneIgareck: Boolean = false) {
         if (isStopping.get()) return
-        if (torRepository.load().enabled != usingTor) {
+        val wantVpnOverTor = !usingTor && settingsManager.getChainProxyConfig().isVpnOverTorActive
+        val torSettings = torRepository.load()
+        if (torSettings.enabled != usingTor || wantVpnOverTor != usingVpnOverTor) {
             cleanupAndStopLocked(stopService = false)
             currentCoroutineContext().ensureActive()
             isStopping.set(false)
@@ -972,67 +1948,175 @@ class SplateVpnService : VpnService() {
             return
         }
 
-        vpnStatusManager.setState(VpnState.STARTING_CORE)
-
+        val previousServerId = vpnStatusManager.connectedServerId
         try {
-            val activeNode = if (usingTor) torNode else serverRepository.getActiveServerSync()
-            if (activeNode == null) {
+            val previousNode = if (usingTor) torNode else serverRepository.getActiveServerSync()
+            if (previousNode == null) {
                 appLogManager.e("SplateVpn", "Сервер не выбран! Остановка VPN.")
                 cleanupAndStopLocked()
                 return
             }
+            val restartingTor = usingTor && torRuntime.state.value.phase != TorPhase.RUNNING
+            val startupState = if (restartingTor) VpnState.RECONNECTING else VpnState.STARTING_CORE
+            val preserveSession = previousServerId == null || previousNode.id == previousServerId
+            vpnStatusManager.setState(startupState, preserveSession = preserveSession)
+            if (settingsManager.getChainProxyConfig().mode == ChainProxyMode.IGARECK &&
+                (usingTor || ChainProxyConfig.supportsChainingAsTarget(previousNode))
+            ) {
+                try {
+                    igareckPreparedNetwork = igareck.prepare(previousNode, allowTuning = {
+                        tuneIgareck && !isStopping.get()
+                    }, waitForWifi = true) { progress ->
+                        vpnStatusManager.setState(startupState, progress, preserveSession = preserveSession)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IgareckPreparationException) {
+                    currentCoroutineContext().ensureActive()
+                    val message = e.message ?: IGARECK_START_FAILED
+                    appLogManager.w("SplateVpn", "Anti-DPI временно недоступен при переключении/смене сети ($message); ожидание восстановления без остановки VPN.")
+                    igareckPreparedNetwork = null
+                    vpnStatusManager.setState(VpnState.RECONNECTING, message, preserveSession = preserveSession)
+                    updateNotification("Splate VPN", message)
+                    startIgareckRecoveryLocked()
+                    return
+                }
+            } else if (settingsManager.getChainProxyConfig().mode != ChainProxyMode.IGARECK ||
+                (!usingTor && !ChainProxyConfig.supportsChainingAsTarget(previousNode))
+            ) {
+                igareckPreparedNetwork = null
+                if (runCatching { igareck.stopIfIdle() }.getOrDefault(false)) {
+                    appLogManager.i(
+                        "SplateVpn",
+                        "Anti-DPI остановлен при переключении на '${previousNode.name}' [${previousNode.protocol}]"
+                    )
+                }
+            }
 
-            val configJson = generateXrayConfig(activeNode, isReload = true)
-            val mtu = settingsManager.getMtu()
-            writeHevConfig(mtu)
-
-            // 1. Reconfigure Android TUN interface with any updated routing/DNS/App parameters
-            setupVpnInterface(
-                perAppList = settingsManager.getPerAppPackages(),
-                isGlobal = settingsManager.isGlobalAppProxy(),
-                dnsProvider = settingsManager.getDnsProvider(),
-                mtu = mtu
+            // Tor must wait for its upstream proxy. Background Anti-DPI recovery also resumes here.
+            val activeNode = if (restartingTor) {
+                check(torRepository.storageError.value == null) { "Tor configuration changed" }
+                check(torRecoveryBudget.crashed()) { "Tor reconnect limit reached" }
+                updateNotification("Tor", notificationText(R.string.notification_starting))
+                appLogManager.w("Tor", "Recovering Tor without releasing the VPN interface")
+                delay(1_000L * torRecoveryBudget.failures)
+                val port = try {
+                    torRuntime.start(torSettings, upstreamSocks = settingsManager.getChainProxyConfig().localSocksOrNull())
+                } catch (error: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    throw IllegalStateException(torRuntime.state.value.error ?: "Tor reconnect timed out", error)
+                }
+                val credentials = torRuntime.socksCredentials
+                previousNode.copy(
+                    port = port,
+                    uuid = credentials?.password.orEmpty(),
+                    encryption = credentials?.username.orEmpty()
+                ).also { torNode = it }
+            } else previousNode
+            val canMakeBeforeBreak = !usingTor && !usingVpnOverTor &&
+                !settingsManager.isShareLanEnabled() &&
+                vpnInterface != null &&
+                xrayCoreManager.isRunning()
+            val configJson = generateXrayConfig(
+                activeNode,
+                isReload = true,
+                busySocksPort = if (canMakeBeforeBreak) xrayCoreManager.currentSocksPort() else null
             )
+            val mtu = tunnelMtu()
+            val perAppList = settingsManager.getPerAppPackages()
+            val isGlobal = settingsManager.isGlobalAppProxy()
+            val dnsProvider = settingsManager.getDnsProvider()
+
+            val started = if (canMakeBeforeBreak && preparedLanAccess == null) {
+                // Keep routing through the old core until its replacement accepts connections.
+                xrayCoreManager.swapCore(
+                    configJson = configJson,
+                    replaceBusySocksPort = { busyPort ->
+                        generateXrayConfig(activeNode, isReload = true, busySocksPort = busyPort)
+                    }
+                ) {
+                    writeHevConfig(mtu)
+                    rebindOrSetupVpnInterface(
+                        perAppList = perAppList,
+                        isGlobal = isGlobal,
+                        dnsProvider = dnsProvider,
+                        mtu = mtu
+                    )
+                }
+            } else {
+                // Fallback stop-then-start path (LAN share fixed ports, Tor, VPN+Tor, or dead core).
+                val previousBridge = tProxyService
+                tProxyService = null
+                stopTProxySafely(previousBridge)
+
+                LocalProxyAccess.revoke(localProxyRuntimeToken)
+                localProxyRuntimeToken = null
+                xrayCoreManager.stopCore()
+
+                val launched = xrayCoreManager.startCore(configJson) { busyPort ->
+                    generateXrayConfig(activeNode, isReload = true, busySocksPort = busyPort)
+                }
+                if (launched) {
+                    if (usingVpnOverTor) {
+                        startTorOverVpnLocked(activeNode, forceRestart = true)
+                    }
+                    writeHevConfig(mtu)
+                    rebindOrSetupVpnInterface(
+                        perAppList = perAppList,
+                        isGlobal = isGlobal,
+                        dnsProvider = dnsProvider,
+                        mtu = mtu
+                    )
+                }
+                launched
+            }
+            if (!started) {
+                appLogManager.e("SplateVpn", "Не удалось перезапустить ядро Xray при смене узла!")
+                vpnStatusManager.setState(VpnState.FAILED, "Xray restart failed during reload")
+                cleanupAndStopLocked(inactiveState = VpnState.FAILED)
+                return
+            }
 
             val vpnFd = vpnInterface
             if (vpnFd == null) {
                 appLogManager.e("SplateVpn", "Ошибка: TUN интерфейс не был создан при переключении узла!")
                 vpnStatusManager.setState(VpnState.FAILED, "TUN interface creation failed during reload")
-                cleanupAndStopLocked()
+                cleanupAndStopLocked(inactiveState = VpnState.FAILED)
                 return
             }
 
-            // 2. Stop current Xray core (guaranteeing port is freed)
             LocalProxyAccess.revoke(localProxyRuntimeToken)
-            localProxyRuntimeToken = null
-            xrayCoreManager.stopCore()
-
-            // 3. Start Xray with the updated configuration
-            val started = xrayCoreManager.startCore(configJson)
-            if (!started) {
-                appLogManager.e("SplateVpn", "Не удалось перезапустить ядро Xray при смене узла!")
-                cleanupAndStopLocked()
-                return
-            }
-
             localProxyRuntimeToken = LocalProxyAccess.publish(
                 preparedLocalProxyAccess,
                 socksPort = preparedSocksPort,
-                dnsProbePort = preparedDnsProbePort
+                dnsProbePort = preparedDnsProbePort,
+                dnsCheckCredentials = preparedDnsCheckCredentials
             ) { xrayCoreManager.isRunning() }
             confirmActiveRouting()
             vpnStatusManager.connectedServerProfile = activeNode
             vpnStatusManager.connectedServerId = activeNode.id
             liveConnectionTracker.setActiveServerName(activeNode.name)
+            vpnStatusManager.setTorTrafficActive(usingTor || usingVpnOverTor)
+            recoveryJob?.cancel()
+            recoveryJob = null
             vpnStatusManager.setState(VpnState.CONNECTED)
+            if (restartingTor) startTorMonitor()
+            if (!usingTor && !usingVpnOverTor) {
+                vpnStatusManager.seedInitialRtt(activeNode.ping)
+            }
             com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(this)
             com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(this)
             SplateTileService.requestUpdate(this)
+            if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+                TvSystemHelpers.updateHomeScreenChannel(this, connected = true, serverLabel = activeNode.name, pingMs = activeNode.ping)
+            }
             startAutoBalancerJob()
+            startLanMonitor()
 
             // 4. Reset and refresh IP geolocation details and ping
-            startStatsMonitor(activeNode.name)
-            updateNotification(notificationText(com.danieldk.splatevpn.R.string.notification_connected, activeNode.name), notificationText(com.danieldk.splatevpn.R.string.notification_changed))
+            val displayName = if (usingVpnOverTor) "${activeNode.name} → Tor" else activeNode.name
+            startStatsMonitor(displayName)
+            updateNotification(notificationText(com.danieldk.splatevpn.R.string.notification_connected, displayName), notificationText(com.danieldk.splatevpn.R.string.notification_changed))
             vpnStatusManager.resetIpDetails()
             launchPostConnectChecks(activeNode, isSwitch = true)
             appLogManager.i("SplateVpn", "Узел успешно переключен: [${activeNode.name}]")
@@ -1049,19 +2133,36 @@ class SplateVpnService : VpnService() {
     private var preparedTemporaryEntries: List<com.danieldk.splatevpn.data.TemporaryException> = emptyList()
     private var appliedTemporaryEntries: List<com.danieldk.splatevpn.data.TemporaryException> = emptyList()
     private var appliedNetworkKind: String? = null
-    private var appliedPhysicalNetwork: Network? = null
-    private var preparedPhysicalNetwork: Network? = null
+    @Volatile internal var appliedPhysicalNetwork: PhysicalNetworkState? = null
+    private var preparedPhysicalNetwork: PhysicalNetworkState? = null
+    private var tunAddressSlot: Int = 0
     private var preparedDomainRules: String = "[]"
     private var preparedNetworkPreferences: Map<String, *>? = null
+    @Volatile internal var preparedProofConfiguration: List<Any> = emptyList()
     private var preparedIncludedApps: Int? = null
     private var preparedExcludedApps = 0
 
     private fun confirmActiveRouting() {
-        networkInterrupted = false
         appliedSubscriptionRules = preparedSubscriptionRules
         appliedAdvancedRules = preparedAdvancedRules
         appliedTemporaryEntries = preparedTemporaryEntries
-        appliedPhysicalNetwork = preparedPhysicalNetwork
+        val preparedNetwork = preparedPhysicalNetwork
+        if (appliedPhysicalNetwork != null && preparedNetwork?.network != null && preparedNetwork != appliedPhysicalNetwork) {
+            // A server recovery can finish the handover before the transport monitor reports it.
+            lastNetworkHandoverReloadAtMs = android.os.SystemClock.elapsedRealtime()
+        }
+        appliedPhysicalNetwork = preparedNetwork
+        multiEgressFailover.retain(preparedRoutes.flatMap { r -> (r.targets + r.candidates).map(r::key) }.toSet())
+        stallDetector.dedicatedTags = preparedRoutes.filter { it.app && it.selected != null }.map { it.tag }.toSet()
+        val failed = preparedRoutes.filter { it.fallback }.map { it.slot }.toSet()
+        vpnStatusManager.updateFailedMultiEgressTags(failed)
+        insights.exits.value = preparedRoutes.map { route ->
+            val node = route.selected
+            ExitStatus(route.slot, route.tag, node?.name, node?.ping, route.fallback)
+        }
+        insights.applied(preparedLinkKey, activeTunConfiguration?.mtu ?: 0, preparedDnsName, preparedRoutes.size, failed.size)
+        dnsReserve = preparedDnsReserve
+        vpnStatusManager.temporaryDnsProvider.value = preparedDnsReserve?.backup
         val prepared = preparedNetworkPreferences
         vpnStatusManager.confirmRouting(prepared?.takeIf {
             it == com.danieldk.splatevpn.data.NetworkPreferences.capture(settingsManager.preferenceSnapshot())
@@ -1094,45 +2195,106 @@ class SplateVpnService : VpnService() {
             val candidate = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
             if (candidate !in excluded) return candidate
         }
-        return java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        error("Could not allocate a distinct Xray loopback port")
     }
 
-    private suspend fun generateXrayConfig(activeNode: ServerNode, isReload: Boolean): String {
+    private fun generateDistinctCredentials(excludedUsernames: Set<String>): LocalProxyCredentials {
+        repeat(8) {
+            val candidate = LocalProxyCredentials.generate()
+            if (candidate.username !in excludedUsernames) return candidate
+        }
+        return LocalProxyCredentials.generate()
+    }
+
+    private suspend fun startTorOverVpnLocked(activeNode: ServerNode, forceRestart: Boolean) {
+        val bridge = requireNotNull(preparedVpnOverTor) { "VPN+Tor bridge is not prepared" }
+        // Tor 0.4.9 forbids combining Socks5Proxy with external `ClientTransportPlugin ... socks5`.
+        // Since Tor already connects through the encrypted VPN tunnel, direct Tor guards are used without PT bridges.
+        val torSettings = torRepository.load().copy(useBridges = false)
+        vpnStatusManager.setState(VpnState.STARTING_CORE, "${activeNode.name} → Tor: подключение…")
+        updateNotification("${activeNode.name} → Tor", "Tor поверх VPN: подключение к сети…")
+        appLogManager.i(
+            "Tor",
+            "Запуск Tor поверх VPN-сервера '${activeNode.name}' (127.0.0.1:${bridge.upstreamPort})"
+        )
+        try {
+            torRuntime.start(
+                settings = torSettings,
+                upstreamSocks = com.danieldk.splatevpn.data.ChainFrontOutbound.LocalSocks(
+                    host = "127.0.0.1",
+                    port = bridge.upstreamPort,
+                    username = bridge.upstreamCredentials.username,
+                    password = bridge.upstreamCredentials.password
+                ),
+                preserveExistingRelay = true,
+                forceRestart = forceRestart
+            )
+        } catch (error: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            // A Tor attempt timeout is a connection failure, including on reload. User cancellation still propagates.
+            throw IllegalStateException("Tor connection through the selected VPN server timed out", error)
+        }
+    }
+
+    private suspend fun generateXrayConfig(activeNode: ServerNode, isReload: Boolean, busySocksPort: Int? = null): String {
+        preparedPhysicalNetwork = physicalNetworkFlow.value
+        val link = requireNotNull(preparedPhysicalNetwork)
+        val fp = currentNetworkFingerprint(link.network)
+        preparedLinkKey = if (!usingTor && (fp.startsWith("wifi_") && !fp.endsWith("_unknown") ||
+                fp.matches(Regex("mobile_[0-9]{5,}")))) fp
+            else "session_" + fp.substringBefore("_") + "_" + link.generation
         if (!isReload) {
-            appliedNetworkKind = physicalNetworkKind(getPhysicalNetwork())
+            appliedNetworkKind = physicalNetworkKind(preparedPhysicalNetwork?.network)
             appliedNetworkKind?.let { networkBindings.apply(it) }
         }
         preparedTemporaryEntries = temporaryRouting.entries.value
-        preparedPhysicalNetwork = getPhysicalNetwork()
+        preparedProofConfiguration = settingsManager.probeConfiguration()
         preparedNetworkPreferences = com.danieldk.splatevpn.data.NetworkPreferences.capture(settingsManager.preferenceSnapshot())
-        val routingMode = if (usingTor) "global" else settingsManager.getRoutingMode()
-        val dnsProvider = if (usingTor) "cloudflare" else settingsManager.getDnsProvider()
+        val routingMode = if (usingTor || usingStandaloneAntiDpi) "global" else settingsManager.getRoutingMode()
+        val selectedDns = settingsManager.getDnsProvider()
+        preparedDnsReserve = dnsReserve?.takeIf {
+            !usingTor && !usingVpnOverTor && it.applies(settingsManager.isDnsRecoveryEnabled(), selectedDns, activeNode.id,
+                requireNotNull(preparedPhysicalNetwork).generation)
+        }
+        val dnsProvider = if (usingTor || usingStandaloneAntiDpi) "cloudflare" else preparedDnsReserve?.backup ?: selectedDns
+        preparedDnsName = dnsProvider
         val isFakeDns = usingTor || settingsManager.isFakeDns()
         val xhttpMode = settingsManager.getXhttpMode()
-        val bypassAi = !usingTor && settingsManager.isBypassAi()
+        val bypassAi = !usingTor && !usingStandaloneAntiDpi && settingsManager.isBypassAi()
         val customRoutes = if (usingTor) emptyList() else temporaryRouting.domainRoutes(settingsManager.getCustomRoutes())
         preparedLocalProxyAccess = settingsManager.localProxyAccess()
         val wellKnownPorts = setOf(SplateConstants.XRAY_SOCKS_PORT, SplateConstants.DNS_CHECK_SOCKS_PORT, SplateConstants.XRAY_LAN_HTTP_PORT)
-        if (!isReload || preparedSocksPort in wellKnownPorts) {
-            preparedSocksPort = allocateEphemeralLoopbackPort(wellKnownPorts)
+        if (!isReload || preparedSocksPort in wellKnownPorts || busySocksPort != null) {
+            preparedSocksPort = allocateEphemeralLoopbackPort(wellKnownPorts + listOfNotNull(busySocksPort))
         }
-        preparedDnsProbePort = if (usingTor) null else allocateEphemeralLoopbackPort(wellKnownPorts + preparedSocksPort)
+        preparedDnsProbePort = if (usingTor || preparedLocalProxyAccess != null) null else {
+            allocateEphemeralLoopbackPort(wellKnownPorts + preparedSocksPort)
+        }
+        preparedDnsCheckCredentials = if (usingTor || preparedLocalProxyAccess == null) null else {
+            generateDistinctCredentials(setOfNotNull(preparedLocalProxyAccess?.username))
+        }
+        val subscriptions = if (usingTor) emptyList() else subscriptionDao.getAllSubscriptionsSync()
         val subscriptionRules = if (usingTor) emptyList() else com.danieldk.splatevpn.data.SubscriptionRoutingRules.activeFor(
-            activeNode, subscriptionDao.getAllSubscriptionsSync())
+            activeNode, subscriptions)
         preparedSubscriptionRules = if (usingTor) null else SubscriptionRulesSnapshot.applied(activeNode.id, subscriptionRules)
         val advancedRules = if (usingTor) emptyList() else com.danieldk.splatevpn.data.AdvancedRoutingRules.decode(settingsManager.advancedRoutingJson())
         preparedAdvancedRules = com.danieldk.splatevpn.data.AdvancedRoutingRules.compile(advancedRules)
         val packages = com.danieldk.splatevpn.data.AdvancedRoutingRules.packageNames(advancedRules).toSet()
         AppFlowIdentityResolver.validatePackages(this, packages)
         preparedAppIdentityAccess = if (packages.isEmpty()) null else {
-            check(TProxyService.identityApiVersion() >= 1) {
+            check(SplateTunBridge.identityApiVersion() >= 1) {
                 "TUN-модуль не поддерживает правила приложений; установите полную совместимую сборку Splate"
             }
             AppIdentityCoreCompatibility.ensureCompatible(this, requireNotNull(xrayCoreManager.getXrayBinary()) {
                 "Не найдено ядро Xray для проверки правил приложений"
             })
-            val port = allocateEphemeralLoopbackPort(wellKnownPorts + setOfNotNull(preparedSocksPort, preparedDnsProbePort))
-            AppIdentityAccess(port, packages, LocalProxyCredentials.generate())
+            val appPort = if (preparedLocalProxyAccess != null) {
+                preparedSocksPort
+            } else {
+                allocateEphemeralLoopbackPort(wellKnownPorts + setOfNotNull(preparedSocksPort, preparedDnsProbePort))
+            }
+            val reserved = setOfNotNull(preparedLocalProxyAccess?.username, preparedDnsCheckCredentials?.username)
+            AppIdentityAccess(appPort, packages, generateDistinctCredentials(reserved))
         }
         preparedAppIdentityResolver = preparedAppIdentityAccess?.let { AppFlowIdentityResolver(this, it) {
             appLogManager.w("AppRouting", "Android не смог однозначно определить владельца соединения. " +
@@ -1141,9 +2303,12 @@ class SplateVpnService : VpnService() {
         preparedLanAccess = if (settingsManager.isShareLanEnabled()) {
             val interfaces = lanShareManager.getActiveLanEndpoints()
             val selectedInterface = settingsManager.getLanInterface()
-            val endpoint = if (selectedInterface.isBlank()) interfaces.firstOrNull()
-                else interfaces.firstOrNull { it.interfaceName == selectedInterface }
-            if (endpoint == null) appLogManager.w("LAN", "Selected LAN interface is unavailable; sharing is disabled for this connection")
+            val endpoint = LanShareManager.selectEndpoint(interfaces, selectedInterface)
+            if (endpoint == null) {
+                appLogManager.w("LAN", "Выбранный LAN-интерфейс недоступен; прокси раздачи отключён до появления сети")
+            } else {
+                appLogManager.i("LAN", "Раздача LAN привязана к ${endpoint.displayName}: HTTP ${endpoint.httpProxyString}, SOCKS5 ${endpoint.socksProxyString}")
+            }
             endpoint?.let { LanAccess(it.ipAddress, "splate", settingsManager.getLanPassword(), settingsManager.isLanAuthenticationEnabled()) }
         } else null
 
@@ -1156,80 +2321,251 @@ class SplateVpnService : VpnService() {
                     "Режим='$routingMode', DNS='$dnsProvider', FakeDNS=$isFakeDns, BypassAI=$bypassAi, CustomRoutes=${customRoutes.size}"
         )
 
-        val effectiveTlsFragment = !usingTor && (
-            settingsManager.isTlsFragmentEnabled() || serverRepository.requiresTlsFragment(activeNode.id)
-        )
-        val fragmentLength = settingsManager.getTlsFragmentLength()
-        val fragmentInterval = settingsManager.getTlsFragmentInterval()
-        val fragmentPackets = settingsManager.getTlsFragmentPackets()
+        val userFragmentEnabled = settingsManager.isTlsFragmentEnabled()
+        val storedAdaptiveProfile = if (!usingTor && !userFragmentEnabled) serverRepository.adaptiveFragmentProfile(activeNode.id) else null
+        val adaptiveFragment = storedAdaptiveProfile != null
+        val effectiveTlsFragment = !usingTor && (userFragmentEnabled || adaptiveFragment)
+        val fragmentLength = storedAdaptiveProfile?.length ?: settingsManager.getTlsFragmentLength()
+        val fragmentInterval = storedAdaptiveProfile?.interval ?: settingsManager.getTlsFragmentInterval()
+        val fragmentPackets = storedAdaptiveProfile?.packets ?: settingsManager.getTlsFragmentPackets()
 
-        return xrayConfigGenerator.generateConfig(
-            node = activeNode,
-            mode = routingMode,
-            routingRegion = settingsManager.getRoutingRegion(),
-            socksPort = preparedSocksPort,
-            dnsProbePort = preparedDnsProbePort,
-            enableSniffing = settingsManager.isEnableSniffing(),
-            routeOnlySniffing = settingsManager.isRouteOnlySniffing(),
-            blockQuic = settingsManager.isBlockQuic(),
-            blockIpv6 = settingsManager.isBlockIpv6(),
-            adBlocker = settingsManager.isAdBlocker(),
-            adBlockMatcher = if (settingsManager.isAdBlocker()) adFilters.prepareMatcher() else null,
-            adBlockAllowlist = settingsManager.getAdBlockAllowlist(),
-            dnsProvider = dnsProvider,
-            customDohUrl = settingsManager.getCustomDohUrl(),
-            isFakeDns = isFakeDns,
-            xhttpModeOverride = xhttpMode,
-            bypassAi = bypassAi,
-            aiRoutingMode = settingsManager.getAiRoutingMode(),
-            aiDnsProvider = settingsManager.getAiDnsProvider(),
-            aiTlsFragment = settingsManager.isAiTlsFragmentEnabled(),
-            customRoutes = customRoutes,
-            enableTlsFragment = effectiveTlsFragment,
-            tlsFragmentLength = fragmentLength,
-            tlsFragmentInterval = fragmentInterval,
-            tlsFragmentPackets = fragmentPackets,
-            tlsMixedSni = !usingTor && settingsManager.isTlsMixedSniEnabled(),
-            enableMux = !usingTor && settingsManager.isMuxEnabled(),
-            muxConcurrency = settingsManager.getMuxConcurrency(),
-            shareLan = preparedLanAccess != null,
-            lanAccess = preparedLanAccess,
-            localProxyAccess = preparedLocalProxyAccess,
-            subscriptionRules = subscriptionRules,
-            advancedRules = advancedRules,
-            appIdentityAccess = preparedAppIdentityAccess,
-            allAvailableServers = if (usingTor) emptyList() else serverRepository.allServers.first()
-        ).let { if (usingTor) TorRoutingPolicy.apply(it) else it }
-            .also { generated ->
-                val config = com.google.gson.JsonParser.parseString(generated).asJsonObject
-                val proxy = config.getAsJsonArray("outbounds").first { it.asJsonObject["tag"]?.asString == "proxy" }.asJsonObject
-                val stream = proxy.getAsJsonObject("streamSettings")
-                val reality = stream?.getAsJsonObject("realitySettings")
-                appLogManager.i("SplateVpn", "Эффективный выход Xray: " +
-                    "Источник=${if (activeNode.fullConfigJson.isNullOrBlank()) "параметры узла" else "JSON"}, " +
-                    "Протокол=${proxy["protocol"]?.asString}, " +
-                    "Транспорт=${stream?.get("network")?.asString ?: "tcp"}, " +
-                    "Безопасность=${stream?.get("security")?.asString ?: "none"}, " +
-                    "Fingerprint=${reality?.get("fingerprint")?.asString ?: "default"}, " +
-                    "REALITY-key=${reality?.has("publicKey") == true || reality?.has("password") == true}, " +
-                    "Mux=${proxy.getAsJsonObject("mux")?.get("enabled")?.asBoolean == true}")
-                preparedDomainRules = config.getAsJsonObject("routing").getAsJsonArray("rules").toString()
+        val availableServers = if (usingTor) emptyList() else serverRepository.allServers.first()
+        val chainConfig = settingsManager.getChainProxyConfig()
+        val resolvedChainFront = if (usingTor) null else chainConfig.resolveFrontOutbound(activeNode, availableServers)
+        if (!usingTor && chainConfig.isLocalSocksActive && resolvedChainFront == null) {
+            appLogManager.w(
+                "SplateVpn",
+                "Цепочный прокси (${chainConfig.mode.id}) пропущен для узла '${activeNode.name}' [${activeNode.protocol}]"
+            )
+        }
+
+        preparedVpnOverTor = if (usingVpnOverTor) {
+            val usedPorts = wellKnownPorts + setOfNotNull(
+                preparedSocksPort,
+                preparedDnsProbePort,
+                preparedAppIdentityAccess?.port
+            )
+            val existingBridge = preparedVpnOverTor
+            val upstreamPort = if (isReload && existingBridge != null && existingBridge.upstreamPort !in usedPorts) {
+                existingBridge.upstreamPort
+            } else {
+                allocateEphemeralLoopbackPort(usedPorts)
             }
+            val upstreamCreds = if (isReload && existingBridge != null) {
+                existingBridge.upstreamCredentials
+            } else {
+                LocalProxyCredentials.generate()
+            }
+            val (exitPort, exitCreds) = torRuntime.prepareExitRelay()
+            com.danieldk.splatevpn.data.VpnOverTorConfig(
+                upstreamPort = upstreamPort,
+                upstreamCredentials = upstreamCreds,
+                exitPort = exitPort,
+                exitCredentials = exitCreds
+            )
+        } else {
+            null
+        }
+
+        val multiEgress = settingsManager.getMultiEgressConfig()
+        val disabledSources = subscriptions.filterNot { it.enabled }.mapTo(hashSetOf()) { it.id }
+        val disabledNodes = settingsManager.disabledServerIds.value
+        val selectionTime = System.currentTimeMillis()
+        val sessionPings = serverRepository.sessionPingResults.value
+        val egressServers = if (!multiEgress.isEnabled && advancedRules.none { it.targetServerId != null }) {
+            emptyList()
+        } else availableServers.filter {
+            it.subId !in disabledSources && settingsManager.isServerEnabled(it, disabledNodes, selectionTime)
+        }.map { it.withSessionPing(sessionPings) }
+        val measurementsSnapshot = if (multiEgress.isEnabled) {
+            candidatePerformance.freshSnapshot(egressServers) - deadServerIds
+        } else emptyMap()
+        val routes = mutableListOf<EgressRoute>()
+        val backups = settingsManager.readReserves()
+        val autoPool by lazy {
+            egressServers.asSequence().filter { it.id != activeNode.id && it.id !in deadServerIds &&
+                MultiEgressConfig.isXrayCompatible(it) }.sortedBy { if (it.ping > 0) it.ping else Long.MAX_VALUE }
+                .take(8).toList()
+        }
+        fun route(slot: String, preferred: ServerNode?, app: Boolean = false,
+                  goal: com.danieldk.splatevpn.data.BalancerGoal? = null,
+                  pool: List<ServerNode> = emptyList()): ServerNode {
+            val backup = egressServers.firstOrNull {
+                it.id == backups[slot] && it.id != activeNode.id && it.id != preferred?.id &&
+                    MultiEgressConfig.isXrayCompatible(it)
+            }
+            val plan = EgressRoute(slot, requireNotNull(preparedPhysicalNetwork).generation,
+                listOfNotNull(preferred, backup), null, app, preferred, goal,
+                if (preferred != null) emptyList() else if (app) pool else if (goal != null) autoPool else emptyList()).choose(multiEgressFailover)
+            routes += plan
+            return plan.selected ?: activeNode
+        }
+        fun service(tag: String, id: String, goal: com.danieldk.splatevpn.data.BalancerGoal): ServerNode? {
+            if (usingTor || id.isBlank()) return null
+            if (id == activeNode.id) return activeNode
+            val node = MultiEgressConfig.resolveNode(id, goal, activeNode, egressServers, measurementsSnapshot)
+            return route(tag, node, goal = goal.takeIf { id == MultiEgressConfig.AUTO_SERVER_ID })
+        }
+        val aiEgressNode = service(MultiEgressConfig.AI_OUTBOUND_TAG, multiEgress.aiServerId, com.danieldk.splatevpn.data.BalancerGoal.AI)
+        val videoEgressNode = service(MultiEgressConfig.VIDEO_OUTBOUND_TAG, multiEgress.videoServerId, com.danieldk.splatevpn.data.BalancerGoal.YOUTUBE)
+        val discordEgressNode = service(MultiEgressConfig.DISCORD_OUTBOUND_TAG, multiEgress.discordServerId, com.danieldk.splatevpn.data.BalancerGoal.DISCORD)
+        val telegramEgressNode = service(MultiEgressConfig.TELEGRAM_OUTBOUND_TAG, multiEgress.telegramServerId, com.danieldk.splatevpn.data.BalancerGoal.TELEGRAM)
+        val streamingEgressNode = service(MultiEgressConfig.STREAMING_OUTBOUND_TAG, multiEgress.streamingServerId, com.danieldk.splatevpn.data.BalancerGoal.TWITCH)
+        val proofNetwork = com.danieldk.splatevpn.data.NetworkAccessPolicy.physicalNetworkKey(this)
+        val proofs = serverRepository.verifiedDelays.value
+        val groupConfig = settingsManager.probeConfiguration()
+        val favorites = settingsManager.getFavoriteServerIds()
+        val groups = mutableMapOf<String, List<ServerNode>>()
+        val routedRules = advancedRules.map { rule ->
+            if (!rule.enabled || !MultiEgressConfig.isAppRule(rule) || rule.targetServerId == activeNode.id) rule
+            else {
+                val id = requireNotNull(rule.targetServerId)
+                val dynamic = id.startsWith("@")
+                val pool = groups.getOrPut(id) {
+                    egressServers.filter { n ->
+                        n.id != activeNode.id && MultiEgressConfig.isXrayCompatible(n) &&
+                            MultiEgressConfig.group(id, n, favorites, if (id.startsWith("@country:"))
+                                measurementsSnapshot[n.id]?.country ?: serverRepository.rememberedCountry(n, selectionTime) else null)
+                    }.sortedBy { n -> n.ping.takeIf { it > 0 } ?: Long.MAX_VALUE }
+                }
+                val target = if (!dynamic) pool.firstOrNull() else pool.filter { n ->
+                    n.id !in deadServerIds && !serverRepository.qualityTracker.isQuarantined(n.id) &&
+                        proofs[n.id]?.readyForFailover(n, proofNetwork, groupConfig, selectionTime) == true
+                }.minByOrNull { proofs[it.id]?.delayMs ?: Long.MAX_VALUE }
+                rule.copy(targetServerId = route(rule.id, target, app = true,
+                    pool = if (dynamic) pool.take(8) else emptyList()).id)
+            }
+        }
+        preparedRoutes = routes
+
+        val warpOutId = settingsManager.getWarpOutServerId()
+        val warpOutNode = if (!usingTor && warpOutId.isNotBlank()) {
+            availableServers.firstOrNull { it.id == warpOutId && it.id != activeNode?.id }
+        } else null
+
+        preparedHasOtherRoutes = customRoutes.any { it.second == "direct" } ||
+            advancedRules.any { it.enabled && it.outbound == "direct" } ||
+            subscriptionRules.any { it["outboundTag"]?.asString == "direct" }
+        preparedHasMultiEgress = advancedRules.any { it.enabled && it.targetServerId != null } ||
+            aiEgressNode != null ||
+            videoEgressNode != null ||
+            discordEgressNode != null ||
+            telegramEgressNode != null ||
+            streamingEgressNode != null
+
+        // Never expose an unauthenticated Xray gRPC StatsService listener on loopback TCP.
+        preparedStatsApiPort = null
+
+        val generated = xrayConfigGenerator.generate(
+            com.danieldk.splatevpn.vpn.xray.XrayConfigRequest(
+                node = activeNode,
+                mode = routingMode,
+                routingRegion = settingsManager.getRoutingRegion(),
+                socksPort = preparedSocksPort,
+                dnsProbePort = preparedDnsProbePort,
+                dnsCheckCredentials = preparedDnsCheckCredentials,
+                enableSniffing = settingsManager.isEnableSniffing(),
+                routeOnlySniffing = settingsManager.isRouteOnlySniffing(),
+                blockQuic = settingsManager.isBlockQuic(),
+                blockIpv6 = settingsManager.isBlockIpv6(),
+                adBlocker = settingsManager.isAdBlocker(),
+                adTrackerCategories = settingsManager.getAdTrackerCategories(),
+                adBlockMatcher = if (settingsManager.isAdBlocker()) adFilters.prepareMatcher() else null,
+                adBlockAllowlist = settingsManager.getAdBlockAllowlist(),
+                dnsProvider = dnsProvider,
+                customDohUrl = settingsManager.getCustomDohUrl(),
+                isFakeDns = isFakeDns,
+                xhttpModeOverride = xhttpMode,
+                bypassAi = bypassAi,
+                aiRoutingMode = settingsManager.getAiRoutingMode(),
+                aiDnsProvider = settingsManager.getAiDnsProvider(),
+                aiTlsFragment = settingsManager.isAiTlsFragmentEnabled(),
+                customRoutes = customRoutes,
+                enableTlsFragment = effectiveTlsFragment,
+                tlsFragmentLength = fragmentLength,
+                tlsFragmentInterval = fragmentInterval,
+                tlsFragmentPackets = fragmentPackets,
+                tlsMixedSni = !usingTor && settingsManager.isTlsMixedSniEnabled(),
+                enableMux = !usingTor && settingsManager.isMuxEnabled(),
+                muxConcurrency = settingsManager.getMuxConcurrency(),
+                shareLan = preparedLanAccess != null,
+                lanAccess = preparedLanAccess,
+                localProxyAccess = preparedLocalProxyAccess,
+                subscriptionRules = subscriptionRules,
+                advancedRules = routedRules,
+                appIdentityAccess = preparedAppIdentityAccess,
+                allAvailableServers = egressServers,
+                chainFront = resolvedChainFront,
+                vpnOverTor = preparedVpnOverTor,
+                aiEgressNode = aiEgressNode,
+                videoEgressNode = videoEgressNode,
+                discordEgressNode = discordEgressNode,
+                telegramEgressNode = telegramEgressNode,
+                streamingEgressNode = streamingEgressNode,
+                warpOutNode = warpOutNode,
+                // Keep traffic pinned until the service confirms a failure or a sustained improvement.
+                // Xray leastPing would otherwise silently change the exit on each new connection.
+                egressDns = backups.filterKeys { it.startsWith("dns:") }.mapKeys { it.key.removePrefix("dns:") },
+                statsApiPort = preparedStatsApiPort
+            )
+        )
+        val effectiveJson = if (usingTor) {
+            TorRoutingPolicy.apply(
+                generated.json,
+                torDnsPort = torRuntime.activeDnsPort,
+                allowIpv6 = torRepository.current().allowIpv6
+            )
+        } else {
+            generated.json
+        }
+        if (usingTor) {
+            val torRoot = com.google.gson.JsonParser.parseString(effectiveJson).asJsonObject
+            val torGenerated = generated.copy(json = effectiveJson, root = torRoot)
+            appLogManager.i("SplateVpn", "Эффективный выход Xray: ${torGenerated.proxySummary(!activeNode.fullConfigJson.isNullOrBlank())}")
+            preparedDomainRules = torGenerated.routingRulesJson()
+        } else {
+            appLogManager.i("SplateVpn", "Эффективный выход Xray: ${generated.proxySummary(!activeNode.fullConfigJson.isNullOrBlank())}")
+            preparedDomainRules = generated.routingRulesJson()
+        }
+        return effectiveJson
     }
 
     private fun launchPostConnectChecks(activeNode: ServerNode, isSwitch: Boolean) {
+        monitorDnsReturn()
         postConnectCheckJob?.cancel()
+        postConnectIpJob?.cancel()
         postConnectDiagnosticJob?.cancel()
         postConnectDiagnosticJob = null
-        if (!settingsManager.areChecksAllowed()) return
-        if (usingTor) {
-            postConnectCheckJob = serviceScope.launch { vpnStatusManager.fetchCurrentIpDetails() }
-            return
-        }
+        startTorTrafficChecks()
         val expectedSession = vpnStatusManager.sessionToken
         fun current() = !isStopping.get() && isServiceActive && vpnStatusManager.state.value == VpnState.CONNECTED &&
             vpnStatusManager.connectedServerId == activeNode.id && vpnStatusManager.sessionToken == expectedSession
+
+        watchRoutes(::current)
+        // Always resolve egress country/IP immediately after connecting, independent of
+        // Wi-Fi-only check policies or 204 health probe timeouts.
+        postConnectIpJob = serviceScope.launch(Dispatchers.IO) {
+            delay(300)
+            if (!current()) return@launch
+            vpnStatusManager.fetchCurrentIpDetails()
+            if (current() && vpnStatusManager.countryName.value.isBlank()) {
+                delay(2500)
+                if (current() && vpnStatusManager.countryName.value.isBlank()) {
+                    vpnStatusManager.fetchCurrentIpDetails()
+                }
+            }
+            if (current() && !usingTor) {
+                vpnStatusManager.exitCountryCode.value?.let { code ->
+                    serverRepository.recordObservedExitCountry(activeNode, code)
+                }
+            }
+        }
+
+        if (!settingsManager.areChecksAllowed()) return
+        if (usingTor) return
         postConnectCheckJob = serviceScope.launch(Dispatchers.IO) {
+            val proofConfiguration = preparedProofConfiguration
+            val proofNetwork = com.danieldk.splatevpn.data.NetworkAccessPolicy.physicalNetworkKey(this@SplateVpnService)
             suspend fun diagnosticStage(label: String, check: suspend () -> Boolean): Boolean {
                 val started = android.os.SystemClock.elapsedRealtime()
                 appLogManager.i("ConnectionCheck", "$label: проверка начата")
@@ -1242,37 +2578,62 @@ class SplateVpnService : VpnService() {
             }
             try {
                 delay(1000)
-                val confirmations = settingsManager.getBalancerPreferences().failureConfirmations
+                val autoSelect = settingsManager.isAutoSelectServer()
+                val confirmations = if (autoSelect) {
+                    minOf(settingsManager.getBalancerPreferences().failureConfirmations, 2)
+                } else {
+                    settingsManager.getBalancerPreferences().failureConfirmations
+                }
+                var receivedSmallResponse = false
                 repeat(confirmations) { attempt ->
                     settingsManager.requireChecksNetwork()
                     if (!current() || serverRepository.getActiveServerSync()?.let { com.danieldk.splatevpn.data.QuickServerSelection.profile(it) } !=
                         com.danieldk.splatevpn.data.QuickServerSelection.profile(activeNode)) return@launch
                     val started = android.os.SystemClock.elapsedRealtime()
-                    val healthy = com.danieldk.splatevpn.data.NetworkAccessPolicy.withChecks(this@SplateVpnService) {
-                        vpnStatusManager.performHealthCheck()
+                    val useTcpDisplay = shouldUseTcpDisplayPing(activeNode)
+                    val outcome = com.danieldk.splatevpn.data.NetworkAccessPolicy.withChecks(this@SplateVpnService) {
+                        vpnStatusManager.checkTunnel(
+                            timeoutMs = 5500,
+                            forcePayload = true,
+                            publishDisplayRtt = !useTcpDisplay
+                        )
                     }
-                    appLogManager.i("ConnectionCheck", "Проверка связи ${attempt + 1}/$confirmations: ${if (healthy) "успешна" else "ответ не получен"}, ${android.os.SystemClock.elapsedRealtime() - started} мс")
+                    receivedSmallResponse = receivedSmallResponse || outcome.smallResponsePassed
+                    val healthy = outcome.delayMs > 0
+                    val statusText = when {
+                        healthy -> "успешна"
+                        else -> "ответ или загрузка данных не подтверждены"
+                    }
+                    appLogManager.i("ConnectionCheck", "Проверка связи ${attempt + 1}/$confirmations: $statusText, ${android.os.SystemClock.elapsedRealtime() - started} мс")
                     if (!current()) return@launch
                     if (healthy) {
-                        tunnelHealthAdvisor.clearUnverifiedConnectivity(activeNode.id, expectedSession)
-                        val realDelay = vpnStatusManager.rttMs.value
+                        tunnelHealthAdvisor.clearTransientTunnelFailure(activeNode.id, expectedSession)
+                        val realDelay = vpnStatusManager.tunnelRttMsValue
                         if (realDelay > 0) {
-                            serverRepository.recordTunnelSuccess(activeNode, realDelay)
+                            serverRepository.recordTunnelSuccess(activeNode, realDelay, proofConfiguration, proofNetwork)
                             serverRepository.updateServerPingIfUnchanged(activeNode, realDelay)
                         }
+                        val displayPing = measureConnectedDisplayPing(activeNode, realDelay, currentNetwork)
+                        if (displayPing > 0) {
+                            vpnStatusManager.updateRttIfCurrent(expectedSession, displayPing)
+                        }
                         unmarkDeadServer(activeNode.id)
-                        delay(400)
-                        if (current()) vpnStatusManager.fetchCurrentIpDetails()
+                        if (current() && vpnStatusManager.countryName.value.isBlank() && !vpnStatusManager.isDetectingIp.value) {
+                            vpnStatusManager.fetchCurrentIpDetails()
+                            if (current() && !usingTor) {
+                                vpnStatusManager.exitCountryCode.value?.let { code ->
+                                    serverRepository.recordObservedExitCountry(activeNode, code)
+                                }
+                            }
+                        }
                         return@launch
                     }
                     if (attempt + 1 < confirmations) delay(if (attempt == 0) 350 else 500L)
                 }
                 appLogManager.w("SplateVpn", "Проверки связи через VPN не прошли; причина пока не установлена.")
                 tunnelHealthAdvisor.reportUnverifiedConnectivity(activeNode.id, expectedSession)
-                if (settingsManager.isAutoSelectServer()) {
-                    if (canProbePhysicalNetwork()) handleNodeUnhealthy(activeNode, "Проверки связи после подключения не прошли")
-                    else appLogManager.w("SplateVpn", "Физическая сеть недоступна. Ожидание восстановления связи.")
-                }
+                if (recoverConnection(activeNode, expectedSession, receivedSmallResponse,
+                        "Проверки связи после подключения не прошли") || !current()) return@launch
                 // Неблокирующая диагностика: выполняется в фоне, чтобы не задерживать аварийную смену сервера
                 if (isPhysicalInternetAlive()) {
                     postConnectDiagnosticJob?.cancel()
@@ -1310,102 +2671,32 @@ class SplateVpnService : VpnService() {
             .build()
     }
 
-    private fun physicalNetworkKind(network: Network?): String? {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-        val caps = network?.let(cm::getNetworkCapabilities) ?: return null
-        return when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-            else -> null
-        }
-    }
+    private fun physicalNetworkKind(network: Network?): String? =
+        physicalNetworkProbe.physicalNetworkKind(network)
 
     private fun networkCandidate(network: Network, caps: NetworkCapabilities, blocked: Boolean = false) =
-        PhysicalNetworkCandidate(network,
-            internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
-            unrestricted = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED),
-            notVpn = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
-            validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
-            wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI), blocked = blocked)
+        physicalNetworkProbe.networkCandidate(network, caps, blocked)
 
-    @Suppress("DEPRECATION")
-    private fun getPhysicalNetwork(excluded: Network? = null): Network? {
-        val cm = connectivityManager ?: (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager) ?: return null
-        return try {
-            val candidates = cm.allNetworks.filter { it != excluded }.mapNotNull { network ->
-                cm.getNetworkCapabilities(network)?.let { networkCandidate(network, it) }
-            }
-            selectPhysicalNetwork(candidates, cm.activeNetwork)
-        } catch (e: Exception) {
-            Log.w("SplateVpn", "Error querying physical networks: ${e.message}")
-            null
-        }
-    }
-    /**
-     * Проверяет, доступен ли физический интернет на самом устройстве (Wi-Fi или сотовая связь)
-     * в обход VPN-туннеля. Это позволяет балансировщику строго отличать падение связи на телефоне
-     * от гибели конкретного сервера VPN.
-     */
-    /** A provider blocking Android's direct check endpoints must not prevent testing VPN servers. */
-    private fun canProbePhysicalNetwork(): Boolean {
-        if (!settingsManager.areChecksAllowed()) return false
-        val cm = connectivityManager ?: getSystemService(ConnectivityManager::class.java) ?: return false
-        val network = getPhysicalNetwork() ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
-    }
+    private fun getPhysicalNetwork(): Network? =
+        physicalNetworkProbe.getPhysicalNetwork()
 
-    private suspend fun isPhysicalInternetAlive(): Boolean = withContext(Dispatchers.IO) {
-        val cm = connectivityManager ?: (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
-        val physNet = getPhysicalNetwork() ?: return@withContext false
-        val caps = cm?.getNetworkCapabilities(physNet) ?: return@withContext false
-        if (!settingsManager.areChecksAllowed()) {
-            return@withContext caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        }
+    internal suspend fun awaitPhysicalNetworkSettled(maxWaitMs: Long = 1_200L) =
+        physicalNetworkProbe.awaitPhysicalNetworkSettled(maxWaitMs)
 
-        // 1. Проверяем базовое наличие возможности выхода в интернет
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            return@withContext false
-        }
+    internal fun canProbePhysicalNetwork(): Boolean =
+        physicalNetworkProbe.canProbePhysicalNetwork()
 
-        if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@withContext true
+    private fun hasUsablePhysicalNetwork(): Boolean =
+        physicalNetworkProbe.hasUsablePhysicalNetwork()
 
-        // 2. Прямой зонд вне VPN-интерфейса через сокет, привязанный к физической сети
-        val probeTargets = listOf(
-            "http://connectivitycheck.gstatic.com/generate_204",
-            "http://cp.cloudflare.com/generate_204"
-        )
+    private suspend fun isPhysicalInternetAlive(): Boolean =
+        physicalNetworkProbe.isPhysicalInternetAlive()
 
-        for (target in probeTargets) {
-            if (!settingsManager.areChecksAllowed()) return@withContext false
-            var conn: HttpURLConnection? = null
-            try {
-                val url = URL(target)
-                conn = (physNet.openConnection(url) as HttpURLConnection).apply {
-                    connectTimeout = 2000
-                    readTimeout = 2000
-                    instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)")
-                }
-                val code = conn.responseCode
-                if (code == HttpURLConnection.HTTP_NO_CONTENT) {
-                    return@withContext true
-                }
-            } catch (_: Exception) {
-                // Пробуем следующий endpoint
-            } finally {
-                try { conn?.disconnect() } catch (_: Exception) {}
-            }
-        }
+    private fun resetPhysicalProbeCache() =
+        physicalNetworkProbe.resetPhysicalProbeCache()
 
-        // 3. Fallback: если HTTP 204 блокирован локально провайдером, но ОС Android валидировала сеть
-        if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            return@withContext true
-        }
-
-        false
-    }
+    private fun checkPhysicalInternetForStats(rxDelta: Long): Boolean =
+        physicalNetworkProbe.checkPhysicalInternetForStats(rxDelta)
 
     private fun registerNetworkCallback() {
         try {
@@ -1419,23 +2710,131 @@ class SplateVpnService : VpnService() {
             val callback = object : ConnectivityManager.NetworkCallback() {
                 private val candidates = linkedMapOf<Network, PhysicalNetworkCandidate<Network>>()
 
-                private fun updateUnderlyingNetwork() {
-                    if (networkCallback !== this || isStopping.get() || !isServiceActive) return
-                    val best = selectPhysicalNetwork(candidates.values.toList(), currentNetwork)
-                    if (best == currentNetwork) return
-                    try {
-                        // Empty means no upstream; null would mean the system default network.
-                        if (!setUnderlyingNetworks(best?.let { arrayOf(it) } ?: emptyArray())) return
-                        currentNetwork = best
-                        com.danieldk.splatevpn.data.NetworkAccessPolicy.setVpnUnderlyingNetwork(best)
+                private val properties = mutableMapOf<Network, UplinkProperties>()
+
+                override fun onLinkPropertiesChanged(network: Network, link: android.net.LinkProperties) {
+                    val next = UplinkProperties(
+                        link.dnsServers.mapNotNull { it.hostAddress },
+                        link.routes.filter { it.isDefaultRoute }.mapTo(hashSetOf()) { it.toString() },
+                        if (Build.VERSION.SDK_INT >= 28 && link.isPrivateDnsActive)
+                            link.privateDnsServerName ?: "automatic" else null,
+                        if (Build.VERSION.SDK_INT >= 29) link.mtu else 0
+                    )
+                    synchronized(underlyingNetworkLock) {
+                        if (networkCallback !== this || isStopping.get()) return
+                        val previous = properties.put(network, next) ?: return
+                        if (previous == next || network != currentNetwork || candidates[network]?.usable != true) return
+                        // Android may keep the same Network handle after DHCP or Private DNS changes.
                         vpnStatusManager.invalidateNetworkChecks()
-                        tunnelHealthAdvisor.onNetworkChanged()
-                        torBridgeProbeRepository.clearCache()
+                        resetPhysicalProbeCache()
+                        physicalNetworkFlow.value = PhysicalNetworkState(network, physicalNetworkFlow.value.generation + 1)
+                    }
+                    LocalProxyAccess.notifyPhysicalNetworkChanged()
+                    tunnelHealthAdvisor.onNetworkChanged()
+                    appLogManager.i("NetworkHandover", "Изменились DNS или маршруты активной сети")
+                }
+
+                private fun applyUnderlyingSelection(selected: Network?, lossAt: Long? = null) {
+                    val changed = synchronized(underlyingNetworkLock) {
+                        if (networkCallback !== this || isStopping.get()) return
+                        if (selected == currentNetwork) return
+                        val action = underlyingNetworkAction(
+                            vpnConnected = vpnStatusManager.state.value == VpnState.CONNECTED,
+                            usingTor = usingTor,
+                            hasSelectedNetwork = selected != null
+                        )
+                        if (vpnInterface != null && action == UnderlyingNetworkAction.APPLY_IMMEDIATELY) {
+                            // Pass null (system default) rather than emptyArray() when offline:
+                            // transitioning emptyArray() -> [cellular] can stall ConnectivityService
+                            // on Android 12+/OEM builds and leave Telegram stuck in "Waiting for network".
+                            if (!setUnderlyingNetworks(selected?.let { arrayOf(it) })) {
+                                appLogManager.w("NetworkHandover", "Android declined the upstream update for the current VPN interface")
+                            }
+                        }
+                        vpnStatusManager.invalidateNetworkChecks()
+                        resetPhysicalProbeCache()
                         clearDeadServers()
-                        if (best == null) {
-                            appLogManager.w("SplateVpn", "Нет доступных физических сетей, ожидание подключения...")
-                        } else {
-                            appLogManager.i("SplateVpn", "Физическая сеть подключена: $best")
+                        if (lossAt != null && isServiceActive) {
+                            com.danieldk.splatevpn.data.AppPerformance.stats.lost(lossAt)
+                        }
+                        currentNetwork = selected
+                        true
+                    }
+                    if (!changed) return
+                    tunnelHealthAdvisor.onNetworkChanged()
+                    torBridgeProbeRepository.clearCache()
+                    if (selected == null) {
+                        appLogManager.w("SplateVpn", "Нет доступных физических сетей, ожидание подключения...")
+                    } else {
+                        appLogManager.i("SplateVpn", "Физическая сеть подключена: $selected")
+                    }
+                }
+
+                private fun updateUnderlyingNetwork() {
+                    try {
+                        val selected = synchronized(underlyingNetworkLock) {
+                            if (networkCallback !== this || isStopping.get()) return
+                            val best = selectPhysicalNetwork(candidates.values.toList(), currentNetwork)
+                            val old = currentNetwork
+                            if (old != null && best != null && shouldSettleWifi(candidates[old], candidates[best])) {
+                                if (wifiPromotionTarget != best || wifiPromotionJob?.isActive != true) {
+                                    wifiPromotionJob?.cancel()
+                                    wifiPromotionTarget = best
+                                    val owner = this
+                                    wifiPromotionJob = serviceScope.launch {
+                                        delay(1200)
+                                        val mobileSamples = insights.link.value.history.samples.takeLast(8)
+                                        val key = currentNetworkFingerprint(best)
+                                        val wifiSamples = if (key.startsWith("wifi_") && key != "wifi_unknown")
+                                            insights.history(key).samples.takeLast(8) else emptyList()
+                                        if (wifiSamples.size >= 3 && mobileSamples.size >= 3 &&
+                                            currentNetwork == old && !usingTor && !settingsManager.isChecksWifiOnly()) {
+                                            val wifi = UplinkSample(wifiSamples)
+                                            val mobile = UplinkSample(mobileSamples)
+                                            insights.physical.value = mapOf("Wi-Fi" to wifi, "Mobile" to mobile)
+                                            if (!preferWifi(wifi, mobile)) {
+                                                insights.note("Wi-Fi нестабилен · переход отложен", "Unstable Wi-Fi · handover deferred")
+                                                // Never pin cellular indefinitely based on old tunnel measurements.
+                                                delay(60_000)
+                                            }
+                                        }
+                                        synchronized(underlyingNetworkLock) {
+                                            if (networkCallback === owner && currentNetwork == old &&
+                                                selectPhysicalNetwork(candidates.values.toList(), old) == best &&
+                                                shouldSettleWifi(candidates[old], candidates[best])) {
+                                                applyUnderlyingSelection(best)
+                                            }
+                                        }
+                                    }
+                                }
+                                old
+                            } else {
+                                wifiPromotionJob?.cancel()
+                                wifiPromotionTarget = null
+                                best
+                            }
+                        }
+                        if (selected != null) {
+                            networkLostDebounceJob?.cancel()
+                            networkLostDebounceJob = null
+                            applyUnderlyingSelection(selected)
+                            return
+                        }
+                        if (currentNetwork == null) return
+                        // Debounce Wi-Fi -> Cellular attach gaps (typically 1-4s when mobile data is
+                        // torn down while on Wi-Fi) so Android and apps like Telegram never see a
+                        // spurious offline transition during normal handovers.
+                        if (networkLostDebounceJob?.isActive != true) {
+                            val callbackSelf = this
+                            val lossAt = android.os.SystemClock.elapsedRealtime()
+                            networkLostDebounceJob = serviceScope.launch {
+                                delay(NETWORK_LOST_DEBOUNCE_MS)
+                                synchronized(underlyingNetworkLock) {
+                                    if (networkCallback === callbackSelf && !isStopping.get() &&
+                                        selectPhysicalNetwork(candidates.values.toList(), currentNetwork) == null
+                                    ) applyUnderlyingSelection(null, lossAt)
+                                }
+                            }
                         }
                     } catch (e: Exception) {
                         appLogManager.w("SplateVpn", "Не удалось обновить физическую сеть: ${e.message}")
@@ -1445,20 +2844,29 @@ class SplateVpnService : VpnService() {
                 // API 26+ delivers capabilities immediately after onAvailable. Use that
                 // ordered snapshot instead of synchronous queries racing the callback.
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    candidates[network] = networkCandidate(network, caps, candidates[network]?.blocked ?: false)
-                    tunnelHealthAdvisor.inspectNetworkCapabilities(caps)
+                    val reportPortal = synchronized(underlyingNetworkLock) {
+                        if (networkCallback !== this || isStopping.get()) return
+                        val candidate = networkCandidate(network, caps, candidates[network]?.blocked ?: false)
+                        candidates[network] = candidate
+                        shouldReportPortal(candidate, candidates.values)
+                    }
+                    if (reportPortal) tunnelHealthAdvisor.inspectNetworkCapabilities(caps)
                     updateUnderlyingNetwork()
                 }
 
                 override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
-                    candidates[network]?.let { candidates[network] = it.copy(blocked = blocked) }
+                    synchronized(underlyingNetworkLock) {
+                        candidates[network]?.let { candidates[network] = it.copy(blocked = blocked) }
+                    }
                     updateUnderlyingNetwork()
                 }
 
                 override fun onLost(network: Network) {
-                    candidates.remove(network)
-                    if (network != currentNetwork) return
-                    appLogManager.w("SplateVpn", "Основная физическая сеть отключена: $network")
+                    synchronized(underlyingNetworkLock) {
+                        properties.remove(network)
+                        candidates.remove(network)
+                    }
+                    if (network == currentNetwork) appLogManager.w("SplateVpn", "Основная физическая сеть отключена: $network")
                     updateUnderlyingNetwork()
                 }
             }
@@ -1466,11 +2874,17 @@ class SplateVpnService : VpnService() {
             cm.registerNetworkCallback(defaultNetworkRequest, callback)
             Log.d("SplateVpn", "Default network callback registered successfully")
         } catch (e: Exception) {
+            networkCallback = null
             Log.e("SplateVpn", "Failed to register network callback", e)
         }
     }
 
     private fun unregisterNetworkCallback() {
+        wifiPromotionJob?.cancel()
+        wifiPromotionJob = null
+        wifiPromotionTarget = null
+        networkLostDebounceJob?.cancel()
+        networkLostDebounceJob = null
         try {
             networkCallback?.let {
                 connectivityManager?.unregisterNetworkCallback(it)
@@ -1479,14 +2893,84 @@ class SplateVpnService : VpnService() {
             Log.w("SplateVpn", "Failed to unregister network callback: ${e.message}")
         }
         networkCallback = null
-        com.danieldk.splatevpn.data.NetworkAccessPolicy.setVpnUnderlyingNetwork(null)
     }
 
-    private fun setupVpnInterface(perAppList: Set<String>, isGlobal: Boolean, dnsProvider: String, mtu: Int) {
+    private suspend fun stopTProxySafely(bridge: SplateTunBridge?) {
+        if (bridge == null) return
+        flowResolverStopping.set(true)
+        val stopped = withTimeoutOrNull(3_000L) {
+            withContext(Dispatchers.IO) {
+                try {
+                    bridge.stop()
+                    true
+                } catch (e: Exception) {
+                    Log.w("SplateVpn", "Error stopping tProxyService: ${e.message}")
+                    false
+                }
+            }
+        }
+        if (stopped == null) {
+            appLogManager.w("SplateVpn", "Таймаут остановки hev-socks5-tunnel (3с); продолжаем без блокировки службы")
+        }
+    }
+
+    private fun resolvePerAppRoutingPlan(perAppList: Set<String>, isGlobal: Boolean): PerAppRoutingPlan {
+        val chainConfig = settingsManager.getChainProxyConfig()
+        val chainExcluded = setOfNotNull(
+            chainConfig.takeIf { it.mode == com.danieldk.splatevpn.data.ChainProxyMode.LOCAL_SOCKS && it.excludedPackage.isNotBlank() }
+                ?.excludedPackage
+        )
+        val bypass = temporaryRouting.bypassApps() + chainExcluded
+        val include = !isGlobal && settingsManager.getPerAppMode() == "include"
+        val effectivePackages = if (isGlobal) bypass else if (include) (perAppList - bypass).ifEmpty { perAppList } else perAppList + bypass
+        val effectiveMode = if (include) "include" else "exclude"
+        return PerAppRoutingPlan.resolve(isGlobal && bypass.isEmpty(), effectiveMode, effectivePackages, packageName) { appPackage ->
+            try { packageManager.getApplicationInfo(appPackage, 0); true }
+            catch (_: android.content.pm.PackageManager.NameNotFoundException) { false }
+        }
+    }
+
+    private suspend fun rebindOrSetupVpnInterface(
+        perAppList: Set<String>,
+        isGlobal: Boolean,
+        dnsProvider: String,
+        mtu: Int
+    ) {
+        val existingTun = vpnInterface
+        val plan = resolvePerAppRoutingPlan(perAppList, isGlobal)
+        val desired = TunConfiguration(mtu = mtu, usingTor = usingTor, dnsProvider = dnsProvider, plan = plan)
+        // Across uplinks, publish a replacement interface so Android clients observing
+        // VPN link properties can reopen sessions associated with the previous link.
+        if (existingTun != null && activeTunConfiguration == desired && appliedPhysicalNetwork == preparedPhysicalNetwork) {
+            val previous = tProxyService
+            tProxyService = null
+            stopTProxySafely(previous)
+            synchronized(underlyingNetworkLock) {
+                val physicalNet = currentNetwork
+                if (vpnInterface === existingTun) {
+                    setUnderlyingNetworks(physicalNet?.let { arrayOf(it) })
+                }
+            }
+            startHevOnInterface(existingTun, plan)
+            return
+        }
+        if (appliedPhysicalNetwork != null && appliedPhysicalNetwork != preparedPhysicalNetwork) {
+            tunAddressSlot = (tunAddressSlot + 1) and 1
+        }
+        setupVpnInterface(
+            perAppList = perAppList,
+            isGlobal = isGlobal,
+            dnsProvider = dnsProvider,
+            mtu = mtu
+        )
+    }
+
+    private suspend fun setupVpnInterface(perAppList: Set<String>, isGlobal: Boolean, dnsProvider: String, mtu: Int) {
+        val tunAddr = tunAddressPairForSlot(tunAddressSlot)
         val builder = Builder()
             .setSession("SplateVPN")
             .setMtu(mtu)
-            .addAddress("172.19.0.1", 30)
+            .addAddress(tunAddr.ipv4, 30)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
@@ -1498,59 +2982,13 @@ class SplateVpnService : VpnService() {
         // The selected upstream provider is configured in XrayConfigGenerator.
         builder.addDnsServer(SplateConstants.TUN_DNS_ADDRESS)
 
-        // Route public internet through VPN, bypassing private local networks (LAN).
-        // This prevents router probes (e.g. 192.168.0.1:7) from entering the VPN tunnel
-        // and causing 30-60s network validation stalls on Android.
-        val publicCidrs = listOf(
-            "1.0.0.0" to 8,
-            "2.0.0.0" to 7,
-            "4.0.0.0" to 6,
-            "8.0.0.0" to 7,
-            "11.0.0.0" to 8,
-            "12.0.0.0" to 6,
-            "16.0.0.0" to 4,
-            "32.0.0.0" to 3,
-            "64.0.0.0" to 2,
-            "128.0.0.0" to 3,
-            "160.0.0.0" to 5,
-            "168.0.0.0" to 6,
-            "170.0.0.0" to 7,
-            "172.0.0.0" to 12,
-            "172.32.0.0" to 11,
-            "172.64.0.0" to 10,
-            "172.128.0.0" to 9,
-            "173.0.0.0" to 8,
-            "174.0.0.0" to 7,
-            "176.0.0.0" to 4,
-            "192.0.0.0" to 9,
-            "192.128.0.0" to 11,
-            "192.160.0.0" to 13,
-            "192.169.0.0" to 16,
-            "192.170.0.0" to 15,
-            "192.172.0.0" to 14,
-            "192.176.0.0" to 12,
-            "192.192.0.0" to 10,
-            "193.0.0.0" to 8,
-            "194.0.0.0" to 7,
-            "196.0.0.0" to 6,
-            "200.0.0.0" to 5,
-            "208.0.0.0" to 4
-        )
-        // Tor must also capture LAN DNS and UDP; its own UID is excluded below.
-        val ipv4Routes = if (usingTor) listOf("0.0.0.0" to 0) else publicCidrs
-        for ((ip, prefix) in ipv4Routes) {
-            try {
-                builder.addRoute(ip, prefix)
-            } catch (e: Exception) {
-                Log.w("SplateVpn", "Could not add route $ip/$prefix: ${e.message}")
-            }
-        }
-
-        // Explicitly route FakeDNS pool (198.18.0.0/15) into TUN interface
+        // Route all IPv4 traffic via a single default route (0.0.0.0/0), avoiding the 33-CIDR
+        // split-tunnel route table fingerprint while Xray handles LAN traffic via geoip:private -> direct
+        // (and FakeDNS 198.18.0.0/15 is already covered by 0.0.0.0/0).
         try {
-            builder.addRoute("198.18.0.0", 15)
+            builder.addRoute("0.0.0.0", 0)
         } catch (e: Exception) {
-            Log.w("SplateVpn", "Could not add FakeDNS route: ${e.message}")
+            Log.w("SplateVpn", "Could not add IPv4 default route: ${e.message}")
         }
 
         // CRITICAL SECURITY FIX: Capture all IPv6 traffic (::/0) into TUN interface.
@@ -1559,20 +2997,13 @@ class SplateVpnService : VpnService() {
         // If TUN omitted IPv6, Android OS would route IPv6 directly outside the VPN
         // through mobile operator (MTS/MegaFon/Beeline/Tele2), completely leaking real IP!
         try {
-            builder.addAddress("fd00::1", 126)
+            builder.addAddress(tunAddr.ipv6, 126)
             builder.addRoute("::", 0)
         } catch (e: Exception) {
             Log.w("SplateVpn", "Could not add IPv6 blackhole route: ${e.message}")
         }
 
-        val bypass = temporaryRouting.bypassApps()
-        val include = !isGlobal && settingsManager.getPerAppMode() == "include"
-        val effectivePackages = if (isGlobal) bypass else if (include) (perAppList - bypass).ifEmpty { perAppList } else perAppList + bypass
-        val effectiveMode = if (include) "include" else "exclude"
-        val plan = PerAppRoutingPlan.resolve(isGlobal && bypass.isEmpty(), effectiveMode, effectivePackages, packageName) { appPackage ->
-            try { packageManager.getApplicationInfo(appPackage, 0); true }
-            catch (_: android.content.pm.PackageManager.NameNotFoundException) { false }
-        }
+        val plan = resolvePerAppRoutingPlan(perAppList, isGlobal)
         if (plan.allowed.isNotEmpty()) {
             var installedCount = 0
             plan.allowed.forEach { appPackage ->
@@ -1594,264 +3025,362 @@ class SplateVpnService : VpnService() {
             }
         }
 
-        try {
-            tProxyService?.stop()
-        } catch (e: Exception) {
-            Log.w("SplateVpn", "Error stopping previous tProxyService: ${e.message}")
-        }
+        val previousBridge = tProxyService
         tProxyService = null
+        stopTProxySafely(previousBridge)
 
         // Keep the old TUN route installed while HEV is stopped: packets cannot fall
         // through to the physical network during reconfiguration. Android replaces
         // the interface when establish() succeeds; only then release the old descriptor.
         val previousInterface = vpnInterface
-        val physicalNet = getPhysicalNetwork()
+        builder.setUnderlyingNetworks(currentNetwork?.let { arrayOf(it) })
         val replacement = builder.establish()
             ?: throw IllegalStateException("VPN interface could not be established")
-        vpnInterface = replacement
-        try {
-            previousInterface?.close()
-        } catch (e: Exception) {
-            Log.w("SplateVpn", "Could not close replaced VPN descriptor: ${e.message}")
-        }
-
-        // Bind underlying network immediately so Android networking stack doesn't stall
-        physicalNet?.let { activeNet ->
-            setUnderlyingNetworks(arrayOf(activeNet))
-            currentNetwork = activeNet
-            appLogManager.i("SplateVpn", "Привязка VPN к физической сети: $activeNet")
+        synchronized(underlyingNetworkLock) {
+            vpnInterface = replacement
+            activeTunConfiguration = TunConfiguration(mtu = mtu, usingTor = usingTor, dnsProvider = dnsProvider, plan = plan)
+            try {
+                previousInterface?.close()
+            } catch (e: Exception) {
+                Log.w("SplateVpn", "Could not close replaced VPN descriptor: ${e.message}")
+            }
         }
 
         vpnInterface?.let { newInterface ->
-            try {
-                val hevConfigFile = File(filesDir, "hev-socks5-tunnel.yaml")
-                val guardUser = preparedAppIdentityAccess?.fallback?.username ?: preparedLocalProxyAccess?.username
-                val effectiveResolver = if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    TProxyService.identityApiVersion() >= 1 &&
-                    guardUser != null &&
-                    SplitTunnelFlowGuard.shouldActivate(plan, packageName)
-                ) {
-                    SplitTunnelFlowGuard(
-                        context = this,
-                        plan = plan,
-                        allowedUsername = guardUser,
-                        delegate = preparedAppIdentityResolver,
-                        onBlockedFlow = { source ->
-                            appLogManager.w("SplitTunnel", "Заблокирована попытка обхода Split Tunneling ($source) через привязку к VPN Network.")
-                        }
-                    )
-                } else {
-                    preparedAppIdentityResolver
+            startHevOnInterface(newInterface, plan)
+        }
+
+        synchronized(underlyingNetworkLock) {
+            val physicalNet = currentNetwork
+            if (vpnInterface === replacement) {
+                if (!setUnderlyingNetworks(physicalNet?.let { arrayOf(it) })) {
+                    appLogManager.w("NetworkHandover", "Android declined the upstream update after TUN setup")
                 }
-                tProxyService = TProxyService(newInterface)
-                tProxyService?.start(hevConfigFile.absolutePath, effectiveResolver)
-                appLogManager.i("SplateVpn", "TUN интерфейс установлен (FD=${newInterface.fd}), hev-socks5-tunnel запущен")
-            } catch (e: Exception) {
-                appLogManager.e("SplateVpn", "Ошибка при запуске tProxyService: ${e.message}", e)
-                throw e
+                if (physicalNet != null) appLogManager.i("SplateVpn", "Привязка VPN к физической сети: $physicalNet")
             }
+        }
+    }
+
+    private fun startHevOnInterface(newInterface: ParcelFileDescriptor, plan: PerAppRoutingPlan) {
+        try {
+            flowResolverStopping.set(false)
+            val hevConfigFile = File(filesDir, "hev-socks5-tunnel.yaml")
+            val guardUser = preparedAppIdentityAccess?.fallback?.username ?: preparedLocalProxyAccess?.username
+            val appIdentityResolver = preparedAppIdentityResolver as? AppFlowIdentityResolver
+            val splitTunnelGuard = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                SplateTunBridge.identityApiVersion() >= 1 &&
+                guardUser != null &&
+                SplitTunnelFlowGuard.shouldActivate(plan, packageName)
+            ) {
+                SplitTunnelFlowGuard(
+                    context = this,
+                    plan = plan,
+                    allowedUsername = guardUser,
+                    delegate = preparedAppIdentityResolver,
+                    onBlockedFlow = { source ->
+                        appLogManager.w("SplitTunnel", "Заблокирована попытка обхода Split Tunneling ($source) через привязку к VPN Network.")
+                    }
+                )
+            } else null
+            val effectiveResolver = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                SplateTunBridge.identityApiVersion() >= 1 &&
+                guardUser != null
+            ) {
+                val connectivity = getSystemService(ConnectivityManager::class.java)
+                val appLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+                SplateTunBridge.FlowIdentityResolver { protocol, localAddress, localPort, remoteAddress, remotePort ->
+                    if (flowResolverStopping.get()) return@FlowIdentityResolver null
+                    val isTcpOrUdp = protocol == android.system.OsConstants.IPPROTO_TCP || protocol == android.system.OsConstants.IPPROTO_UDP
+                    val validPorts = localPort in 1..65535 && remotePort in 1..65535
+                    if (!isTcpOrUdp || !validPorts) {
+                        return@FlowIdentityResolver if (splitTunnelGuard != null || preparedAppIdentityResolver != null) null else guardUser
+                    }
+                    // Fast path: skip 2x Binder IPC per flow when no per-app rule needs UID and Live Connections UI is closed.
+                    if (splitTunnelGuard == null &&
+                        preparedAppIdentityResolver == null &&
+                        appIdentityResolver == null &&
+                        !liveConnectionTracker.hasObservers && !trafficDetails.enabled.value
+                    ) {
+                        return@FlowIdentityResolver guardUser
+                    }
+                    // Single-pass UID + packages lookup per flow (replaces up to 3 redundant Binder IPC pairs).
+                    var resolvedUid: Int? = null
+                    var resolvedPackages: Set<String> = emptySet()
+                    try {
+                        if (connectivity != null) {
+                            val localInet = SplitTunnelFlowGuard.numericAddress(localAddress)
+                            val remoteInet = SplitTunnelFlowGuard.numericAddress(remoteAddress)
+                            val uid = connectivity.getConnectionOwnerUid(
+                                protocol,
+                                java.net.InetSocketAddress(localInet, localPort),
+                                java.net.InetSocketAddress(remoteInet, remotePort)
+                            )
+                            resolvedUid = uid
+                            if (uid >= android.os.Process.FIRST_APPLICATION_UID || (uid >= 0 && appIdentityResolver != null)) {
+                                resolvedPackages = packageManager.getPackagesForUid(uid)?.toSet().orEmpty()
+                            }
+                        }
+                    } catch (_: Exception) {
+                        resolvedUid = null
+                    }
+                    val uid = resolvedUid
+                    if (uid == null) {
+                        // Fail closed when SplitTunnelFlowGuard or AppFlowIdentityResolver requires identity.
+                        if (appIdentityResolver != null) {
+                            appIdentityResolver.resolveWithIdentity(-1, emptySet())
+                        }
+                        return@FlowIdentityResolver if (splitTunnelGuard != null || preparedAppIdentityResolver != null) null else guardUser
+                    }
+                    val delegateResolve: (() -> String?)? = when {
+                        appIdentityResolver != null -> ({ appIdentityResolver.resolveWithIdentity(uid, resolvedPackages) })
+                        preparedAppIdentityResolver != null -> ({ preparedAppIdentityResolver?.resolve(protocol, localAddress, localPort, remoteAddress, remotePort) })
+                        else -> null
+                    }
+                    val resolvedUser = if (splitTunnelGuard != null) {
+                        splitTunnelGuard.resolveWithIdentity(uid, resolvedPackages, remotePort, delegateResolve)
+                    } else if (delegateResolve != null) {
+                        delegateResolve()
+                    } else {
+                        guardUser
+                    }
+                    if (resolvedUser != null && uid > 0) {
+                        val pkg = resolvedPackages.firstOrNull()
+                        if (!pkg.isNullOrBlank()) {
+                            val label = appLabelCache.getOrPut(pkg) {
+                                runCatching {
+                                    val info = packageManager.getApplicationInfo(pkg, 0)
+                                    packageManager.getApplicationLabel(info).toString()
+                                }.getOrDefault(pkg)
+                            }
+                            trafficDetails.owner(protocol, localPort, remoteAddress, remotePort, pkg)
+                            liveConnectionTracker.recordFlowApp(remoteAddress, remotePort, pkg, label)
+                        }
+                    }
+                    resolvedUser
+                }
+            } else {
+                splitTunnelGuard ?: preparedAppIdentityResolver
+            }
+            tProxyService = SplateTunBridge(newInterface)
+            tProxyService?.start(hevConfigFile.absolutePath, effectiveResolver)
+            appLogManager.i("SplateVpn", "TUN интерфейс установлен (FD=${newInterface.fd}), hev-socks5-tunnel запущен")
+        } catch (e: Exception) {
+            appLogManager.e("SplateVpn", "Ошибка при запуске tProxyService: ${e.message}", e)
+            throw e
         }
     }
 
     private fun startStatsMonitor(serverName: String = "") {
         statsJob?.cancel()
         statsJob = serviceScope.launch {
+            val session = System.currentTimeMillis()
+            liveConnectionTracker.onRoute = trafficDetails::route
             val initialStats = tProxyService?.getStats()
             val trafficCounter = com.danieldk.splatevpn.data.NativeTrafficCounter(initialStats)
             var lastSampleTime = android.os.SystemClock.elapsedRealtime()
 
+            val powerManager = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            val appWidgetManager = runCatching { android.appwidget.AppWidgetManager.getInstance(this@SplateVpnService) }.getOrNull()
+            val mainWidgetComponent = android.content.ComponentName(this@SplateVpnService, com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider::class.java)
+            val quickWidgetComponent = android.content.ComponentName(this@SplateVpnService, com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider::class.java)
             var tick = 0
+            var pausedWhileScreenOff = false
+            var lastWidgetSpeedLine: String? = null
+            var lastWidgetSpeedTick = 0
 
             try { while (isActive) {
-                delay(1000)
-                val stats = tProxyService?.getStats()
-                // Use the same native byte deltas for speed, session totals and history.
-                // UID fallback includes unrelated app traffic and can replay bytes when JNI recovers.
-                val (rxDelta, txDelta) = trafficCounter.sample(stats)
-                val sampleTime = android.os.SystemClock.elapsedRealtime()
-                val elapsedMs = (sampleTime - lastSampleTime).coerceAtLeast(1)
-                val downBytesPerSec = (rxDelta * (1000.0 / elapsedMs)).toLong()
-                val upBytesPerSec = (txDelta * (1000.0 / elapsedMs)).toLong()
-
-                val downSpeedStr = formatSpeed(downBytesPerSec)
-                val upSpeedStr = formatSpeed(upBytesPerSec)
-
-                vpnStatusManager.updateSpeeds(
-                    up = upSpeedStr,
-                    down = downSpeedStr,
-                    downBytesPerSec = downBytesPerSec
-                )
-
-                // Accumulate session bytes for the session traffic display
-                vpnStatusManager.updateSessionBytes(rxDelta = rxDelta, txDelta = txDelta)
-
-                if (vpnStatusManager.state.value == com.danieldk.splatevpn.vpn.VpnState.CONNECTED) {
-                    trafficHistory.record(System.currentTimeMillis(), elapsedMs, rxDelta, txDelta)
-                    tunnelHealthAdvisor.inspectTraffic(rxDelta, txDelta, downBytesPerSec, upBytesPerSec, isPhysicalInternetAlive())
+                val interactiveBeforeSleep = powerManager?.isInteractive != false
+                if (interactiveBeforeSleep) {
+                    delay(1000)
+                } else {
+                    withTimeoutOrNull(5_000L) { statsScreenWakeup.receive() }
                 }
-                lastSampleTime = sampleTime
+                try {
+                    val stats = tProxyService?.getStats()
+                    // Use the same native byte deltas for speed, session totals and history.
+                    // UID fallback includes unrelated app traffic and can replay bytes when JNI recovers.
+                    val (rxDelta, txDelta) = trafficCounter.sample(stats)
+                    val sampleTime = android.os.SystemClock.elapsedRealtime()
+                    val elapsedMs = (sampleTime - lastSampleTime).coerceAtLeast(1)
+                    val downBytesPerSec = (rxDelta * (1000.0 / elapsedMs)).toLong()
+                    val upBytesPerSec = (txDelta * (1000.0 / elapsedMs)).toLong()
 
-                tick++
-                if (tick % 3 == 0 && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED) {
-                    val nodeTitle = if (serverName.isNotBlank()) notificationText(com.danieldk.splatevpn.R.string.notification_connected, serverName) else notificationText(com.danieldk.splatevpn.R.string.notification_active)
-                    val currentPing = vpnStatusManager.rttMs.value
-                    val subText = if (currentPing > 0) "⚡ $currentPing ms • ↓ $downSpeedStr" else "↓ $downSpeedStr"
-                    updateNotification(nodeTitle, "↓ $downSpeedStr  •  ↑ $upSpeedStr", subText, traffic = true)
-                    com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(this@SplateVpnService)
-                    com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(this@SplateVpnService)
+                    val downSpeedStr = formatSpeed(downBytesPerSec)
+                    val upSpeedStr = formatSpeed(upBytesPerSec)
+
+                    vpnStatusManager.updateSpeeds(
+                        up = upSpeedStr,
+                        down = downSpeedStr,
+                        downBytesPerSec = downBytesPerSec
+                    )
+
+                    // Accumulate session bytes for the session traffic display
+                    vpnStatusManager.updateSessionBytes(rxDelta = rxDelta, txDelta = txDelta)
+
+                    if (vpnStatusManager.state.value == com.danieldk.splatevpn.vpn.VpnState.CONNECTED) {
+                        val now = System.currentTimeMillis()
+                        trafficHistory.record(now, elapsedMs, rxDelta, txDelta)
+                        runCatching {
+                            trafficDetails.record(now, elapsedMs, rxDelta, txDelta, vpnStatusManager.tunnelRttMsValue,
+                                session, serverName, liveConnectionTracker::trafficHost)
+                        }.onFailure { Log.w("SplateVpn", "Traffic detail sample failed", it) }
+                        tunnelHealthAdvisor.inspectTraffic(rxDelta, txDelta, downBytesPerSec, upBytesPerSec, checkPhysicalInternetForStats(rxDelta))
+                    }
+                    lastSampleTime = sampleTime
+
+                    tick++
+                    val screenInteractive = powerManager?.isInteractive != false
+                    if (!screenInteractive) {
+                        pausedWhileScreenOff = true
+                    } else if ((tick % 3 == 0 || pausedWhileScreenOff) && !isStopping.get() && vpnStatusManager.state.value == VpnState.CONNECTED) {
+                        val justWoke = pausedWhileScreenOff
+                        pausedWhileScreenOff = false
+                        val speedLine = "↓ $downSpeedStr  •  ↑ $upSpeedStr"
+                        val notifPrefs = settingsManager.getNotificationPreferences()
+                        if (justWoke || (!notifPrefs.stealthNotification && notifPrefs.showSpeed)) {
+                            val nodeTitle = if (serverName.isNotBlank()) notificationText(com.danieldk.splatevpn.R.string.notification_connected, serverName) else notificationText(com.danieldk.splatevpn.R.string.notification_active)
+                            updateNotification(nodeTitle, speedLine, traffic = true)
+                        }
+                        if (justWoke) {
+                            lastWidgetSpeedLine = speedLine
+                            lastWidgetSpeedTick = tick
+                            if (appWidgetManager?.getAppWidgetIds(mainWidgetComponent)?.isNotEmpty() == true) {
+                                com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(this@SplateVpnService)
+                            }
+                            if (appWidgetManager?.getAppWidgetIds(quickWidgetComponent)?.isNotEmpty() == true) {
+                                com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(this@SplateVpnService)
+                            }
+                        } else if (speedLine != lastWidgetSpeedLine && tick - lastWidgetSpeedTick >= 5) {
+                            lastWidgetSpeedLine = speedLine
+                            lastWidgetSpeedTick = tick
+                            if (appWidgetManager?.getAppWidgetIds(mainWidgetComponent)?.isNotEmpty() == true) {
+                                com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.updateSpeedOnly(
+                                    this@SplateVpnService, downSpeedStr, upSpeedStr
+                                )
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("SplateVpn", "Stats monitor tick failed: ${e.message}")
                 }
-            } } finally { trafficHistory.flush() }
+            } } finally { runCatching { trafficHistory.flush() }; runCatching { trafficDetails.flush() } }
+        }
+    }
+
+    /**
+     * Use end-to-end tunnel RTT by default (including cascades/relays and Real Delay mode).
+     * Fall back to direct TCP SYN/ACK display ping only when the user explicitly chose TCP ping mode
+     * and no chain proxy is active.
+     */
+    internal fun shouldUseTcpDisplayPing(node: ServerNode?): Boolean =
+        node != null && !usingTor && !usingVpnOverTor && !node.usesUdpTransport &&
+            node.fullConfigJson.isNullOrBlank() &&
+            settingsManager.getPingMode().equals("tcp", ignoreCase = true) &&
+            settingsManager.getChainProxyConfig().mode == ChainProxyMode.OFF &&
+            node.address.isNotBlank() && node.port in 1..65535
+
+    internal suspend fun measureConnectedDisplayPing(node: ServerNode, fallbackRtt: Long, physNet: Network?): Long {
+        if (!shouldUseTcpDisplayPing(node)) return fallbackRtt
+        val tcp = com.danieldk.splatevpn.data.TcpProbe.measure(
+            node.address, node.port, timeoutMs = 2500, network = physNet
+        )
+        return if (tcp > 0L) tcp else fallbackRtt
+    }
+
+    internal fun startConnectedLatencyMonitor() {
+        latencyMonitorJob?.cancel()
+        if (usingTor) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        latencyMonitorJob = serviceScope.launch(Dispatchers.IO) {
+            delay(6_000L)
+            var wasScreenOff = false
+            while (isActive && !isStopping.get() && !usingTor) {
+                val state = vpnStatusManager.state.value
+                if (state == VpnState.RECONNECTING) {
+                    delay(500L)
+                    continue
+                }
+                if (state != VpnState.CONNECTED) break
+                val prefs = settingsManager.getBalancerPreferences()
+                if (settingsManager.isAutoSelectServer() && prefs.monitorsConnection) break
+
+                val screenInteractive = powerManager?.isInteractive != false
+                if (!screenInteractive) {
+                    wasScreenOff = true
+                    withTimeoutOrNull(30_000L) { latencyScreenWakeup.receive() }
+                    continue
+                }
+                if (wasScreenOff) wasScreenOff = false
+
+                try {
+                    val node = vpnStatusManager.connectedServerProfile
+                    if (node != null && node.id == vpnStatusManager.connectedServerId &&
+                        !speedtestManager.isRunning && settingsManager.areChecksAllowed() && canProbePhysicalNetwork()
+                    ) {
+                        val probeSession = vpnStatusManager.sessionToken
+                        val probeNetwork = currentNetwork
+                        val probeSelection = settingsManager.selectionRevision()
+                        val proofConfiguration = preparedProofConfiguration
+                        val proofNetwork = com.danieldk.splatevpn.data.NetworkAccessPolicy.physicalNetworkKey(this@SplateVpnService)
+                        fun currentProbe() = !isStopping.get() && isServiceActive &&
+                            vpnStatusManager.state.value == VpnState.CONNECTED &&
+                            physicalNetworkFlow.value == appliedPhysicalNetwork &&
+                            vpnStatusManager.sessionToken == probeSession &&
+                            settingsManager.selectionRevision() == probeSelection &&
+                            settingsManager.areChecksAllowed() &&
+                            currentNetwork == probeNetwork &&
+                            vpnStatusManager.connectedServerId == node.id
+
+                        val useTcpDisplay = shouldUseTcpDisplayPing(node)
+                        val outcome = vpnStatusManager.checkTunnel(
+                            timeoutMs = 5000,
+                            forcePayload = false,
+                            publishDisplayRtt = !useTcpDisplay
+                        )
+                        if (outcome.delayMs <= 0 && currentProbe() && settingsManager.isDnsRecoveryEnabled() &&
+                            !outcome.smallResponsePassed && !settingsManager.isAutoSelectServer()) {
+                            recoverConnection(node, probeSession, false, "Проверка ручного подключения")
+                        }
+                        if (outcome.delayMs > 0 && currentProbe()) {
+                            val currentSession = vpnStatusManager.sessionToken
+                            val realDelay = vpnStatusManager.tunnelRttMsValue
+                            if (realDelay > 0L) {
+                                serverRepository.recordTunnelSuccess(node, realDelay, proofConfiguration, proofNetwork)
+                                serverRepository.updateServerPingIfUnchanged(node, realDelay)
+                            }
+                            val displayPing = measureConnectedDisplayPing(node, realDelay, probeNetwork)
+                            if (displayPing > 0L && currentProbe()) {
+                                vpnStatusManager.updateRttIfCurrent(currentSession, displayPing)
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("SplateVpn", "Connected latency refresh failed: ${e.message}")
+                }
+                var remainingMs = 15_000L
+                while (remainingMs > 0L && isActive && !isStopping.get()) {
+                    val step = minOf(remainingMs, 3_000L)
+                    delay(step)
+                    remainingMs -= step
+                    if (powerManager?.isInteractive == false) {
+                        wasScreenOff = true
+                        break
+                    } else if (wasScreenOff) {
+                        break
+                    }
+                }
+            }
         }
     }
 
     /** Health detection is independent of throughput and background optimization work. */
-    private fun startAutoBalancerJob() {
-        balancerJob?.cancel()
-        standbyJob?.cancel()
-        optimizationJob?.cancel()
-        if (usingTor) return
-        if (settingsManager.isAutoSelectServer() && settingsManager.getBalancerPreferences().maintainsStandby) standbyJob = serviceScope.launch(Dispatchers.IO) {
-            delay(2000)
-            var nextSpeedSampleAt = 0L
-            while (isActive && !isStopping.get() && settingsManager.isAutoSelectServer() && settingsManager.getBalancerPreferences().maintainsStandby) {
-                try {
-                    if (!speedtestManager.isRunning && serverRepository.activePingIds.value.isEmpty() &&
-                        vpnStatusManager.state.value == VpnState.CONNECTED && canProbePhysicalNetwork()) {
-                        val prefs = settingsManager.getBalancerPreferences()
-                        val now = System.nanoTime() / 1_000_000
-                        val sampleDownload = prefs.metric == com.danieldk.splatevpn.data.BalancerMetric.DOWNLOAD &&
-                            now >= nextSpeedSampleAt && optimizationJob?.isActive != true &&
-                            vpnStatusManager.downBytesPerSec.value < 100_000L
-                        if (sampleDownload) nextSpeedSampleAt = now + prefs.optimizationMinutes * 60_000L
-                        serverRepository.refreshStandbyServers(deadServerIds.toSet(), sampleDownload)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("SplateVpn", "Standby check: ${e.message}")
-                }
-                delay(30_000)
-            }
-        }
-        if (!settingsManager.isAutoSelectServer() || !settingsManager.getBalancerPreferences().monitorsConnection) return
-
-        balancerJob = serviceScope.launch(Dispatchers.IO) {
-            delay(1000)
-            var baselinePing = vpnStatusManager.rttMs.value.takeIf { it > 0 }
-                ?: vpnStatusManager.connectedServerProfile?.ping?.takeIf { it > 0 }
-                ?: -1L
-            var degradedSamples = 0
-            var failedSamples = 0
-            var nextGoalAttemptAt = 0L
-            var nextOptimizationAt = System.nanoTime() / 1_000_000 + settingsManager.getBalancerPreferences().optimizationMinutes * 60_000L
-
-            while (isActive && !isStopping.get()) {
-                if (vpnStatusManager.state.value == VpnState.RECONNECTING) {
-                    delay(500)
-                    continue
-                }
-                if (vpnStatusManager.state.value != VpnState.CONNECTED) break
-                if (!settingsManager.isAutoSelectServer()) break
-                val prefs = settingsManager.getBalancerPreferences()
-                if (!prefs.monitorsConnection) break
-                if (!settingsManager.areChecksAllowed()) {
-                    failedSamples = 0
-                    degradedSamples = 0
-                    delay(prefs.healthIntervalSeconds * 1000L)
-                    continue
-                }
-                try {
-                    val node = vpnStatusManager.connectedServerProfile
-                    if (node != null && node.id == vpnStatusManager.connectedServerId) {
-                        val budget = if (baselinePing > 0) {
-                            (baselinePing * 3).coerceIn(4500L, 8000L).toInt()
-                        } else {
-                            5000
-                        }
-                        val ping = serverRepository.testPingViaXray(timeoutMs = budget)
-                        if (ping > 0) {
-                            failedSamples = 0
-                            tunnelHealthAdvisor.clearUnverifiedConnectivity(node.id, vpnStatusManager.sessionToken)
-                            serverRepository.recordTunnelSuccess(node, ping)
-                            serverRepository.updateServerPingIfUnchanged(node, ping)
-                            val severelyDegraded = baselinePing > 0 && ping > 350L && ping > baselinePing * 2.2
-                            degradedSamples = if (severelyDegraded) degradedSamples + 1 else 0
-                            if (!severelyDegraded) baselinePing = if (baselinePing <= 0) ping else (baselinePing * 0.85 + ping * 0.15).toLong()
-                            val now = System.nanoTime() / 1_000_000
-                            val periodic = now >= nextOptimizationAt
-                            if (periodic) nextOptimizationAt = now + prefs.optimizationMinutes * 60_000L
-                            val goalPending = prefs.goal != com.danieldk.splatevpn.data.BalancerGoal.GENERAL &&
-                                !serverRepository.qualifiesForGoal(node) && now >= nextGoalAttemptAt
-                            if (goalPending) nextGoalAttemptAt = now + 30_000L
-                            if ((prefs.optimizesConnection || goalPending) && !speedtestManager.isRunning && (degradedSamples >= 3 || periodic || goalPending) &&
-                                vpnStatusManager.downBytesPerSec.value < 100_000L &&
-                                canAutoSwitch(isDeadNode = false, optimizeCooldownMs = prefs.cooldownSeconds * 1000L) && optimizationJob?.isActive != true) {
-                                optimizationJob = serviceScope.launch(Dispatchers.IO) {
-                                    val session = vpnStatusManager.sessionToken
-                                    val selectionRevision = settingsManager.selectionRevision()
-                                    val network = currentNetwork
-                                    fun stillCurrent() = canRecoverServers(VpnState.CONNECTED, session, selectionRevision) &&
-                                        currentNetwork == network && !speedtestManager.isRunning
-                                    try {
-                                        val better = serverRepository.findBetterServerIfAvailable(node, ping, deadServerIds.toSet(), minImprovementRatio = prefs.improvementPercent / 100f, verifyGoalOnly = goalPending)
-                                        autoSwitchMutex.withLock {
-                                            val latest = settingsManager.getBalancerPreferences()
-                                            if (better != null && stillCurrent() && latest == prefs &&
-                                                (latest.optimizesConnection || goalPending) &&
-                                                canAutoSwitch(isDeadNode = false, optimizeCooldownMs = latest.cooldownSeconds * 1000L) &&
-                                                serverRepository.activateAutoCandidate(better, node, ::stillCurrent)) {
-                                                reloadAfterAutoSwitch(::stillCurrent,
-                                                    "Балансировщик: переход на проверенный стабильный узел '${better.name}' (${better.ping}ms)")
-                                            }
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        Log.w("SplateVpn", "Optimization: ${e.message}")
-                                    }
-                                }
-                                degradedSamples = 0
-                            }
-                        } else if (canProbePhysicalNetwork()) {
-                            failedSamples++
-                            if (failedSamples < prefs.failureConfirmations - 1) {
-                                delay(minOf(1000L, prefs.healthIntervalSeconds * 1000L))
-                                continue
-                            }
-                            // Independent endpoints plus a second, more generous check avoid switching on one timeout.
-                            // When failureConfirmations <= 2, wait 1s so a brief mobile micro-drop does not cause a false failover.
-                            val confirmDelayMs = if (prefs.failureConfirmations <= 2) {
-                                minOf(1000L, prefs.healthIntervalSeconds * 1000L)
-                            } else {
-                                200L
-                            }
-                            delay(confirmDelayMs)
-                            if (!isActive || isStopping.get() || !settingsManager.isAutoSelectServer()) break
-                            val confirmedTimeout = if (baselinePing > 0) (baselinePing * 4).coerceIn(6000L, 10000L).toInt() else 6000
-                            val confirmed = serverRepository.testPingViaXray(timeoutMs = confirmedTimeout)
-                            if (confirmed > 0) {
-                                failedSamples = 0
-                                tunnelHealthAdvisor.clearUnverifiedConnectivity(node.id, vpnStatusManager.sessionToken)
-                                serverRepository.recordTunnelSuccess(node, confirmed)
-                                serverRepository.updateServerPingIfUnchanged(node, confirmed)
-                            } else if (handleNodeUnhealthy(node, "${prefs.failureConfirmations} проверок реального трафика через туннель не прошли")) {
-                                break
-                            }
-                        } else {
-                            failedSamples = 0
-                            degradedSamples = 0
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("SplateVpn", "Balancer check: ${e.message}")
-                }
-                delay(settingsManager.getBalancerPreferences().healthIntervalSeconds * 1000L)
-            }
-        }
-    }
+    private fun startAutoBalancerJob() = balancerController.startAutoBalancerJob()
 
     private fun formatSpeed(bytesPerSec: Long): String {
         return when {
@@ -1862,9 +3391,24 @@ class SplateVpnService : VpnService() {
     }
 
     private fun stopVpn() {
+        com.danieldk.splatevpn.data.AppPerformance.stats.stop()
+        isRestarting.set(false)
         isStopping.set(true)
+        flowResolverStopping.set(true)
+        networkLostDebounceJob?.cancel()
+        networkLostDebounceJob = null
+        recoveryJob?.cancel()
+        recoveryJob = null
+        balancerController.cancelAll()
+        postConnectCheckJob?.cancel()
+        postConnectCheckJob = null
+        postConnectDiagnosticJob?.cancel()
+        postConnectDiagnosticJob = null
         aiDnsMonitorJob?.cancel()
         aiDnsMonitorJob = null
+        if (vpnStatusManager.state.value != VpnState.FAILED) {
+            vpnStatusManager.setState(VpnState.DISCONNECTED)
+        }
         val previousStartup = startupJob
         previousStartup?.cancel()
         startupJob = serviceScope.launch {
@@ -1891,6 +3435,8 @@ class SplateVpnService : VpnService() {
                 torHealthJob = null
                 aiDnsMonitorJob?.cancel()
                 aiDnsMonitorJob = null
+                lanMonitorJob?.cancel()
+                lanMonitorJob = null
                 appLogManager.i("SplateVpn", "Остановка службы VPN и освобождение ресурсов...")
                 isServiceActive = false
                 preparedSubscriptionRules = null
@@ -1899,21 +3445,35 @@ class SplateVpnService : VpnService() {
                 appliedAdvancedRules = null
                 preparedAppIdentityAccess = null
                 preparedAppIdentityResolver = null
+                preparedDnsCheckCredentials = null
+                preparedDnsProbePort = null
+                preparedStatsApiPort = null
+                stallDetector.reset()
+                pendingRecovery?.cancel()
+                dnsRestoreJob?.cancel()
+                dnsReserve = null
+                vpnStatusManager.temporaryDnsProvider.value = null
+                routeWatch?.cancel()
+                mtuWatch?.cancel()
+                mtuGeneration = -1
+                insights.disconnect()
+                multiEgressFailover.clearAll()
+                vpnStatusManager.updateFailedMultiEgressTags(emptySet())
                 com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider.notifyUpdate(this@SplateVpnService)
                 com.danieldk.splatevpn.ui.widget.SplateQuickWidgetProvider.notifyUpdate(this@SplateVpnService)
                 SplateTileService.requestUpdate(this@SplateVpnService)
                 statsJob?.cancel()
                 statsJob = null
-                balancerJob?.cancel()
-                balancerJob = null
+                resetPhysicalProbeCache()
+                balancerController.cancelAll()
+                latencyMonitorJob?.cancel()
+                latencyMonitorJob = null
                 recoveryJob?.cancel()
                 recoveryJob = null
-                standbyJob?.cancel()
-                standbyJob = null
-                optimizationJob?.cancel()
-                optimizationJob = null
                 postConnectCheckJob?.cancel()
                 postConnectCheckJob = null
+                postConnectIpJob?.cancel()
+                postConnectIpJob = null
                 postConnectDiagnosticJob?.cancel()
                 postConnectDiagnosticJob = null
                 autoSelectObserverJob?.cancel()
@@ -1925,13 +3485,14 @@ class SplateVpnService : VpnService() {
 
                 unregisterNetworkCallback()
                 currentNetwork = null
-
-                try {
-                    tProxyService?.stop()
-                } catch (e: Exception) {
-                    Log.w("SplateVpn", "Error stopping tProxy: ${e.message}")
+                igareckPreparedNetwork = null
+                if (stopService) {
+                    runCatching { withTimeoutOrNull(3_000L) { igareck.stopIfIdle() } }
                 }
+
+                val previousBridge = tProxyService
                 tProxyService = null
+                stopTProxySafely(previousBridge)
 
                 try {
                     LocalProxyAccess.revoke(localProxyRuntimeToken)
@@ -1947,17 +3508,24 @@ class SplateVpnService : VpnService() {
                     Log.w("SplateVpn", "Error closing vpnInterface: ${e.message}")
                 }
                 vpnInterface = null
+                activeTunConfiguration = null
 
                 torRuntime.stop()
                 torNode = null
+                antiDpiNode = null
                 usingTor = false
+                usingStandaloneAntiDpi = false
+                usingVpnOverTor = false
+                preparedVpnOverTor = null
 
                 dnsHealthAdvisor.dismiss()
                 // Main also delivers new service commands. Check ownership and stop together so
                 // a cancelled cleanup cannot stop a newer startup after releasing resources.
                 withContext(Dispatchers.Main.immediate) {
                     if (stopService && callerContext.isActive) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        isServiceRunning = false
+                        val stopFlag = ForegroundNotificationCoordinator.release(ForegroundNotificationCoordinator.OWNER_VPN)
+                        stopForeground(stopFlag)
                         stopSelf()
                     }
                 }
@@ -1968,6 +3536,8 @@ class SplateVpnService : VpnService() {
         }
     }
 
+    private val destroyTeardownScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+
     override fun onRevoke() {
         Log.w("SplateVpn", "VPN permission revoked by system (e.g. another VPN started)")
         appLogManager.w("SplateVpn", "VPN разрешение отозвано системой (активирован другой VPN). Служба останавливается.")
@@ -1976,17 +3546,37 @@ class SplateVpnService : VpnService() {
         isStopping.set(true)
         val previous = startupJob
         previous?.cancel()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch(NonCancellable) {
-            previous?.join()
-            vpnMutex.withLock {
-                cleanupAndStopLocked(stopService = true)
+        if (destroyTeardownScheduled.compareAndSet(false, true)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch(NonCancellable) {
+                previous?.join()
+                vpnMutex.withLock {
+                    cleanupAndStopLocked(stopService = true)
+                }
             }
         }
         super.onRevoke()
     }
 
     override fun onDestroy() {
+        appLogManager.i("SplateVpn", "Service destroyed, VPN=${vpnStatusManager.state.value}, stopping=${isStopping.get()}")
         super.onDestroy()
+        isServiceRunning = false
+        ForegroundNotificationCoordinator.release(ForegroundNotificationCoordinator.OWNER_VPN)
+        flowResolverStopping.set(true)
+        networkLostDebounceJob?.cancel()
+        networkLostDebounceJob = null
+        com.danieldk.splatevpn.data.SocketDesyncRuntime.setSocketProtector(null)
+        com.danieldk.splatevpn.data.SocketDesyncRuntime.setDatagramSocketProtector(null)
+        networkTransitionMonitor?.stop()
+        networkTransitionMonitor = null
+        screenOnReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenOnReceiver = null
+        packageInstallReceiver?.let { runCatching { unregisterReceiver(it) } }
+        packageInstallReceiver = null
+        xrayCoreManager.onCoreUnrecoverableFailure = null
+        xrayCoreManager.onCoreRestartedByWatchdog = null
+        xrayCoreManager.onXrayLogLine = null
+        tunnelHealthAdvisor.onConfirmedTunnelFailure = null
         val socketProtection = awgSocketProtection
         socketProtection?.close()
         awgSocketProtection = null
@@ -2003,7 +3593,14 @@ class SplateVpnService : VpnService() {
         statsJob?.cancel()
         statsJob = null
         unregisterNetworkCallback()
+        currentNetwork = null
         serviceScope.cancel()
+        if (!destroyTeardownScheduled.compareAndSet(false, true)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch(NonCancellable) {
+                runCatching { socketProtection?.awaitClosed() }
+            }
+            return
+        }
         // Reserve teardown before another service instance can start the process-wide tunnel.
         CoroutineScope(Dispatchers.Main.immediate).launch(start = CoroutineStart.UNDISPATCHED) {
             vpnMutex.withLock {
@@ -2012,12 +3609,13 @@ class SplateVpnService : VpnService() {
                         .onFailure { Log.w("SplateVpn", "Socket protection teardown failed", it) }
                     LocalProxyAccess.revoke(localProxyRuntimeToken)
                     localProxyRuntimeToken = null
-                    runCatching { tProxyService?.stop() }
-                        .onFailure { Log.w("SplateVpn", "TUN teardown failed", it) }
+                    val previousBridge = tProxyService
                     tProxyService = null
+                    stopTProxySafely(previousBridge)
                     runCatching { vpnInterface?.close() }
                         .onFailure { Log.w("SplateVpn", "TUN descriptor close failed", it) }
                     vpnInterface = null
+                    activeTunConfiguration = null
                     runCatching { xrayCoreManager.stopCore() }
                         .onFailure { Log.w("SplateVpn", "Xray teardown failed", it) }
                     runCatching { torRuntime.stop() }
@@ -2027,108 +3625,19 @@ class SplateVpnService : VpnService() {
         }
     }
 
-    private fun notificationText(id: Int, vararg args: Any): String {
-        val locale = com.danieldk.splatevpn.ui.theme.appLocale(settingsManager.getAppLanguage(), resources.configuration.locales[0])
-        return com.danieldk.splatevpn.ui.theme.localizedResources(this, locale).getString(id, *args)
+    private val notifications: VpnNotificationController by lazy {
+        VpnNotificationController(this, settingsManager, vpnStatusManager)
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "splate_vpn_channel_v2",
-                notificationText(com.danieldk.splatevpn.R.string.notification_channel),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = notificationText(com.danieldk.splatevpn.R.string.notification_description)
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-            }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
-        }
-    }
+    private fun notificationText(id: Int, vararg args: Any): String = notifications.text(id, *args)
 
-    private fun buildNotification(title: String, text: String? = null, subText: String? = null, traffic: Boolean = false): Notification {
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+    private fun createNotificationChannel() = notifications.createChannel()
 
-        val disconnectIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, SplateVpnService::class.java).apply {
-                action = "STOP"
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+    private fun buildNotification(title: String, text: String? = null, subText: String? = null, traffic: Boolean = false): Notification =
+        notifications.build(title, text, subText, traffic)
 
-        val sessionStart = vpnStatusManager.sessionStartTime.value
-        val preferences = settingsManager.getNotificationPreferences()
-        val connected = vpnStatusManager.state.value == VpnState.CONNECTED
-
-        val details = if (connected || traffic) {
-            val ping = vpnStatusManager.rttMs.value
-            val latency = if (ping > 0) notificationText(com.danieldk.splatevpn.R.string.notification_ping, ping)
-                else notificationText(com.danieldk.splatevpn.R.string.notification_ping_unknown)
-            if (preferences.showSpeed && !text.isNullOrBlank()) "$latency • $text" else latency
-        } else com.danieldk.splatevpn.data.ConnectionStatusText.localize(text,
-            com.danieldk.splatevpn.ui.theme.localizedResources(this,
-                com.danieldk.splatevpn.ui.theme.appLocale(settingsManager.getAppLanguage(), java.util.Locale.getDefault())))
-            ?: notificationText(com.danieldk.splatevpn.R.string.notification_active)
-
-        val builder = NotificationCompat.Builder(this, "splate_vpn_channel_v2")
-            .setContentTitle(if (preferences.showServer) title else "SplateVPN")
-            .setContentText(details)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(details))
-            .setSmallIcon(com.danieldk.splatevpn.R.drawable.ic_qs_vpn)
-            .setContentIntent(contentIntent)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_STOPWATCH) // Whitelisted by OxygenOS/ColorOS for Fluid Cloud capsule
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                notificationText(com.danieldk.splatevpn.R.string.notification_disconnect),
-                disconnectIntent
-            )
-
-        // OnePlus OxygenOS 14/15 Fluid Cloud / Live Capsule metadata
-        builder.extras.putString("android.substName", "SplateVPN")
-        builder.extras.putBoolean("oplus_capsule", true)
-        builder.extras.putString("oplus_view_type", "capsule")
-        builder.extras.putString("oplus.view.type", "capsule")
-
-        if (sessionStart > 0L && preferences.showDuration) {
-            builder.setUsesChronometer(true)
-            builder.setWhen(sessionStart)
-            builder.setShowWhen(true)
-        } else {
-            builder.setShowWhen(false)
-        }
-
-        if (preferences.showSpeed && !subText.isNullOrBlank()) {
-            builder.setSubText(subText)
-        }
-
-        return builder.build()
-    }
-
-    private fun updateNotification(title: String, text: String? = null, subText: String? = null, traffic: Boolean = false) {
+    internal fun updateNotification(title: String, text: String? = null, subText: String? = null, traffic: Boolean = false) {
         if (isStopping.get()) return
-        try {
-            val notification = buildNotification(title, text, subText, traffic)
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.notify(1, notification)
-        } catch (e: Exception) {
-            // ignore
-        }
+        notifications.update(title, text, subText, traffic)
     }
 }

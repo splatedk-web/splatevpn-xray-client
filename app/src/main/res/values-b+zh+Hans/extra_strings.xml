@@ -680,151 +680,546 @@
     <string name="extra_677" formatted="false">无法打开链接</string>
     <string name="extra_678" formatted="false">需要重新检测</string>
     <string name="extra_679" formatted="false">连接模式：%s</string>
-    <string name="extra_680" formatted="false">留空时自动生成</string>
-    <string name="extra_681" formatted="false">此规则使用的服务器</string>
-    <string name="extra_682" formatted="false">默认 VPN（当前活动）</string>
-    <string name="extra_683" formatted="false">请至少填写一个条件（域名、应用、IP 或端口）</string>
-    <string name="extra_684" formatted="false">规则：%s</string>
-    <string name="extra_685" formatted="false">规则校验错误</string>
-    <string name="extra_686" formatted="false">为规则选择服务器</string>
-    <string name="extra_687" formatted="false">搜索服务器</string>
-    <string name="extra_688" formatted="false">默认 VPN（自动选择）</string>
-    <string name="extra_689" formatted="false">使用当前已连接的节点</string>
-    <string name="extra_690" formatted="false">网络与检查</string>
-    <string name="extra_691" formatted="false">订阅、网桥、地理数据库、过滤规则和 WebDAV。不会回退到直连。</string>
-    <string name="extra_692" formatted="false">服务器地址已隐藏。显示 15 秒</string>
-    <string name="extra_693" formatted="false">网桥列表为空。请在下方下载 TOP-100 网桥，或关闭网桥后再连接。</string>
-    <string name="extra_694" formatted="false">测试延迟</string>
-    <string name="extra_695" formatted="false">正在检测网桥可用性与延迟…</string>
-    <string name="extra_696" formatted="false">切换 Tor 链路（新身份）</string>
-    <string name="extra_697" formatted="false">来自 GitHub 的 TOP-100 网桥。首次下载后可自动更新。</string>
-    <string name="extra_698" formatted="false">每 12 小时更新一次 TOP-100</string>
-    <string name="extra_699" formatted="false">更新计划已保存</string>
-    <string name="extra_700" formatted="false">普通网桥</string>
-    <string name="extra_701" formatted="false">乐观数据传输（OptimisticData）</string>
-    <string name="extra_702" formatted="false">按延迟自动选择最快的网桥</string>
-    <string name="extra_703" formatted="false">自定义 SNI / 域前置（可选）</string>
-    <string name="extra_704" formatted="false">测试</string>
-    <string name="extra_705" formatted="false">不可达</string>
-    <string name="extra_706" formatted="false">高级选项</string>
-    <string name="extra_707" formatted="false">专业模式</string>
-    <string name="extra_708" formatted="false">隐藏工具</string>
-    <string name="extra_709" formatted="false">连接工具</string>
-    <string name="extra_710" formatted="false">正在等待网络请求...</string>
-    <string name="extra_711" formatted="false">全部 (%d)</string>
-    <string name="extra_712" formatted="false">活跃 (%d)</string>
-    <string name="extra_713" formatted="false">历史 (%d)</string>
-    <string name="extra_714" formatted="false">状态</string>
-    <string name="extra_715" formatted="false">活跃</string>
-    <string name="extra_716" formatted="false">已结束</string>
-    <string name="extra_717" formatted="false">传输协议</string>
-    <string name="extra_718" formatted="false">来源</string>
-    <string name="extra_719" formatted="false">路由</string>
-    <string name="extra_720" formatted="false">请求数</string>
-    <string name="extra_721" formatted="false">时间</string>
-    <string name="extra_722" formatted="false">已复制：%s</string>
-    <string name="extra_723" formatted="false">复制地址</string>
-    <string name="extra_724" formatted="false">已添加到直连：%s</string>
-    <string name="extra_725" formatted="false">已添加到代理：%s</string>
-    <string name="extra_726" formatted="false">已拦截：%s</string>
-    <string name="extra_727" formatted="false">已加载 %d 个 Tor 网桥（WebTunnel · obfs4 · Vanilla）！</string>
-    <string name="extra_728" formatted="false">获取 Tor 网桥列表失败</string>
-    <string name="extra_729" formatted="false">需要功能导览吗？</string>
-    <string name="extra_730" formatted="false">了解连接方式、快速自动选节点和应用分流。自动选择会通过服务器检测 HTTPS，并在监控模式下于节点失效时自动切换。您随时可以在主页关闭它。</string>
-    <string name="extra_731" formatted="false">开始导览</string>
-    <string name="extra_732" formatted="false">跳过导览继续</string>
-    <string name="extra_733" formatted="false">快速设置</string>
-    <string name="extra_734" formatted="false">确认您的地区和路由模式。将跳过详细导览。</string>
-    <string name="extra_735" formatted="false">智能模式将本地流量直连以提升速度；全局模式会加密 100% 的流量。</string>
-    <string name="extra_736" formatted="false">服务器与连接</string>
-    <string name="extra_737" formatted="false">igareck 的 Tor TOP-100 网桥</string>
-    <string name="extra_738" formatted="false">无需自建 VPS 的开箱即用方案</string>
-    <string name="extra_739" formatted="false">受限地区通常会封锁普通 Tor 入口节点。此网桥池包含经过验证的 WebTunnel（HTTPS 伪装）和 obfs4 网桥，可绕过深度包检测。</string>
-    <string name="extra_740" formatted="false">刷新 TOP-100 网桥</string>
-    <string name="extra_741" formatted="false">下载 Tor TOP-100 网桥</string>
-    <string name="extra_742" formatted="false">正在从 GitHub 获取并验证网桥…</string>
-    <string name="extra_743" formatted="false">默认模式：Tor</string>
-    <string name="extra_744" formatted="false">设置完成后直接通过 Tor 连接</string>
-    <string name="extra_745" formatted="false">应用</string>
-    <string name="extra_746" formatted="false">语言</string>
-    <string name="extra_747" formatted="false">规则地区</string>
-    <string name="extra_748" formatted="false">路由模式</string>
-    <string name="extra_749" formatted="false">VPN 链接</string>
-    <string name="extra_750" formatted="false">准备导入</string>
-    <string name="extra_751" formatted="false">备份</string>
-    <string name="extra_752" formatted="false">已选择备份文件</string>
-    <string name="extra_753" formatted="false">Tor 网桥</string>
-    <string name="extra_754" formatted="false">%d 个 TOP-100 网桥</string>
-    <string name="extra_755" formatted="false">启动模式</string>
-    <string name="extra_756" formatted="false">应用</string>
-    <string name="extra_757" formatted="false">设置完成后，您可以通过二维码从手机传输配置。</string>
-    <string name="extra_758" formatted="false">完成并连接</string>
-    <string name="extra_759" formatted="false">跳过</string>
-    <string name="extra_760" formatted="false">交互式教程</string>
-    <string name="extra_761" formatted="false">安全演示 · 不会更改真实设置</string>
-    <string name="extra_762" formatted="false">任务</string>
-    <string name="extra_763" formatted="false">演示模式</string>
-    <string name="extra_764" formatted="false">连接 VPN</string>
-    <string name="extra_765" formatted="false">德国</string>
-    <string name="extra_766" formatted="false">荷兰</string>
-    <string name="extra_767" formatted="false">延迟</string>
-    <string name="extra_768" formatted="false">速度</string>
-    <string name="extra_769" formatted="false">添加服务器 (+)</string>
-    <string name="extra_770" formatted="false">从链接（剪贴板）</string>
-    <string name="extra_771" formatted="false">扫描二维码</string>
-    <string name="extra_772" formatted="false">德国 (VLESS)</string>
-    <string name="extra_773" formatted="false">示例服务器已添加 ✓</string>
-    <string name="extra_774" formatted="false">100 个已验证网桥就绪</string>
-    <string name="extra_775" formatted="false">绕过严格的 DPI 封锁</string>
-    <string name="extra_776" formatted="false">快速导入 TOP-100（igareck 网桥）</string>
-    <string name="extra_777" formatted="false">来自 igareck 仓库的最新网桥（WebTunnel、obfs4）。</string>
-    <string name="extra_778" formatted="false">正在从 GitHub 下载 100 个 igareck 网桥…</string>
-    <string name="extra_779" formatted="false">网桥传输类型：</string>
-    <string name="extra_780" formatted="false">自动 · 100</string>
-    <string name="extra_781" formatted="false">突破封锁原理</string>
-    <string name="extra_782" formatted="false">WebTunnel 将流量伪装成普通 HTTPS 网页流量，obfs4 则进行混淆，从而顺利通过 DPI 检测！</string>
-    <string name="extra_783" formatted="false">仅选定应用使用 VPN</string>
-    <string name="extra_784" formatted="false">网页浏览器（Chrome / Firefox）</string>
-    <string name="extra_785" formatted="false">外观与主题</string>
-    <string name="extra_786" formatted="false">做得好！本课已完成。</string>
-    <string name="extra_787" formatted="false">点击“继续”进入下一步。</string>
-    <string name="extra_788" formatted="false">点击演示屏幕上高亮显示的控件</string>
-    <string name="extra_789" formatted="false">将相机对准服务商的二维码。实际使用时客户端会在本机即时解析配置。</string>
-    <string name="extra_790" formatted="false">示例配置</string>
-    <string name="extra_791" formatted="false">复制 VLESS/Shadowsocks 服务器或订阅链接，粘贴到输入框并点击添加。</string>
-    <string name="extra_792" formatted="false">添加示例</string>
-    <string name="extra_793" formatted="false">快速选择服务器</string>
-    <string name="extra_794" formatted="false">德国（法兰克福）</string>
-    <string name="extra_795" formatted="false">荷兰（阿姆斯特丹）</string>
-    <string name="extra_796" formatted="false">点击</string>
-    <string name="extra_797" formatted="false">测速流量配额已用尽。%s 后可进行新测速。您可以在负载均衡设置中提高配额。</string>
-    <string name="extra_798" formatted="false">最多 10 个节点 · 每次刷新在流量配额内最多测速 6 个节点</string>
-    <string name="extra_799" formatted="false">未测速</string>
-    <string name="extra_800" formatted="false">“%s”：错误（%s 不可用）</string>
-    <string name="extra_801" formatted="false">已恢复 %d 个服务器</string>
-    <string name="extra_802" formatted="false">已恢复 %d 个预设节点</string>
-    <string name="extra_803" formatted="false">赛博朋克</string>
-    <string name="extra_804" formatted="false">交互式导览</string>
-    <string name="extra_805" formatted="false">打开应用时自动连接</string>
-    <string name="extra_806" formatted="false">进入应用时自动启动已选的 VPN 或 Tor 模式</string>
-    <string name="extra_807" formatted="false">支持项目</string>
-    <string name="extra_808" formatted="false">自愿捐赠有助于 SplateVPN 的持续开发。感谢您的支持！</string>
-    <string name="extra_809" formatted="false">通过 DonationAlerts 捐赠</string>
-    <string name="extra_810" formatted="false">个人服务器</string>
-    <string name="extra_811" formatted="false">订阅</string>
-    <string name="extra_812" formatted="false">服务器 (%d)</string>
-    <string name="extra_813" formatted="false">添加</string>
-    <string name="extra_814" formatted="false">停止</string>
-    <string name="extra_815" formatted="false">延迟测试</string>
-    <string name="extra_816" formatted="false">搜索服务器…</string>
-    <string name="extra_817" formatted="false">未找到匹配的服务器</string>
-    <string name="extra_818" formatted="false">暂无可用服务器</string>
-    <string name="extra_819" formatted="false">添加服务器或订阅</string>
-    <string name="extra_820" formatted="false">节点 (%d)</string>
-    <string name="extra_821" formatted="false">测试订阅延迟</string>
-    <string name="extra_822" formatted="false">显示更多 (%d)</string>
-    <string name="extra_823" formatted="false">界面模式</string>
-    <string name="extra_824" formatted="false">简洁模式</string>
-    <string name="extra_825" formatted="false">极简界面：连接按钮、服务器选择和基础防护。</string>
-    <string name="extra_826" formatted="false">完整功能：服务器、路由规则、Tor、负载均衡、DNS 和诊断工具。</string>
+    <string name="extra_680" formatted="false">最多 100 个域名，每行一个</string>
+    <string name="extra_681" formatted="false">不含 https:// 或路径。仅在广告拦截器中放行该域名及其子域名。</string>
+    <string name="extra_682" formatted="false">留空则自动生成</string>
+    <string name="extra_683" formatted="false">此规则使用的服务器</string>
+    <string name="extra_684" formatted="false">默认 VPN（当前活动）</string>
+    <string name="extra_685" formatted="false">请至少填写一项规则条件（域名、应用、IP 或端口）</string>
+    <string name="extra_686" formatted="false">规则：%s</string>
+    <string name="extra_687" formatted="false">规则校验错误</string>
+    <string name="extra_688" formatted="false">为规则选择服务器</string>
+    <string name="extra_689" formatted="false">搜索服务器</string>
+    <string name="extra_690" formatted="false">默认 VPN（自动选择）</string>
+    <string name="extra_691" formatted="false">使用当前已连接的服务器</string>
+    <string name="extra_692" formatted="false">活动中</string>
+    <string name="extra_693" formatted="false">您可以在系统分享面板中选择接收方</string>
+    <string name="extra_694" formatted="false">任意国家/地区</string>
+    <string name="extra_695" formatted="false">首选国家/地区</string>
+    <string name="extra_696" formatted="false">"所有所选服务都必须可用。 "</string>
+    <string name="extra_697" formatted="false">" 优先尝试首选国家/地区，若未找到合适服务器再尝试其他国家/地区。"</string>
+    <string name="extra_698" formatted="false">按真实出口 IP 验证，而非服务器名称</string>
+    <string name="extra_699" formatted="false">搜索国家/地区或代码（DE、BE、GB…）</string>
+    <string name="extra_700" formatted="false">未找到匹配的国家/地区</string>
+    <string name="extra_701" formatted="false">已应用。当前 VPN 将重新连接。</string>
+    <string name="extra_702" formatted="false">链式模式</string>
+    <string name="extra_703" formatted="false">内置 Anti-DPI</string>
+    <string name="extra_704" formatted="false">正在检查 %s:%d…</string>
+    <string name="extra_705" formatted="false">SOCKS5 已在 %s:%d 上运行</string>
+    <string name="extra_706" formatted="false">端口 %s:%d 无法连接 — 请启动 AntiDPI</string>
+    <string name="extra_707" formatted="false">已从 VPN 中排除</string>
+    <string name="extra_708" formatted="false">请选择 Igareck AntiDPI / ByeDPI 以避免流量路由环路。</string>
+    <string name="extra_709" formatted="false">选择应用</string>
+    <string name="extra_710" formatted="false">更换应用</string>
+    <string name="extra_711" formatted="false">清除</string>
+    <string name="extra_712" formatted="false">当内置分片不足以连接服务器和 SmartDNS 时提供帮助（TLS 分片将暂停）。对 Hysteria2 和 AmneziaWG 自动跳过。</string>
+    <string name="extra_713" formatted="false">隐藏主机、端口和认证信息</string>
+    <string name="extra_714" formatted="false">主机、端口和认证（%s:%d）</string>
+    <string name="extra_715" formatted="false">SOCKS5 主机地址</string>
+    <string name="extra_716" formatted="false">用户名（可选）</string>
+    <string name="extra_717" formatted="false">密码（可选）</string>
+    <string name="extra_718" formatted="false">流量先经过您的 VPN 服务器，再进入 Tor 网络：您的运营商只能看到 VPN，网站只能看到 Tor 出口。支持自动负载均衡；速度比普通 VPN 慢，且需要服务器允许 Tor（不使用网桥）。</string>
+    <string name="extra_719" formatted="false">选择代理应用</string>
+    <string name="extra_720" formatted="false">搜索（例如 AntiDPI）</string>
+    <string name="extra_721" formatted="false">路由与已保存的配置</string>
+    <string name="extra_722" formatted="false">保存当前网络设置</string>
+    <string name="extra_723" formatted="false">文件已读取，请确认导入。</string>
+    <string name="extra_724" formatted="false">无法读取文件。</string>
+    <string name="extra_725" formatted="false">分享配置</string>
+    <string name="extra_726" formatted="false">配置文件已准备好分享。</string>
+    <string name="extra_727" formatted="false">无法准备文件。</string>
+    <string name="extra_728" formatted="false">传输到电脑 / Android / TV</string>
+    <string name="extra_729" formatted="false">将手机和电脑（或 TV）连接到同一 Wi-Fi 网络。服务器、订阅、网站规则、Tor 网桥和设置将使用 AES-256 加密传输。</string>
+    <string name="extra_730" formatted="false">扫描电脑 / 设备上的 QR 码</string>
+    <string name="extra_731" formatted="false">发送（QR）</string>
+    <string name="extra_732" formatted="false">接收（QR）</string>
+    <string name="extra_733" formatted="false">用存有您设置的设备扫描此 QR 码，或在电脑上粘贴代码。</string>
+    <string name="extra_734" formatted="false">在电脑上粘贴代码，或用另一部手机扫描此 QR 码。如需传输到电脑，请在电脑端打开“从 Android 接收 (QR)”，然后在此处点击“扫描 QR”。</string>
+    <string name="extra_735" formatted="false">隐藏手动输入代码</string>
+    <string name="extra_736" formatted="false">手动输入代码</string>
+    <string name="extra_737" formatted="false">该 QR 码包含一次性加密密钥，请仅向您自己的设备展示。接收到的设置需经确认后才会应用。</string>
+    <string name="extra_738" formatted="false">通过文件传输</string>
+    <string name="extra_739" formatted="false">导出配置并通过 Telegram、Quick Share 或任意应用分享，或从其他设备导入文件。</string>
+    <string name="extra_740" formatted="false">分享文件</string>
+    <string name="extra_741" formatted="false">导入文件</string>
+    <string name="extra_742" formatted="false">请输入加密密码（至少 8 个字符），或留空以导出普通 JSON 文件。</string>
+    <string name="extra_743" formatted="false">加密密码至少需要 8 个字符。</string>
+    <string name="extra_744" formatted="false">已加密的文件</string>
+    <string name="extra_745" formatted="false">请输入导出此文件时设置的密码。</string>
+    <string name="extra_746" formatted="false">文件密码</string>
+    <string name="extra_747" formatted="false">文件已解密，请确认导入。</string>
+    <string name="extra_748" formatted="false">密码错误或文件已损坏。</string>
+    <string name="extra_749" formatted="false">打开</string>
+    <string name="extra_750" formatted="false">%s 小时</string>
+    <string name="extra_751" formatted="false">"订阅自动更新： "</string>
+    <string name="extra_752" formatted="false">"网站规则： "</string>
+    <string name="extra_753" formatted="false">链接、密钥、IP 和服务器名称已隐藏</string>
+    <string name="extra_754" formatted="false">请在分享前检查其余文本内容。</string>
+    <string name="extra_755" formatted="false">第三方声明与更改</string>
+    <string name="extra_756" formatted="false">声明与更改</string>
+    <string name="extra_757" formatted="false">Anti-DPI 许可证</string>
+    <string name="extra_758" formatted="false">组件与许可证（%d）</string>
+    <string name="extra_759" formatted="false">SplateVPN 使用了来自 igareck 项目的源代码和策略。</string>
+    <string name="extra_760" formatted="false">不提供任何担保。允许按照 GPL 许可证条款进行再分发。</string>
+    <string name="extra_761" formatted="false">GitHub 上的原项目</string>
+    <string name="extra_762" formatted="false">许可证</string>
+    <string name="extra_763" formatted="false">正在加载…</string>
+    <string name="extra_764" formatted="false">无法打开许可证文本。</string>
+    <string name="extra_765" formatted="false">模块不可用</string>
+    <string name="extra_766" formatted="false">已开启 · %s</string>
+    <string name="extra_767" formatted="false">自动启动已开启 · %s</string>
+    <string name="extra_768" formatted="false">已关闭 · %s</string>
+    <string name="extra_769" formatted="false">正在检查…</string>
+    <string name="extra_770" formatted="false">模块已断开连接</string>
+    <string name="extra_771" formatted="false">请连接模块以开始使用</string>
+    <string name="extra_772" formatted="false">更多 Anti-DPI 操作</string>
+    <string name="extra_773" formatted="false">查找策略</string>
+    <string name="extra_774" formatted="false">管理模块</string>
+    <string name="extra_775" formatted="false">手动选择策略</string>
+    <string name="extra_776" formatted="false">关闭 Anti-DPI</string>
+    <string name="extra_777" formatted="false">外部 SOCKS5</string>
+    <string name="extra_778" formatted="false">关于 Anti-DPI</string>
+    <string name="extra_779" formatted="false">正在处理…</string>
+    <string name="extra_780" formatted="false">连接模块</string>
+    <string name="extra_781" formatted="false">开启 Anti-DPI</string>
+    <string name="extra_782" formatted="false">取消扫描</string>
+    <string name="extra_783" formatted="false">自动调优</string>
+    <string name="extra_784" formatted="false">配置文件：%s</string>
+    <string name="extra_785" formatted="false">TCP 策略</string>
+    <string name="extra_786" formatted="false">可用策略：%d</string>
+    <string name="extra_787" formatted="false">按编号搜索</string>
+    <string name="extra_788" formatted="false">★ 推荐</string>
+    <string name="extra_789" formatted="false">未找到策略</string>
+    <string name="extra_790" formatted="false">模块已连接</string>
+    <string name="extra_791" formatted="false">开启</string>
+    <string name="extra_792" formatted="false">断开模块</string>
+    <string name="extra_793" formatted="false">在电脑上运行 ADB 命令。</string>
+    <string name="extra_794" formatted="false">连接手机并启用 USB 调试。</string>
+    <string name="extra_795" formatted="false">命令已复制</string>
+    <string name="extra_796" formatted="false">复制命令</string>
+    <string name="extra_797" formatted="false">正在连接…</string>
+    <string name="extra_798" formatted="false">开始 USB 设置</string>
+    <string name="extra_799" formatted="false">重要提示：请勿打开“使用配对码配对设备”</string>
+    <string name="extra_800" formatted="false">请关闭 6 位配对码弹窗 — 该端口仅用于配对。请输入“无线调试”主界面中“IP 地址和端口”下的端口。</string>
+    <string name="extra_801" formatted="false">连接端口 (1024–65535)</string>
+    <string name="extra_802" formatted="false">通过端口连接</string>
+    <string name="extra_803" formatted="false">打开“无线调试”</string>
+    <string name="extra_804" formatted="false">重置配对</string>
+    <string name="extra_805" formatted="false">请输入 Android“使用配对码配对设备”弹窗中的信息。在配对完成前请勿关闭该弹窗。</string>
+    <string name="extra_806" formatted="false">已自动发现配对端口：%d</string>
+    <string name="extra_807" formatted="false">6 位配对码</string>
+    <string name="extra_808" formatted="false">配对端口</string>
+    <string name="extra_809" formatted="false">连接</string>
+    <string name="extra_810" formatted="false">请连接 Wi-Fi。没有活动的 Wi-Fi 网络时，Android 无线调试会显示“IP 地址和端口：不可用”。若无 Wi-Fi，请改用 USB。</string>
+    <string name="extra_811" formatted="false">Android 已不再接受已保存的配对。请打开无线调试并使用新配对码重新配对。</string>
+    <string name="extra_812" formatted="false">配对已保存且无线调试已开启。请点击“通过 Wi-Fi 连接”。</string>
+    <string name="extra_813" formatted="false">配对已保存，但无线调试当前已关闭。请在 Android 设置中将其开启。</string>
+    <string name="extra_814" formatted="false">请确保无线调试已开启且“IP 地址和端口”处于可用状态，然后点击“通过 Wi-Fi 连接”。</string>
+    <string name="extra_815" formatted="false">请在 Android 设置中开启无线调试，然后选择使用配对码配对。</string>
+    <string name="extra_816" formatted="false">已发现 ADB 端口：%d</string>
+    <string name="extra_817" formatted="false">如果 Android 设置显示“IP 地址和端口：不可用”，请先关闭再重新开启“无线调试”。</string>
+    <string name="extra_818" formatted="false">您可以直接在通知中输入配对码。</string>
+    <string name="extra_819" formatted="false">打开 Wi-Fi 设置</string>
+    <string name="extra_820" formatted="false">通过 Wi-Fi 连接</string>
+    <string name="extra_821" formatted="false">重新配对</string>
+    <string name="extra_822" formatted="false">打开 Android 设置</string>
+    <string name="extra_823" formatted="false">无线调试设置</string>
+    <string name="extra_824" formatted="false">手动输入连接端口</string>
+    <string name="extra_825" formatted="false">新配对码</string>
+    <string name="extra_826" formatted="false">输入配对码</string>
+    <string name="extra_827" formatted="false">使用 USB</string>
+    <string name="extra_828" formatted="false">提醒排除本地应用</string>
+    <string name="extra_829" formatted="false">网络与检测</string>
+    <string name="extra_830" formatted="false">订阅、网桥、地理数据、过滤器和 WebDAV。不回退到直连。</string>
+    <string name="extra_831" formatted="false">正在测量延迟和抖动…</string>
+    <string name="extra_832" formatted="false">4 线程 · 正在测速…</string>
+    <string name="extra_833" formatted="false">毫秒 · 延迟</string>
+    <string name="extra_834" formatted="false">延迟</string>
+    <string name="extra_835" formatted="false">抖动</string>
+    <string name="extra_836" formatted="false">峰值</string>
+    <string name="extra_837" formatted="false">服务器地址已隐藏。点击显示 15 秒</string>
+    <string name="extra_838" formatted="false">连接模式：%s · 断开后将切换至 %s</string>
+    <string name="extra_839" formatted="false">Tor 网桥</string>
+    <string name="extra_840" formatted="false">请从下方的订阅下载网桥以在 Tor 中使用。</string>
+    <string name="extra_841" formatted="false">使用网桥</string>
+    <string name="extra_842" formatted="false">网桥设置已保存</string>
+    <string name="extra_843" formatted="false">隐藏详情</string>
+    <string name="extra_844" formatted="false">传输方式与手动网桥选项</string>
+    <string name="extra_845" formatted="false">网桥列表为空。请从订阅下载网桥或关闭网桥功能。</string>
+    <string name="extra_846" formatted="false">切换收藏</string>
+    <string name="extra_847" formatted="false">"当前活跃： "</string>
+    <string name="extra_848" formatted="false">"正在尝试： "</string>
+    <string name="extra_849" formatted="false">"已手动固定： "</string>
+    <string name="extra_850" formatted="false">"自动选择（队列下一个）： "</string>
+    <string name="extra_851" formatted="false">系统会自动依次尝试已保存的网桥（收藏优先）。自动模式会交替使用 Vanilla、WebTunnel 和 obfs4。</string>
+    <string name="extra_852" formatted="false">端口由网桥运营者设定。如果 Vanilla 无法连接，请尝试其他网桥、WebTunnel 或 obfs4。</string>
+    <string name="extra_853" formatted="false">探测延迟</string>
+    <string name="extra_854" formatted="false">正在探测网桥可达性与延迟…</string>
+    <string name="extra_855" formatted="false">新建 Tor 链路 (New Identity)</string>
+    <string name="extra_856" formatted="false">导入网桥</string>
+    <string name="extra_857" formatted="false">普通 (Vanilla)</string>
+    <string name="extra_858" formatted="false">手动网桥与中继</string>
+    <string name="extra_859" formatted="false">乐观数据传输 (OptimisticData)</string>
+    <string name="extra_860" formatted="false">按延迟自动选择最快网桥</string>
+    <string name="extra_861" formatted="false">自定义 SNI / 域前置（可选）</string>
+    <string name="extra_862" formatted="false">测试</string>
+    <string name="extra_863" formatted="false">不可达</string>
+    <string name="extra_864" formatted="false">Tor 订阅</string>
+    <string name="extra_865" formatted="false">搜索网桥</string>
+    <string name="extra_866" formatted="false">测试网桥</string>
+    <string name="extra_867" formatted="false">传输方式、IP、SNI 或指纹…</string>
+    <string name="extra_868" formatted="false">收藏的网桥</string>
+    <string name="extra_869" formatted="false">网桥：%d · 自动选择时优先</string>
+    <string name="extra_870" formatted="false">探测收藏网桥</string>
+    <string name="extra_871" formatted="false">刷新</string>
+    <string name="extra_872" formatted="false">尚未下载网桥</string>
+    <string name="extra_873" formatted="false">网桥：%d</string>
+    <string name="extra_874" formatted="false">探测订阅</string>
+    <string name="extra_875" formatted="false">手动网桥</string>
+    <string name="extra_876" formatted="false">探测手动网桥</string>
+    <string name="extra_877" formatted="false">每 12 小时自动更新</string>
+    <string name="extra_878" formatted="false">删除 Tor 订阅？</string>
+    <string name="extra_879" formatted="false">仅由该订阅提供的网桥也将一并移除。</string>
+    <string name="extra_880" formatted="false">活跃</string>
+    <string name="extra_881" formatted="false">连接中</string>
+    <string name="extra_882" formatted="false">已固定</string>
+    <string name="extra_883" formatted="false">没有符合搜索条件的网桥。</string>
+    <string name="extra_884" formatted="false">连接中…</string>
+    <string name="extra_885" formatted="false">显示更多 (%d)</string>
+    <string name="extra_886" formatted="false">添加 Tor 订阅或网桥</string>
+    <string name="extra_887" formatted="false">HTTPS URL 或网桥行</string>
+    <string name="extra_888" formatted="false">已达订阅数量上限</string>
+    <string name="extra_889" formatted="false">请输入 https:// URL 或有效的 Tor 网桥行。</string>
+    <string name="extra_890" formatted="false">从剪贴板</string>
+    <string name="extra_891" formatted="false">检测到服务器 (Base64)</string>
+    <string name="extra_892" formatted="false">高级选项</string>
+    <string name="extra_893" formatted="false">切换 Tor</string>
+    <string name="extra_894" formatted="false">网桥</string>
+    <string name="extra_895" formatted="false">连接 Anti-DPI 模块</string>
+    <string name="extra_896" formatted="false">Tor 延迟</string>
+    <string name="extra_897" formatted="false">白名单模式：仅白名单（个人列表保持不变）</string>
+    <string name="extra_898" formatted="false">黑名单模式：已启用全部订阅（黑名单 + 白名单）</string>
+    <string name="extra_899" formatted="false">Tor 直连路由（无网桥）</string>
+    <string name="extra_900" formatted="false">"已固定： "</string>
+    <string name="extra_901" formatted="false">自动选择 · 网桥：%d</string>
+    <string name="extra_902" formatted="false">直连路由 · 配置网桥</string>
+    <string name="extra_903" formatted="false">自动选择 · 最快节点</string>
+    <string name="extra_904" formatted="false">点击更改</string>
+    <string name="extra_905" formatted="false">Tor 模式</string>
+    <string name="extra_906" formatted="false">新建 Tor 链路</string>
+    <string name="extra_907" formatted="false">隐藏工具</string>
+    <string name="extra_908" formatted="false">连接工具</string>
+    <string name="extra_909" formatted="false">黑名单</string>
+    <string name="extra_910" formatted="false">白名单</string>
+    <string name="extra_911" formatted="false">已断开</string>
+    <string name="extra_912" formatted="false">断开 VPN</string>
+    <string name="extra_913" formatted="false">连接 VPN</string>
+    <string name="extra_914" formatted="false">正在等待网络请求...</string>
+    <string name="extra_915" formatted="false">全部 (%d)</string>
+    <string name="extra_916" formatted="false">活跃 (%d)</string>
+    <string name="extra_917" formatted="false">历史记录 (%d)</string>
+    <string name="extra_918" formatted="false">仅显示域名：开</string>
+    <string name="extra_919" formatted="false">仅显示域名（隐藏 IP）</string>
+    <string name="extra_920" formatted="false">状态</string>
+    <string name="extra_921" formatted="false">已关闭</string>
+    <string name="extra_922" formatted="false">传输协议</string>
+    <string name="extra_923" formatted="false">应用</string>
+    <string name="extra_924" formatted="false">来源</string>
+    <string name="extra_925" formatted="false">路由</string>
+    <string name="extra_926" formatted="false">请求数</string>
+    <string name="extra_927" formatted="false">时间</string>
+    <string name="extra_928" formatted="false">已复制：%s</string>
+    <string name="extra_929" formatted="false">复制地址</string>
+    <string name="extra_930" formatted="false">已添加到 Direct：%s</string>
+    <string name="extra_931" formatted="false">已添加到 Proxy：%s</string>
+    <string name="extra_932" formatted="false">已拦截：%s</string>
+    <string name="extra_933" formatted="false">临时规则（%s，1小时）：%s</string>
+    <string name="extra_934" formatted="false">无法添加规则</string>
+    <string name="extra_935" formatted="false">Direct 1小时</string>
+    <string name="extra_936" formatted="false">Proxy 1小时</string>
+    <string name="extra_937" formatted="false">Block 1小时</string>
+    <string name="extra_938" formatted="false">已加载 %d 个 Tor 网桥（WebTunnel · obfs4 · Vanilla）！</string>
+    <string name="extra_939" formatted="false">获取 Tor 网桥失败</string>
+    <string name="extra_940" formatted="false">需要引导教程吗？</string>
+    <string name="extra_941" formatted="false">了解连接方式、快速自动选路和应用分流。自动选路会通过服务器检测 HTTPS，并在监控模式下于连接失败时自动切换备用节点。您可在主页关闭此功能。</string>
+    <string name="extra_942" formatted="false">开始教程</string>
+    <string name="extra_943" formatted="false">跳过教程并继续</string>
+    <string name="extra_944" formatted="false">快速设置</string>
+    <string name="extra_945" formatted="false">确认您的地区和分流模式，将跳过详细引导教程。</string>
+    <string name="extra_946" formatted="false">智能模式通过直连本地流量来提升速度。全局流量则会加密 100% 的数据。</string>
+    <string name="extra_947" formatted="false">服务器与连接</string>
+    <string name="extra_948" formatted="false">链接已识别，可准备导入</string>
+    <string name="extra_949" formatted="false">未识别的链接格式 — 请在继续前检查</string>
+    <string name="extra_950" formatted="false">igareck 精选 TOP-100 Tor 网桥</string>
+    <string name="extra_951" formatted="false">无需自建 VPS 即可开箱即用</string>
+    <string name="extra_952" formatted="false">在网络受限地区，常规 Tor 节点通常会被封锁。该节点池包含经验证的 WebTunnel（HTTPS 伪装）和 obfs4 网桥，可绕过深度包检测（DPI）。</string>
+    <string name="extra_953" formatted="false">刷新 TOP-100 网桥</string>
+    <string name="extra_954" formatted="false">下载 Tor TOP-100 网桥</string>
+    <string name="extra_955" formatted="false">正在从 GitHub 获取并验证网桥…</string>
+    <string name="extra_956" formatted="false">默认模式：Tor</string>
+    <string name="extra_957" formatted="false">完成设置后直接通过 Tor 连接</string>
+    <string name="extra_958" formatted="false">绕过俄罗斯应用（防检测）</string>
+    <string name="extra_959" formatted="false">绕过中国应用（CN）</string>
+    <string name="extra_960" formatted="false">绕过伊朗应用（IR）</string>
+    <string name="extra_961" formatted="false">Gosuslugi、MAX、Ozon、WB、Yandex、银行等</string>
+    <string name="extra_962" formatted="false">微信、支付宝、淘宝、京东、抖音、银行等</string>
+    <string name="extra_963" formatted="false">Snapp、Digikala、Divar、Rubika、Eitaa、银行等</string>
+    <string name="extra_964" formatted="false">正在扫描已安装的本地应用… 请等待扫描完成。</string>
+    <string name="extra_965" formatted="false">%s — 设备上未检测到。</string>
+    <string name="extra_966" formatted="false">%s — 已找到：%d 个。它们将在系统层面直接绕过 VPN。</string>
+    <string name="extra_967" formatted="false">已启用本地应用绕过（%d）</string>
+    <string name="extra_968" formatted="false">绕过本地应用（%d）</string>
+    <string name="extra_969" formatted="false">个应用</string>
+    <string name="extra_970" formatted="false">语言</string>
+    <string name="extra_971" formatted="false">规则地区</string>
+    <string name="extra_972" formatted="false">分流模式</string>
+    <string name="extra_973" formatted="false">VPN 链接</string>
+    <string name="extra_974" formatted="false">准备导入</string>
+    <string name="extra_975" formatted="false">备份</string>
+    <string name="extra_976" formatted="false">已选择备份文件</string>
+    <string name="extra_977" formatted="false">%d 个 TOP-100 网桥</string>
+    <string name="extra_978" formatted="false">启动模式</string>
+    <string name="extra_979" formatted="false">应用</string>
+    <string name="extra_980" formatted="false">设置完成后，您可以通过 QR 二维码从手机传输配置。</string>
+    <string name="extra_981" formatted="false">正在扫描…</string>
+    <string name="extra_982" formatted="false">不将 %s 添加到绕过列表吗？</string>
+    <string name="extra_983" formatted="false">在此设备上发现了 %d 个本地应用（银行、政务服务、电商平台等）。如果不绕过 VPN，它们可能会检测到 VPN、阻止登录或无法加载。\n\n现在将它们添加到例外列表吗？</string>
+    <string name="extra_984" formatted="false">添加到例外 (%d)</string>
+    <string name="extra_985" formatted="false">不添加例外并继续</string>
+    <string name="extra_986" formatted="false">完成并连接</string>
+    <string name="extra_987" formatted="false">跳过</string>
+    <string name="extra_988" formatted="false">交互式教程</string>
+    <string name="extra_989" formatted="false">安全演示界面 · 不会更改您的设置</string>
+    <string name="extra_990" formatted="false">任务</string>
+    <string name="extra_991" formatted="false">演示模式</string>
+    <string name="extra_992" formatted="false">德国</string>
+    <string name="extra_993" formatted="false">荷兰</string>
+    <string name="extra_994" formatted="false">延迟</string>
+    <string name="extra_995" formatted="false">速度</string>
+    <string name="extra_996" formatted="false">添加服务器 (+)</string>
+    <string name="extra_997" formatted="false">从链接导入（剪贴板）</string>
+    <string name="extra_998" formatted="false">扫描 QR 二维码</string>
+    <string name="extra_999" formatted="false">德国 (VLESS)</string>
+    <string name="extra_1000" formatted="false">示例服务器已添加 ✓</string>
+    <string name="extra_1001" formatted="false">100 个已验证网桥已就绪</string>
+    <string name="extra_1002" formatted="false">绕过俄罗斯严格 DPI 封锁</string>
+    <string name="extra_1003" formatted="false">快速导入 TOP-100（igareck 网桥）</string>
+    <string name="extra_1004" formatted="false">来自 igareck 仓库的俄罗斯最新可用网桥（WebTunnel、obfs4）。</string>
+    <string name="extra_1005" formatted="false">正在从 GitHub 下载 100 个 igareck 网桥…</string>
+    <string name="extra_1006" formatted="false">网桥传输类型：</string>
+    <string name="extra_1007" formatted="false">自动 · 100</string>
+    <string name="extra_1008" formatted="false">绕过封锁的原理</string>
+    <string name="extra_1009" formatted="false">WebTunnel 将流量伪装成普通 HTTPS 网页流量，而 obfs4 对流量进行混淆。DPI 就会放行该连接！</string>
+    <string name="extra_1010" formatted="false">仅对所选应用使用 VPN</string>
+    <string name="extra_1011" formatted="false">网页浏览器（Chrome / Firefox）</string>
+    <string name="extra_1012" formatted="false">外观与主题</string>
+    <string name="extra_1013" formatted="false">干得好！本课已完成。</string>
+    <string name="extra_1014" formatted="false">点击“继续”进入下一步。</string>
+    <string name="extra_1015" formatted="false">点击演示屏幕中高亮显示的控件</string>
+    <string name="extra_1016" formatted="false">将摄像头对准服务商提供的 QR 二维码。在真实客户端中，系统会在本地立即解析配置。</string>
+    <string name="extra_1017" formatted="false">示例配置</string>
+    <string name="extra_1018" formatted="false">复制 VLESS/Shadowsocks 服务器或订阅链接，粘贴到输入框中，然后点击“添加”。</string>
+    <string name="extra_1019" formatted="false">添加示例</string>
+    <string name="extra_1020" formatted="false">快速选择服务器</string>
+    <string name="extra_1021" formatted="false">德国（法兰克福）</string>
+    <string name="extra_1022" formatted="false">荷兰（阿姆斯特丹）</string>
+    <string name="extra_1023" formatted="false">点击</string>
+    <string name="extra_1024" formatted="false">Gosuslugi、MAX、Ozon、Wildberries、Yandex、银行等</string>
+    <string name="extra_1025" formatted="false">微信、支付宝、淘宝、京东、抖音、百度、银行等</string>
+    <string name="extra_1026" formatted="false">Snapp、Digikala、Divar、Rubika、Eitaa、Bale、银行等</string>
+    <string name="extra_1027" formatted="false">%s — 未安装匹配的本地应用。</string>
+    <string name="extra_1028" formatted="false">%s — 在设备上找到：%d 个。将在系统层面使这些应用直连，绕过 VPN。</string>
+    <string name="extra_1029" formatted="false">已检测到的全部 %d 个本地应用均已在排除列表中</string>
+    <string name="extra_1030" formatted="false">切换至排除模式</string>
+    <string name="extra_1031" formatted="false">添加到排除列表 (%d)</string>
+    <string name="extra_1032" formatted="false">应用并重新连接</string>
+    <string name="extra_1033" formatted="false">测速流量配额已用尽。将在 %s 后进行新采样。您可以在负载均衡器设置中提高配额。</string>
+    <string name="extra_1034" formatted="false">最多 10 个节点 · 在流量配额内每次刷新最多测速 6 次 Mbps</string>
+    <string name="extra_1035" formatted="false">暂无近期已验证的服务器。请点击“刷新列表”。</string>
+    <string name="extra_1036" formatted="false">"出口 IP: "</string>
+    <string name="extra_1037" formatted="false">出口 IP 所属国家/地区未知</string>
+    <string name="extra_1038" formatted="false">个人服务器</string>
+    <string name="extra_1039" formatted="false">未命名订阅</string>
+    <string name="extra_1040" formatted="false">Ping 正常 · 未测 Mbps</string>
+    <string name="extra_1041" formatted="false">未测量 Mbps</string>
+    <string name="extra_1042" formatted="false">“%s”：错误（%s 不可用）</string>
+    <string name="extra_1043" formatted="false">跳转到当前服务器</string>
+    <string name="extra_1044" formatted="false">选择要删除的项</string>
+    <string name="extra_1045" formatted="false">停用服务器</string>
+    <string name="extra_1046" formatted="false">启用服务器</string>
+    <string name="extra_1047" formatted="false">Ping</string>
+    <string name="extra_1048" formatted="false">取消收藏</string>
+    <string name="extra_1049" formatted="false">收藏</string>
+    <string name="extra_1050" formatted="false">从收藏夹移除</string>
+    <string name="extra_1051" formatted="false">添加到收藏夹</string>
+    <string name="extra_1052" formatted="false">已选文件夹：%d</string>
+    <string name="extra_1053" formatted="false">全部清除</string>
+    <string name="extra_1054" formatted="false">停用</string>
+    <string name="extra_1055" formatted="false">启用</string>
+    <string name="extra_1056" formatted="false">删除所选文件夹？</string>
+    <string name="extra_1057" formatted="false">将删除 %d 个文件夹及其中的服务器。</string>
+    <string name="extra_1058" formatted="false">已删除：%s</string>
+    <string name="extra_1059" formatted="false">撤销</string>
+    <string name="extra_1060" formatted="false">选择文件夹</string>
+    <string name="extra_1061" formatted="false">仅显示可用 (%d)</string>
+    <string name="extra_1062" formatted="false">已恢复 %d 个预设节点</string>
+    <string name="extra_1063" formatted="false">删除服务器？</string>
+    <string name="extra_1064" formatted="false">删除所选服务器？</string>
+    <string name="extra_1065" formatted="false">将删除 %d 个个人服务器。此操作无法撤销。</string>
+    <string name="extra_1066" formatted="false">已删除服务器：%d</string>
+    <string name="extra_1067" formatted="false">已用：%s · 无限流量</string>
+    <string name="extra_1068" formatted="false">已选：%d / %d</string>
+    <string name="extra_1069" formatted="false">Telegram 频道 @splatevpn</string>
+    <string name="extra_1070" formatted="false">新闻动态、版本发布、使用指南与支持</string>
+    <string name="extra_1071" formatted="false">赛博朋克</string>
+    <string name="extra_1072" formatted="false">交互式导览</string>
+    <string name="extra_1073" formatted="false">打开应用时自动连接</string>
+    <string name="extra_1074" formatted="false">进入应用时自动启动所选的 VPN 或 Tor 模式</string>
+    <string name="extra_1075" formatted="false">并发 Ping 探测线程：%d</string>
+    <string name="extra_1076" formatted="false">较少的线程 (2–4) 可避免 ISP/DPI 限流；较多线程 (8–16) 检查大型列表更快。</string>
+    <string name="extra_1077" formatted="false">单流 (Stream-One)</string>
+    <string name="extra_1078" formatted="false">分离流 (Stream-Up)</string>
+    <string name="extra_1079" formatted="false">分包上传 (Packet-Up)</string>
+    <string name="extra_1080" formatted="false">stream-one：每个连接使用单个 HTTP 流。</string>
+    <string name="extra_1081" formatted="false">stream-up：上传与下载使用独立的数据流。</string>
+    <string name="extra_1082" formatted="false">packet-up：适用于严格代理/CDN 的分包上传模式。</string>
+    <string name="extra_1083" formatted="false">auto：Xray 自动选择最佳的 XHTTP 传输模式。</string>
+    <string name="extra_1084" formatted="false">SOCKS5 AntiDPI (%s:%d) 启用期间已暂停。关闭 AntiDPI 后，您的设置将自动恢复。</string>
+    <string name="extra_1085" formatted="false">自动（热点优先）</string>
+    <string name="extra_1086" formatted="false">%s（当前不可用）</string>
+    <string name="extra_1087" formatted="false">复制密码</string>
+    <string name="extra_1088" formatted="false">活动代理</string>
+    <string name="extra_1089" formatted="false">"已启用 · "</string>
+    <string name="extra_1090" formatted="false">"VPN 连接后 · "</string>
+    <string name="extra_1091" formatted="false">检测到新地址 (%s)；代理将自动重新绑定。</string>
+    <string name="extra_1092" formatted="false">已找到接口 (%s)，但代理尚未绑定。请点击“应用”。</string>
+    <string name="extra_1093" formatted="false">在 iPhone 或其他设备的 Wi-Fi 设置 (ⓘ) 中，使用与路由器子网匹配的 IP 及 HTTP 端口 %d。</string>
+    <string name="extra_1094" formatted="false">官方频道：新版本公告、使用指南与问题反馈。</string>
+    <string name="extra_1095" formatted="false">在 Telegram 中打开 @splatevpn</string>
+    <string name="extra_1096" formatted="false">支持项目</string>
+    <string name="extra_1097" formatted="false">您的自愿捐赠有助于 SplateVPN 的持续开发。感谢您的支持！</string>
+    <string name="extra_1098" formatted="false">通过 DonationAlerts 捐赠</string>
+    <string name="extra_1099" formatted="false">每日自动备份（保留最近 7 天）</string>
+    <string name="extra_1100" formatted="false">%d 个服务器 · %d 个订阅</string>
+    <string name="extra_1101" formatted="false">恢复</string>
+    <string name="extra_1102" formatted="false">个人服务器</string>
+    <string name="extra_1103" formatted="false">订阅</string>
+    <string name="extra_1104" formatted="false">服务器 (%d)</string>
+    <string name="extra_1105" formatted="false">添加</string>
+    <string name="extra_1106" formatted="false">停止</string>
+    <string name="extra_1107" formatted="false">搜索服务器…</string>
+    <string name="extra_1108" formatted="false">未找到匹配的服务器</string>
+    <string name="extra_1109" formatted="false">暂无可用服务器</string>
+    <string name="extra_1110" formatted="false">添加服务器或订阅</string>
+    <string name="extra_1111" formatted="false">节点 (%d) · 活动</string>
+    <string name="extra_1112" formatted="false">节点 (%d)</string>
+    <string name="extra_1113" formatted="false">操作</string>
+    <string name="extra_1114" formatted="false">将删除 %d 个服务器。</string>
+    <string name="extra_1115" formatted="false">规则：%d 条。导入时自动启用，并在使用此订阅中的服务器时应用。您可以随时将其关闭。</string>
+    <string name="extra_1116" formatted="false">规则：%d</string>
+    <string name="extra_1117" formatted="false">方向键移动，确认键选择，返回键退出。</string>
+    <string name="extra_1118" formatted="false">日志与诊断</string>
+    <string name="extra_1119" formatted="false">返回服务器列表</string>
+    <string name="extra_1120" formatted="false">正在测试 Ping…</string>
+    <string name="extra_1121" formatted="false">测试 Ping</string>
+    <string name="extra_1122" formatted="false">暂无服务器。请在“传输设置”中从手机接收服务器和设置，或添加订阅。</string>
+    <string name="extra_1123" formatted="false">打开传输设置</string>
+    <string name="extra_1124" formatted="false">将手机和电视连接到同一 Wi-Fi 或以太网。电视无需摄像头 — 只需在电视上显示 QR 二维码并用手机扫描即可。</string>
+    <string name="extra_1125" formatted="false">上传</string>
+    <string name="extra_1126" formatted="false">外部 IP</string>
+    <string name="extra_1127" formatted="false">界面模式</string>
+    <string name="extra_1128" formatted="false">简洁</string>
+    <string name="extra_1129" formatted="false">专业</string>
+    <string name="extra_1130" formatted="false">极简界面：连接按钮、服务器选择和基础防护。</string>
+    <string name="extra_1131" formatted="false">完整功能：服务器、路由规则、Tor、负载均衡器、DNS 与诊断。</string>
+    <string name="extra_1132" formatted="false">在 GitHub 上打开发布页</string>
+    <string name="extra_1133" formatted="false">Telegram 发布频道 @splatevpn</string>
+    <string name="extra_1134" formatted="false">更新文件下载不完整。</string>
+    <string name="extra_1135" formatted="false">下载的文件与发布版本不匹配。</string>
+    <string name="extra_1136" formatted="false">Android 无法读取更新 APK。</string>
+    <string name="extra_1137" formatted="false">此 APK 属于其他应用或版本。</string>
+    <string name="extra_1138" formatted="false">APK 签名与当前已安装的应用不匹配。</string>
+    <string name="extra_1139" formatted="false">检查 DNS、HTTPS 以及 ChatGPT、Gemini、Claude、Copilot 和 Perplexity 的可达性，并选择综合最佳的服务商。</string>
+    <string name="extra_1140" formatted="false">正在复核最优候选</string>
+    <string name="extra_1141" formatted="false">自动检测未在当前路由下找到可用的 SmartDNS。请尝试开启“通过 VPN 使用 SmartDNS”、Anti-DPI，或手动选择服务商。详情见下方。</string>
+    <string name="extra_1142" formatted="false">已应用 %s · 可用：%d/%d</string>
+    <string name="extra_1143" formatted="false">基本设置</string>
+    <string name="extra_1144" formatted="false">网络与路由</string>
+    <string name="extra_1145" formatted="false">工具与数据</string>
+    <string name="extra_1146" formatted="false">系统</string>
+    <string name="extra_1147" formatted="false">自动连接、订阅和权限</string>
+    <string name="extra_1148" formatted="false">选择使用 VPN 的应用</string>
+    <string name="extra_1149" formatted="false">通知</string>
+    <string name="extra_1150" formatted="false">连接时显示的内容</string>
+    <string name="extra_1151" formatted="false">隐私</string>
+    <string name="extra_1152" formatted="false">应用锁和伪装</string>
+    <string name="extra_1153" formatted="false">负载均衡</string>
+    <string name="extra_1154" formatted="false">选择服务器和备用连接</string>
+    <string name="extra_1155" formatted="false">主题、壁纸、效果和语言</string>
+    <string name="extra_1156" formatted="false">断网保护、IPv6、跟踪器和广告过滤</string>
+    <string name="extra_1157" formatted="false">路由、通用 DNS、延迟测试模式与并发数</string>
+    <string name="extra_1158" formatted="false">规则与路由</string>
+    <string name="extra_1159" formatted="false">多出口、WARP-out、与或规则、域名、IP 和配置</string>
+    <string name="extra_1160" formatted="false">Tor 与网桥</string>
+    <string name="extra_1161" formatted="false">网桥、GitHub 订阅和节点选择</string>
+    <string name="extra_1162" formatted="false">代理与 VPN 共享</string>
+    <string name="extra_1163" formatted="false">TGWS、MTProto、AntiDPI、VPN + Tor、PAC 和局域网</string>
+    <string name="extra_1164" formatted="false">通过云端链接导入、导出和恢复</string>
+    <string name="extra_1165" formatted="false">传输与同步</string>
+    <string name="extra_1166" formatted="false">云备份、Android TV、无线网络二维码与 WebDAV</string>
+    <string name="extra_1167" formatted="false">事件日志、错误报告和网络检测</string>
+    <string name="extra_1168" formatted="false">XHTTP、FakeDNS/FakeIP、QUIC、分片预设与 Mux</string>
+    <string name="extra_1169" formatted="false">核心版本、Telegram 频道和更新</string>
+    <string name="extra_1170" formatted="false">连接问题</string>
+    <string name="extra_1171" formatted="false">备份与传输</string>
+    <string name="extra_1172" formatted="false">防护</string>
+    <string name="extra_1173" formatted="false">打开应用或重启设备时连接</string>
+    <string name="extra_1174" formatted="false">设备重启后连接</string>
+    <string name="extra_1175" formatted="false">连接时间和服务器选择方式</string>
+    <string name="extra_1176" formatted="false">手动选择服务器</string>
+    <string name="extra_1177" formatted="false">自动选择和热备用</string>
+    <string name="extra_1178" formatted="false">自动选择服务器</string>
+    <string name="extra_1179" formatted="false">已开启广告拦截</string>
+    <string name="extra_1180" formatted="false">已关闭广告拦截</string>
+    <string name="extra_1181" formatted="false">已开启 VPN 共享</string>
+    <string name="extra_1182" formatted="false">保存设置或迁移到其他设备</string>
+    <string name="extra_1183" formatted="false">检查连接并排查故障</string>
+    <string name="extra_1184" formatted="false">打开应用和重启设备可分别触发连接。若要手动连接，请关闭这两项。</string>
+    <string name="extra_1185" formatted="false">热备用能在服务器不可用时加快切换。检查备用服务器会消耗流量和电量。</string>
+    <string name="extra_1186" formatted="false">如果过滤导致网站异常，可将其加入例外。Android 可阻止未使用 VPN 的连接。开启后，VPN 断开时将无法上网。</string>
+    <string name="extra_1187" formatted="false">DNS 用于查找网站地址。如果更改后网站无法打开，请恢复原来的 DNS。延迟表示服务器的响应时间。</string>
+    <string name="extra_1188" formatted="false">MTU 限制数据包大小。Mux 在一条连接中合并多个数据流。每次只改一项并测试连接。部分更改需要重新连接。</string>
+    <string name="extra_1189" formatted="false">规则决定哪些网站通过 VPN 访问。多出口可为不同网站指定不同服务器。</string>
+    <string name="extra_1190" formatted="false">若仅一个应用异常，请查看应用设置。若所有网站均无法访问，请检查网络并尝试其他服务器。若频繁断开，请检查 SplateVPN 的电池限制。</string>
+    <string name="extra_1191" formatted="false">更改伪装前请记住如何打开应用。请妥善保管密码。</string>
+    <string name="extra_1192" formatted="false">备份可能包含服务器密钥。请妥善保管。恢复前确认是合并还是替换现有数据。</string>
+    <string name="extra_1193" formatted="false">无法直接连接 Tor 时可用网桥。请仅从可信来源获取网桥。</string>
+    <string name="extra_1194" formatted="false">共享允许其他设备使用您的连接。请仅在可信网络中使用并检查密码保护。</string>
+    <string name="extra_1195" formatted="false">这些选项仅适用于所选服务。其他网站的 DNS 在“网络与 DNS”中设置。</string>
+    <string name="extra_1196" formatted="false">Android 也会管理通知。若收不到提醒，请检查应用权限。</string>
+    <string name="extra_1197" formatted="false">如果界面卡顿，请关闭模糊和动画。主题将保留。</string>
+    <string name="extra_1198" formatted="false">从哪里开始排查</string>
+    <string name="extra_1199" formatted="false">工作原理</string>
+    <string name="extra_1200" formatted="false">打开应用时启动所选 VPN 或 Tor。</string>
+    <string name="extra_1201" formatted="false">自动选择服务器</string>
+    <string name="extra_1202" formatted="false">应用从列表中选择合适的服务器。</string>
+    <string name="extra_1203" formatted="false">拦截广告</string>
+    <string name="extra_1204" formatted="false">拦截应用和网站中的部分广告。</string>
+    <string name="extra_1205" formatted="false">已更改的开关</string>
+    <string name="extra_1206" formatted="false">恢复原值</string>
+    <string name="extra_1207" formatted="false">本次更改</string>
+    <string name="extra_1208" formatted="false">关闭</string>
+    <string name="extra_1209" formatted="false">常用设置。切换模式会保留您的设置。</string>
+    <string name="extra_1210" formatted="false">全部设置，包括路由、DNS 和 Tor。</string>
+    <string name="extra_1211" formatted="false">此部分需要专业模式。您的设置将保留。</string>
+    <string name="extra_1212" formatted="false">在专业模式中打开</string>
+    <string name="extra_1213" formatted="false">收起</string>
+    <string name="extra_1214" formatted="false">更多选项</string>
+    <string name="extra_1215" formatted="false">收藏</string>
+    <string name="extra_1216" formatted="false">重启后连接</string>
+    <string name="extra_1217" formatted="false">设备启动时应用会尝试自动连接。</string>
+    <string name="extra_1218" formatted="false">阻止 IPv6 连接</string>
+    <string name="extra_1219" formatted="false">仅支持 IPv6 的网站可能无法打开。</string>
+    <string name="extra_1220" formatted="false">传输到手机或 Android TV</string>
+    <string name="extra_1221" formatted="false">专业模式已启用</string>
 </resources>

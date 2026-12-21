@@ -192,7 +192,7 @@ object AdvancedRoutingRules {
         if (rule.packages.isNotEmpty()) sections["user"] = array(rule.packages.map(::appIdentity))
         require(sections.isNotEmpty()) { "Fill at least one rule section" }
         val effectiveOutbound = if (rule.outbound == "proxy" && !rule.targetServerId.isNullOrBlank()) {
-            "proxy-server-${rule.targetServerId}"
+            "dedicated-server-${rule.targetServerId}"
         } else {
             rule.outbound
         }

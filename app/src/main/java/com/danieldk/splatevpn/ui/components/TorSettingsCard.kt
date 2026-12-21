@@ -7,6 +7,8 @@ import com.danieldk.splatevpn.ui.components.SplateSwitch as Switch
 import com.danieldk.splatevpn.ui.components.SplateRadioButton as RadioButton
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -47,12 +50,79 @@ import com.danieldk.splatevpn.ui.components.SplateOutlinedButton as OutlinedButt
 
 @Composable
 fun ServerConnectionModeSelector(viewModel: MainViewModel, modifier: Modifier = Modifier) {
-    val browsingTor by viewModel.serverBrowserTor.collectAsState()
-    val saved by viewModel.torSettings.collectAsState()
+    val browsingMode by viewModel.serverBrowserMode.collectAsState()
+    val savedMode by viewModel.activeConnectionMode.collectAsState()
+    val vpnState by viewModel.vpnState.collectAsState()
+    val active = vpnState !in setOf(VpnState.DISCONNECTED, VpnState.FAILED)
+    val strings = LocalAppStrings.current
+    fun modeLabel(mode: MainViewModel.ServerConnectionMode): String = when (mode) {
+        MainViewModel.ServerConnectionMode.VPN -> "VPN"
+        MainViewModel.ServerConnectionMode.ANTI_DPI -> "Anti-DPI"
+        MainViewModel.ServerConnectionMode.TOR -> "Tor"
+    }
+    val currentModeLabel = modeLabel(savedMode)
+    val pendingSwitch = active && browsingMode != savedMode
+    val statusLine = if (pendingSwitch) {
+        strings.localized(
+            "Режим подключения: %s · переключится на %s после отключения",
+            "Connection mode: %s · switches to %s after disconnect"
+        ).format(currentModeLabel, modeLabel(browsingMode))
+    } else {
+        strings.localized("Режим подключения: %s", "Connection mode: %s").format(currentModeLabel)
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TorModeSelector(browsingTor, false, viewModel::browseServerMode)
-        Text(LocalAppStrings.current.localized("Режим подключения: %s", "Connection mode: %s").format(if (saved.enabled) "Tor" else "VPN"),
-            color = LocalAppThemeColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
+        ServerConnectionModeTabs(browsingMode, false, viewModel::browseServerConnectionMode)
+        Text(
+            statusLine,
+            color = LocalAppThemeColors.current.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+/** Three-way slider: VPN | Anti-DPI | Tor. */
+@Composable
+internal fun ServerConnectionModeTabs(
+    selectedMode: MainViewModel.ServerConnectionMode,
+    busy: Boolean,
+    onSelect: (MainViewModel.ServerConnectionMode) -> Unit
+) {
+    val colors = LocalAppThemeColors.current
+    val modes = MainViewModel.ServerConnectionMode.entries
+    val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
+    val accents = listOf(colors.accentCyan, colors.accentAmber, colors.accentEmerald)
+    SlidingTabStrip(
+        selectedIndex = selectedIndex,
+        accents = accents,
+        onSelect = { if (!busy) onSelect(modes[it]) },
+        modifier = Modifier.selectableGroup()
+    ) { selected ->
+        modes.forEachIndexed { index, mode ->
+            val (icon, label, tag) = when (mode) {
+                MainViewModel.ServerConnectionMode.VPN -> Triple(Icons.Default.Shield, "VPN", "connectionMode:VPN")
+                MainViewModel.ServerConnectionMode.ANTI_DPI -> Triple(Icons.Default.Bolt, "Anti-DPI", "connectionMode:ANTI_DPI")
+                MainViewModel.ServerConnectionMode.TOR -> Triple(Icons.Default.Public, "Tor", "connectionMode:TOR")
+            }
+            Row(
+                Modifier.weight(1f).fillMaxHeight().testTag(tag)
+                    .tvFocusOutline().selectable(selected = selectedIndex == index, enabled = !busy, role = Role.Tab) { onSelect(mode) }
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, null, Modifier.size(17.dp),
+                    tint = if (selected == index) colors.textPrimary else colors.textSecondary)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    label,
+                    color = if (selected == index) colors.textPrimary else colors.textSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -76,67 +146,20 @@ internal fun TorModeSelector(useTor: Boolean, busy: Boolean, onSelect: (Boolean)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HomeConnectionModeSelector(viewModel: MainViewModel) {
-    val tor by viewModel.torSettings.collectAsState()
+internal fun SimpleTorBridgesDialog(
+    viewModel: MainViewModel,
+    onDismiss: () -> Unit
+) {
     val strings = LocalAppStrings.current
-    val colors = LocalAppThemeColors.current
-    val scope = rememberCoroutineScope()
-    var menuOpen by remember { mutableStateOf(false) }
-    var bridgesOpen by rememberSaveable { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        Box {
-            OutlinedButton(
-                onClick = { menuOpen = true },
-                enabled = !busy,
-                modifier = Modifier.testTag("homeSimpleConnectionMode"),
-                contentPadding = PaddingValues(horizontal = 12.dp)
-            ) {
-                Icon(if (tor.enabled) Icons.Default.Public else Icons.Default.Shield, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (tor.enabled) "Tor" else "VPN")
-                Icon(Icons.Default.ArrowDropDown, strings.localized("Выбрать режим", "Choose connection mode"),
-                    Modifier.size(18.dp))
-            }
-            SplateDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                listOf(false, true).forEach { useTor ->
-                    DropdownMenuItem(
-                        text = { Text(if (useTor) "Tor" else "VPN") },
-                        trailingIcon = { if (useTor == tor.enabled) Icon(Icons.Default.Check, null) },
-                        onClick = {
-                            menuOpen = false
-                            if (!busy && useTor != tor.enabled) {
-                                busy = true
-                                error = null
-                                scope.launch {
-                                    try {
-                                        error = viewModel.selectConnectionMode(useTor).exceptionOrNull()?.message
-                                    } finally { busy = false }
-                                }
-                            }
-                        }
-                    )
-                }
-            }
-        }
-        if (tor.enabled) TextButton(
-            onClick = { bridgesOpen = true },
-            modifier = Modifier.testTag("homeSimpleTorBridges")
-        ) {
-            Text(strings.localized("Мосты", "Bridges"))
-        }
-    }
-    error?.let { Text(it, color = colors.accentCrimson, fontSize = 12.sp) }
-
-    if (tor.enabled && bridgesOpen) ToolDialog(onDismissRequest = { bridgesOpen = false }, maxWidth = 520.dp) {
+    ToolDialog(onDismissRequest = onDismiss, maxWidth = 520.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(strings.localized("Мосты Tor", "Tor bridges"), Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { bridgesOpen = false }) { Icon(Icons.Default.Close, strings.cancel) }
+            Text(
+                text = strings.localized("Мосты Tor", "Tor bridges"),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium
+            )
+            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, strings.cancel) }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             TorSettingsCard(viewModel, simple = true)
@@ -167,9 +190,10 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     var bridgeDetails by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
+    var confirmingClearManual by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
-    val manual = remember(saved.bridges, saved.bridgeSubscriptions) { saved.manualBridges() }
+    val manual = remember(saved.bridges, saved.bridgeSubscriptions, saved.manualBridgeEntries) { saved.manualBridges() }
     var bridgesText by remember(manual) { mutableStateOf(manual.joinToString("\n")) }
     var entry by rememberSaveable(saved.entryNodes) { mutableStateOf(saved.entryNodes) }
     var exit by rememberSaveable(saved.exitNodes) { mutableStateOf(saved.exitNodes) }
@@ -180,7 +204,10 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
     var autoSelectFastest by rememberSaveable(saved.autoSelectFastestBridge) { mutableStateOf(saved.autoSelectFastestBridge) }
     var customSni by rememberSaveable(saved.customBridgeSni) { mutableStateOf(saved.customBridgeSni) }
     val bridgeCounts = remember(saved.bridges) { saved.bridges.groupingBy(::torBridgeTransport).eachCount() }
-    val selectedBridge = runCatching { saved.forConnection().bridges.singleOrNull() }.getOrNull()
+    val selectedBridge = saved.selectedBridge.takeIf { saved.useBridges && it.isNotBlank() }
+    val hasEligibleBridges = remember(saved.bridges, saved.bridgeTransport) {
+        saved.bridges.any { saved.bridgeTransport == "auto" || torBridgeTransport(it) == saved.bridgeTransport }
+    }
 
     fun draft() = saved.copy(entryNodes = entry, exitNodes = exit, excludeNodes = excluded, strictNodes = strict,
         optimisticData = optimisticData, autoSelectFastestBridge = autoSelectFastest, customBridgeSni = customSni)
@@ -208,6 +235,7 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                 val imported = withContext(Dispatchers.Default) { TorConfigParser.parsePasted(text) }
                 viewModel.applyTorConnectionSettings(saved.withBridgeSources(manual = saved.manualBridges() + imported.bridges).copy(
                     useBridges = imported.useBridges ?: (imported.bridges.isNotEmpty() || saved.useBridges),
+                    directOnly = imported.useBridges?.let { !it } ?: saved.directOnly,
                     selectedBridge = "", bridgeTransport = "auto", lastImportSkipped = imported.skippedBridges,
                     entryNodes = imported.entryNodes ?: saved.entryNodes, exitNodes = imported.exitNodes ?: saved.exitNodes,
                     excludeNodes = imported.excludeNodes ?: saved.excludeNodes, strictNodes = imported.strictNodes ?: saved.strictNodes))
@@ -218,30 +246,39 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
     val scan = rememberQrImporter(::importText)
     val stateLabel = when (runtime.phase) {
         TorPhase.STOPPED -> strings.localized("Готов к подключению", "Ready to connect")
-        TorPhase.STARTING -> strings.localized("Подключение", "Connecting") + " · ${runtime.progress}%"
+        TorPhase.STARTING -> when {
+            runtime.autoSelecting && runtime.attemptNumber == 0 && benchmark.running ->
+                strings.localized("Измеряем скорость мостов", "Measuring bridge speed")
+            runtime.autoSelecting && runtime.attemptNumber == 0 ->
+                strings.localized("Проверяем задержку мостов", "Measuring bridge latency")
+            else -> strings.localized("Подключение", "Connecting") + " · ${runtime.progress}%"
+        }
         TorPhase.RUNNING -> strings.localized("Подключён", "Connected")
-        TorPhase.FAILED -> if (runtime.autoSelecting) strings.localized(
-            "Не удалось подключиться через выбранные мосты. Обновите список или выберите мост вручную.",
-            "The saved bridges could not connect. Refresh the list or choose a bridge manually.")
-            else strings.localized("Не удалось подключиться. Попробуйте другой мост.", "Could not connect. Try another bridge.")
+        TorPhase.FAILED -> when {
+            runtime.bridgeSearchPaused -> strings.localized("Поиск моста приостановлен", "Bridge search paused")
+            runtime.autoSelecting -> strings.localized("Не удалось подключиться через выбранные мосты.",
+                "Could not connect through the selected bridges.")
+            else -> strings.localized("Не удалось подключиться. Попробуйте другой мост.", "Could not connect. Try another bridge.")
+        }
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (simple) {
             if (saved.bridges.isEmpty()) {
-                Text(strings.localized("Загрузите мосты из подписки на главной, чтобы использовать их с Tor.",
-                    "Download bridges from a subscription on Home to use them with Tor."), color = colors.textSecondary)
+                Text(strings.localized("Загрузите мосты из подписки ниже, чтобы использовать их с Tor.",
+                    "Download bridges from a subscription below to use them with Tor."), color = colors.textSecondary)
             } else {
                 TorToggle(strings.localized("Использовать мосты", "Use bridges"), saved.useBridges, !busy) { enabled ->
                     operation(strings.localized("Мосты настроены", "Bridge setting saved")) {
                         if (enabled) viewModel.selectTorBridge("", "auto")
-                        else viewModel.applyTorConnectionSettings(saved.copy(useBridges = false))
+                        else viewModel.applyTorConnectionSettings(saved.copy(useBridges = false, directOnly = true))
                     }
                 }
             }
+            TorSubscriptionCards(viewModel, showAutoUpdate = false)
             OutlinedButton(onClick = { bridgeDetails = !bridgeDetails }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (bridgeDetails) strings.localized("Скрыть подробности", "Hide details")
-                    else strings.localized("Ручной выбор моста", "Choose a bridge manually"))
+                    else strings.localized("Транспорт и ручной выбор моста", "Transport & manual bridge options"))
             }
         }
         if (!simple) TorGlassSection {
@@ -257,8 +294,10 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
             if (runtime.phase == TorPhase.STARTING) LinearProgressIndicator(progress = { runtime.progress / 100f }, modifier = Modifier.fillMaxWidth(),
                 color = colors.accentEmerald, trackColor = colors.borderSubtle)
             if (runtime.autoSelecting && runtime.attemptNumber > 0) {
+                val activeAttemptLabel = runtime.activeBridge?.let { " · " + formatTorBridgeLabel(it) }
+                    ?: (" · " + runtime.bridgeTransport.replaceFirstChar { it.uppercase() })
                 Text(String.format(strings.localized("Автоподбор моста: %d/%d", "Automatic bridge: %d/%d"), runtime.attemptNumber, runtime.attemptCount) +
-                    " · " + runtime.bridgeTransport.replaceFirstChar { it.uppercase() },
+                    activeAttemptLabel,
                     modifier = Modifier.testTag("torBridgeAttempt"), color = colors.accentCyan, fontSize = 13.sp)
             }
             if (runtime.phase == TorPhase.STARTING || runtime.phase == TorPhase.FAILED && runtime.bootstrap.stage != TorBootstrapStage.READY) {
@@ -304,7 +343,12 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                 "Tap Connect Tor and the app will select a bridge from the list. The first connection may take a few minutes.")
                 else strings.localized("Подключайтесь прямо здесь. Первый запуск может занять больше минуты.",
                     "Connect here. The first connection may take more than a minute."), color = colors.textSecondary, fontSize = 12.sp)
-            if (saved.useBridges && selectedBridge == null) {
+            if (runtime.bridgeSearchPaused) {
+                Text(strings.localized("Поиск занял слишком много времени. Нажмите «Подключить Tor», чтобы продолжить с других мостов.",
+                    "Bridge search took too long. Tap Connect Tor to continue with other bridges."),
+                    color = colors.accentAmber, fontSize = 12.sp)
+            }
+            if (saved.useBridges && !hasEligibleBridges) {
                 Text(strings.localized(
                     "Список мостов пуст. Загрузите мосты из подписки или отключите использование мостов.",
                     "The bridge list is empty. Download bridges from a subscription or turn bridges off."
@@ -317,7 +361,7 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                         if (disconnected) viewModel.toggleConnectionFromServers()
                     }
                 }
-            }, enabled = !busy && (saved.enabled && !disconnected || !saved.useBridges || selectedBridge != null), modifier = Modifier.fillMaxWidth().testTag("torConnect")) {
+            }, enabled = !busy && (saved.enabled && !disconnected || !saved.useBridges || hasEligibleBridges), modifier = Modifier.fillMaxWidth().testTag("torConnect")) {
                 Icon(if (disconnected || !saved.enabled) Icons.Default.PowerSettingsNew else Icons.Default.Stop, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(if (disconnected || !saved.enabled) strings.localized("Подключить Tor", "Connect Tor")
@@ -329,24 +373,90 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
             "Saved Tor settings could not be read. Import bridges or save the settings again."), color = colors.accentCrimson, fontSize = 12.sp)
         if (!simple) TorSubscriptionCards(viewModel, showAutoUpdate = true)
         if (!simple || bridgeDetails) TorGlassSection {
+            val activeRuntimeBridge = runtime.activeBridge?.takeIf {
+                saved.enabled && saved.useBridges && runtime.phase in setOf(TorPhase.STARTING, TorPhase.RUNNING)
+            }
+            val displayedBridge = activeRuntimeBridge ?: selectedBridge
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountTree, null, tint = colors.accentCyan, modifier = Modifier.size(21.dp))
                 Spacer(Modifier.width(9.dp))
-                Text(strings.localized("Мост подключения", "Connection bridge"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                Text(strings.localized("Мост подключения", "Connection bridge"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (displayedBridge != null && saved.useBridges) {
+                    val isFav = displayedBridge in saved.favoriteBridges
+                    IconButton(
+                        onClick = { viewModel.toggleFavoriteTorBridge(displayedBridge) },
+                        modifier = Modifier.size(34.dp).tvFocusOutline()
+                    ) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = strings.localized("В избранное", "Toggle favorite"),
+                            tint = if (isFav) colors.accentAmber else colors.textTertiary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
-            Text(if (saved.useBridges && runtime.autoSelecting && runtime.phase in setOf(TorPhase.STARTING, TorPhase.RUNNING)) {
-                strings.localized("Автоподбор", "Automatic selection") + " · " + runtime.bridgeTransport.replaceFirstChar { it.uppercase() }
-            } else if (saved.useBridges) selectedBridge?.let(::bridgeLabel) ?: strings.localized("Мостов этого типа нет. Выберите другой тип.", "No bridges of this type. Choose another type.")
-                else strings.localized("Без моста · прямое подключение Tor", "No bridge · direct Tor connection"),
-                color = colors.accentCyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!saved.useBridges) {
+                Text(
+                    strings.localized("Без моста · прямое подключение Tor", "No bridge · direct Tor connection"),
+                    color = colors.accentCyan,
+                    fontSize = 13.sp
+                )
+            } else if (displayedBridge != null) {
+                val statusPrefix = when {
+                    runtime.phase == TorPhase.RUNNING && activeRuntimeBridge != null ->
+                        strings.localized("Активен сейчас: ", "Active now: ")
+                    runtime.phase == TorPhase.STARTING && activeRuntimeBridge != null ->
+                        strings.localized("Пробуется сейчас: ", "Trying now: ")
+                    else -> strings.localized("Выбран вручную: ", "Pinned manually: ")
+                }
+                val statusColor = when {
+                    runtime.phase == TorPhase.RUNNING && activeRuntimeBridge != null -> colors.accentEmerald
+                    runtime.phase == TorPhase.STARTING && activeRuntimeBridge != null -> colors.accentAmber
+                    else -> colors.accentCyan
+                }
+                Text(
+                    text = statusPrefix + formatTorBridgeLabel(displayedBridge),
+                    color = statusColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val bridgeSni = TorConfigParser.extractBridgeSni(displayedBridge)
+                val bridgeSource = saved.sourceLabelForBridge(displayedBridge, strings is RussianAppStrings)
+                val bridgeFp = extractTorBridgeFingerprint(displayedBridge)
+                val detailsLine = buildList {
+                    if (!bridgeSource.isNullOrBlank()) add(bridgeSource)
+                    if (!bridgeSni.isNullOrBlank()) add("SNI: $bridgeSni")
+                    if (bridgeFp.isNotBlank()) add(bridgeFp.take(12) + "…")
+                }.joinToString(" · ")
+                if (detailsLine.isNotEmpty()) {
+                    Text(
+                        text = detailsLine,
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(
+                    if (hasEligibleBridges) strings.localized("Автоподбор при подключении к Tor", "Automatic bridge selection on connect")
+                    else strings.localized("Мостов этого типа нет. Выберите другой тип.", "No bridges of this type. Choose another type."),
+                    color = if (hasEligibleBridges) colors.textSecondary else colors.accentAmber,
+                    fontSize = 13.sp
+                )
+            }
             Text(if (saved.selectedBridge.isBlank()) strings.localized(
-                "Приложение само пробует сохранённые мосты по очереди. В «Авто» чередуются Vanilla, WebTunnel и obfs4.",
-                "Saved bridges are tried automatically, one at a time. Auto alternates Vanilla, WebTunnel and obfs4.")
+                "Tor проверяет подключение через каждый мост. Задержка порта помогает выбрать порядок. В «Авто» типы мостов чередуются.",
+                "Tor tries to connect through each bridge. TCP latency helps set the order. Auto alternates bridge types.")
                 else strings.localized("Мост выбран вручную. Для автоматического перебора нажмите «Авто».",
                     "This bridge is pinned manually. Select Auto to try other saved bridges automatically."),
                 color = colors.textSecondary, fontSize = 12.sp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("auto" to strings.localized("Авто", "Auto"), "vanilla" to "Vanilla", "webtunnel" to "WebTunnel", "obfs4" to "obfs4", "snowflake" to "Snowflake").forEach { (type, label) ->
+                listOf("auto" to strings.localized("Авто", "Auto"), "webtunnel" to "WebTunnel", "obfs4" to "obfs4", "snowflake" to "Snowflake", "vanilla" to "Vanilla").forEach { (type, label) ->
                     val count = saved.bridges.count { type == "auto" || torBridgeTransport(it) == type }
                     FilterChip(selected = saved.useBridges && saved.bridgeTransport == type &&
                         (type != "auto" || saved.selectedBridge.isBlank()),
@@ -363,8 +473,8 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
             }
             if (!simple) TorBridgeMetricSelector(metric, editable && !busy && !probing) { selected ->
                 operation(resources.getString(com.danieldk.splatevpn.R.string.tor_metric_saved)) {
-                    viewModel.applyTorConnectionSettings(saved.copy(bridgeSelectionMetric = selected.id,
-                        selectedBridge = "", autoSelectFastestBridge = true))
+                    viewModel.applyTorConnectionSettings(saved.copy(bridgeSelectionMetric = selected.id, useBridges = saved.useBridges || hasEligibleBridges,
+                        selectedBridge = "", autoSelectFastestBridge = true, directOnly = saved.directOnly && !hasEligibleBridges))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,7 +487,7 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                     Text(if (metric == TorBridgeMetric.SPEED) resources.getString(com.danieldk.splatevpn.R.string.tor_metric_probe) else strings.localized("Тест задержки", "Probe delay"))
                 }
                 TextButton(onClick = { operation(strings.localized("Мосты отключены", "Bridges disabled")) {
-                    viewModel.applyTorConnectionSettings(saved.copy(useBridges = false))
+                    viewModel.applyTorConnectionSettings(saved.copy(useBridges = false, directOnly = true))
                 } }, enabled = !busy && saved.useBridges) { Text(strings.localized("Без мостов", "No bridges")) }
             }
             if (benchmark.running) {
@@ -419,6 +529,29 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                     Icon(Icons.Default.QrCodeScanner, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("QR")
                 }
             }
+            if (manual.isNotEmpty()) {
+                val subscribedBridgeCount = remember(saved.bridgeSubscriptions) {
+                    saved.bridgeSubscriptions.flatMap { it.bridges }.distinct().size
+                }
+                val canClearManual = !busy && !(saved.enabled && !disconnected && saved.useBridges && subscribedBridgeCount == 0)
+                OutlinedButton(
+                    onClick = { confirmingClearManual = true },
+                    enabled = canClearManual,
+                    modifier = Modifier.fillMaxWidth().testTag("torClearManualBridges")
+                ) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        tint = if (canClearManual) colors.accentCrimson else colors.textTertiary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        strings.localized("Удалить ручные мосты (%d)", "Delete manual bridges (%d)").format(manual.size),
+                        color = if (canClearManual) colors.accentCrimson else colors.textTertiary
+                    )
+                }
+            }
             if (bridgeCounts.isNotEmpty()) {
                 val counts = bridgeCounts.entries.joinToString(" · ") { (transport, count) ->
                     val label = if (transport == "vanilla") strings.localized("Обычные", "Vanilla") else transport
@@ -431,27 +564,50 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
             if (saved.lastImportSkipped > 0) Text(strings.localized("Некорректных мостов пропущено: ", "Malformed bridges skipped: ") + saved.lastImportSkipped,
                 color = colors.accentAmber, fontSize = 12.sp)
         }
+        if (!simple) TorCountryAndQuickControlsCard(
+            exitNodes = exit,
+            excludeNodes = excluded,
+            strictNodes = strict,
+            optimisticData = optimisticData,
+            autoSelectFastest = autoSelectFastest,
+            editable = editable && !busy,
+            onApplyQuick = { newExit, newExcluded, newStrict, newOptimistic, newAutoFastest ->
+                exit = newExit
+                excluded = newExcluded
+                strict = newStrict
+                optimisticData = newOptimistic
+                autoSelectFastest = newAutoFastest
+                operation(strings.localized("Настройки Tor применены", "Tor settings applied")) {
+                    viewModel.saveTorSettings(
+                        saved.copy(
+                            entryNodes = entry,
+                            exitNodes = newExit,
+                            excludeNodes = newExcluded,
+                            strictNodes = newStrict,
+                            optimisticData = newOptimistic,
+                            autoSelectFastestBridge = newAutoFastest,
+                            customBridgeSni = customSni
+                        ).withBridgeSources(manual = bridgesText.lineSequence().map(String::trim).filter(String::isNotBlank).toList())
+                    )
+                }
+            }
+        )
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accentCyan, trackColor = colors.borderSubtle)
         message?.let { Text(it, color = if (failed) colors.accentCrimson else colors.accentEmerald, fontSize = 12.sp) }
         if (!simple) OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth().testTag("torAdvanced")) {
             Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text(strings.localized(if (advanced) "Скрыть дополнительные настройки" else "Дополнительные настройки", if (advanced) "Hide advanced settings" else "Advanced settings"))
+            Text(strings.localized(if (advanced) "Скрыть ручные настройки" else "Для опытных (ручные мосты и реле)", if (advanced) "Hide manual settings" else "Advanced (manual bridges & relays)"))
         }
         if (!simple && advanced) TorGlassSection {
             Text(strings.localized("Ручные мосты и реле", "Manual bridges and relays"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
             if (!editable) Text(strings.localized("Отключитесь для изменения дополнительных настроек.", "Disconnect to edit advanced settings."), color = colors.accentAmber, fontSize = 12.sp)
             OutlinedTextField(bridgesText, { bridgesText = it }, Modifier.fillMaxWidth(), enabled = editable && !busy,
                 label = { Text(strings.localized("Мосты: по одному на строку", "Bridges: one per line")) }, minLines = 3, maxLines = 6)
-            Text(strings.localized("Поля ниже можно оставить пустыми. Для ручного выбора — 40-значные отпечатки реле через запятую.",
-                "Leave the fields below blank for automatic selection. For manual selection, enter comma-separated 40-character relay fingerprints."), color = colors.textSecondary, fontSize = 12.sp)
+            Text(strings.localized("Можно вводить коды стран ({de},{nl}) или 40-значные отпечатки реле через запятую.",
+                "Enter country codes ({de},{nl}) or comma-separated 40-character relay fingerprints."), color = colors.textSecondary, fontSize = 12.sp)
             OutlinedTextField(entry, { entry = it }, Modifier.fillMaxWidth(), enabled = editable && !busy, label = { Text("EntryNodes") })
             OutlinedTextField(exit, { exit = it }, Modifier.fillMaxWidth(), enabled = editable && !busy, label = { Text("ExitNodes") })
             OutlinedTextField(excluded, { excluded = it }, Modifier.fillMaxWidth(), enabled = editable && !busy, label = { Text("ExcludeNodes") })
-            TorToggle(strings.localized("Строго соблюдать исключения нод", "Strict relay exclusions"), strict, editable && !busy) { strict = it }
-            TorToggle(strings.localized("Оптимистичная передача данных (OptimisticData)", "Optimistic data transmission (OptimisticData)"),
-                optimisticData, editable && !busy) { optimisticData = it }
-            TorToggle(strings.localized("Автовыбор быстрейшего моста по задержке", "Auto-select fastest bridge by latency"),
-                autoSelectFastest, editable && !busy) { autoSelectFastest = it }
             OutlinedTextField(customSni, { customSni = it }, Modifier.fillMaxWidth(), enabled = editable && !busy,
                 label = { Text(strings.localized("Пользовательский SNI / Fronting (опционально)", "Custom SNI / Fronting (optional)")) })
             Text(strings.localized("Tor передаёт TCP и DNS выбранных приложений. UDP, прямые правила и SmartDNS в этом режиме не используются.",
@@ -461,7 +617,39 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
         }
     }
     importedUrl?.let { url ->
-        AddTorSubscriptionDialog(viewModel, enabled = editable, onDismiss = { importedUrl = null }, initialUrl = url)
+        AddTorSubscriptionDialog(viewModel, enabled = !busy, onDismiss = { importedUrl = null }, initialUrl = url)
+    }
+    if (confirmingClearManual) {
+        val subscribedBridgeCount = remember(saved.bridgeSubscriptions) {
+            saved.bridgeSubscriptions.flatMap { it.bridges }.distinct().size
+        }
+        val canClearManual = !busy && !(saved.enabled && !disconnected && saved.useBridges && subscribedBridgeCount == 0)
+        AlertDialog(
+            onDismissRequest = { confirmingClearManual = false },
+            title = { Text(strings.localized("Удалить ручные мосты?", "Delete manual bridges?")) },
+            text = {
+                Text(
+                    strings.localized(
+                        "Все мосты, добавленные вручную (%d), будут удалены.",
+                        "All manually added bridges (%d) will be removed."
+                    ).format(manual.size)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canClearManual,
+                    onClick = {
+                        confirmingClearManual = false
+                        operation(strings.localized("Ручные мосты удалены", "Manual bridges deleted")) {
+                            viewModel.clearManualTorBridges()
+                        }
+                    }
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingClearManual = false }) { Text(strings.cancel) }
+            }
+        )
     }
     if (choosing) AlertDialog(onDismissRequest = { choosing = false }, title = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -472,9 +660,20 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
         }
     },
         text = {
-            val candidates = saved.bridges.filter { saved.bridgeTransport == "auto" || torBridgeTransport(it) == saved.bridgeTransport }.sortedWith(compareByDescending<String> {
-                if (metric == TorBridgeMetric.SPEED) bridgeSpeeds[it] ?: 0.0 else 0.0
-            }.thenBy { bridgeLatencies[it]?.takeIf { value -> value > 0 } ?: Long.MAX_VALUE })
+            val favSet = remember(saved.favoriteBridges) { saved.favoriteBridges.toHashSet() }
+            val activeNow = runtime.activeBridge?.takeIf { saved.enabled && saved.useBridges && runtime.phase == TorPhase.RUNNING }
+            val candidates = saved.bridges.filter { saved.bridgeTransport == "auto" || torBridgeTransport(it) == saved.bridgeTransport }
+                .sortedWith(
+                    compareBy<String> { bridge ->
+                        when {
+                            bridge == activeNow -> 0
+                            bridge in favSet -> 1
+                            else -> 2
+                        }
+                    }.thenByDescending {
+                        if (metric == TorBridgeMetric.SPEED) bridgeSpeeds[it] ?: 0.0 else 0.0
+                    }.thenBy { bridgeLatencies[it]?.takeIf { value -> value > 0 } ?: Long.MAX_VALUE }
+                )
             LazyColumn(Modifier.heightIn(max = 380.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(candidates, key = { it }) { bridge ->
                     val latency = bridgeLatencies[bridge]
@@ -492,15 +691,18 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                         else -> colors.accentCrimson
                     }
                     val sni = TorConfigParser.extractBridgeSni(bridge)
-                    Row(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14).tvFocusOutline().selectable(selectedBridge == bridge, role = Role.RadioButton) {
+                    val sourceName = saved.sourceLabelForBridge(bridge, strings is RussianAppStrings)
+                    val isFav = bridge in favSet
+                    val isCurrentSelection = (activeNow ?: selectedBridge) == bridge
+                    Row(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14).tvFocusOutline().selectable(isCurrentSelection, role = Role.RadioButton) {
                         choosing = false
                         operation(strings.localized("Мост выбран", "Bridge selected")) { viewModel.selectTorBridge(bridge, saved.bridgeTransport) }
-                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selectedBridge == bridge, onClick = null)
+                    }.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(isCurrentSelection, onClick = null)
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(bridgeLabel(bridge), color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(formatTorBridgeLabel(bridge), color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                 if (latencyText.isNotEmpty()) {
                                     Text(latencyText, color = latencyColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -508,21 +710,28 @@ fun TorSettingsCard(viewModel: MainViewModel, simple: Boolean = false) {
                             if (!sni.isNullOrBlank()) {
                                 Text("SNI: $sni", color = colors.accentCyan, fontSize = 10.sp)
                             }
-                            Text(bridgeFingerprint(bridge).take(12) + "…", color = colors.textTertiary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            val subLine = buildList {
+                                add(extractTorBridgeFingerprint(bridge).take(12) + "…")
+                                if (!sourceName.isNullOrBlank()) add(sourceName)
+                            }.joinToString(" · ")
+                            Text(subLine, color = colors.textTertiary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        IconButton(
+                            onClick = { viewModel.toggleFavoriteTorBridge(bridge) },
+                            modifier = Modifier.size(34.dp).tvFocusOutline()
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                                contentDescription = strings.localized("В избранное", "Toggle favorite"),
+                                tint = if (isFav) colors.accentAmber else colors.textTertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
             }
         }, confirmButton = { TextButton(onClick = { choosing = false }) { Text(strings.localized("Закрыть", "Close")) } })
 }
-
-private fun bridgeLabel(bridge: String): String {
-    val type = torBridgeTransport(bridge)
-    val address = if (type == "vanilla") bridge.substringBefore(' ') else bridge.substringAfter(' ').substringBefore(' ')
-    return "${when (type) { "vanilla" -> "Vanilla"; "webtunnel" -> "WebTunnel"; "snowflake" -> "Snowflake"; else -> "obfs4" }} · $address"
-}
-
-private fun bridgeFingerprint(bridge: String): String = bridge.split(' ').getOrNull(if (torBridgeTransport(bridge) == "vanilla") 1 else 2).orEmpty()
 
 @Composable
 private fun TorGlassSection(content: @Composable ColumnScope.() -> Unit) {
@@ -535,5 +744,226 @@ private fun TorToggle(label: String, checked: Boolean, enabled: Boolean, onChang
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = LocalAppThemeColors.current.textPrimary, fontSize = 13.sp)
         Switch(checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+private data class TorCountryChoice(val code: String, val flag: String, val ru: String, val en: String)
+
+private val TOR_EXIT_COUNTRIES = listOf(
+    TorCountryChoice("de", "🇩🇪", "Германия", "Germany"),
+    TorCountryChoice("nl", "🇳🇱", "Нидерланды", "Netherlands"),
+    TorCountryChoice("ch", "🇨🇭", "Швейцария", "Switzerland"),
+    TorCountryChoice("se", "🇸🇪", "Швеция", "Sweden"),
+    TorCountryChoice("fi", "🇫🇮", "Финляндия", "Finland"),
+    TorCountryChoice("us", "🇺🇸", "США", "USA"),
+    TorCountryChoice("gb", "🇬🇧", "Британия", "UK"),
+    TorCountryChoice("fr", "🇫🇷", "Франция", "France"),
+    TorCountryChoice("jp", "🇯🇵", "Япония", "Japan"),
+    TorCountryChoice("sg", "🇸🇬", "Сингапур", "Singapore")
+)
+
+private val TOR_EXCLUDE_COUNTRIES = listOf(
+    TorCountryChoice("ru", "🇷🇺", "Россия", "Russia"),
+    TorCountryChoice("by", "🇧🇾", "Беларусь", "Belarus"),
+    TorCountryChoice("kz", "🇰🇿", "Казахстан", "Kazakhstan"),
+    TorCountryChoice("cn", "🇨🇳", "Китай", "China"),
+    TorCountryChoice("ir", "🇮🇷", "Иран", "Iran"),
+    TorCountryChoice("us", "🇺🇸", "США", "USA")
+)
+
+private fun parseTorCountryTokens(raw: String): Set<String> =
+    raw.split(',')
+        .map { it.trim().lowercase() }
+        .filter { it.length == 4 && it.startsWith("{") && it.endsWith("}") }
+        .map { it.substring(1, 3) }
+        .toSet()
+
+private fun toggleTorCountryToken(raw: String, code: String): String {
+    val token = "{${code.lowercase()}}"
+    val parts = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+    val existingIdx = parts.indexOfFirst { it.equals(token, ignoreCase = true) }
+    if (existingIdx >= 0) parts.removeAt(existingIdx) else parts.add(token)
+    return parts.distinctBy { it.lowercase() }.joinToString(",")
+}
+
+@Composable
+private fun TorCountryAndQuickControlsCard(
+    exitNodes: String,
+    excludeNodes: String,
+    strictNodes: Boolean,
+    optimisticData: Boolean,
+    autoSelectFastest: Boolean,
+    editable: Boolean,
+    onApplyQuick: (exit: String, excluded: String, strict: Boolean, optimistic: Boolean, autoFastest: Boolean) -> Unit
+) {
+    val colors = LocalAppThemeColors.current
+    val strings = LocalAppStrings.current
+    val isRu = strings.localized("ru", "en") == "ru"
+    val selectedExits = remember(exitNodes) { parseTorCountryTokens(exitNodes) }
+    val selectedExcludes = remember(excludeNodes) { parseTorCountryTokens(excludeNodes) }
+
+    TorGlassSection {
+        SplateCardHeader(
+            icon = Icons.Default.Public,
+            title = strings.localized("Страны и ускорение Tor", "Tor countries & speed"),
+            subtitle = strings.localized(
+                "Нажмите на нужные страны — коды подставятся и сохранятся сами",
+                "Tap countries below — Tor selectors are filled and saved automatically"
+            )
+        )
+        if (!editable) {
+            Text(
+                text = strings.localized(
+                    "Отключите Tor, чтобы изменить страны и параметры цепочки.",
+                    "Disconnect Tor to change exit countries and circuit options."
+                ),
+                color = colors.accentAmber,
+                fontSize = 11.5.sp
+            )
+        }
+
+        // 1-tap quick presets
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val isAutoPreset = exitNodes.isBlank() && excludeNodes.isBlank()
+            val isEuPreset = selectedExits == setOf("de", "nl", "ch")
+            val isNoCisPreset = setOf("ru", "by", "kz").all { it in selectedExcludes }
+            TorQuickPill(
+                label = strings.localized("🌐 Авто", "🌐 Auto"),
+                selected = isAutoPreset,
+                enabled = editable,
+                accent = colors.accentCyan
+            ) { onApplyQuick("", "", false, optimisticData, autoSelectFastest) }
+            TorQuickPill(
+                label = strings.localized("⚡ Быстрая Европа", "⚡ Fast Europe"),
+                selected = isEuPreset,
+                enabled = editable,
+                accent = colors.accentEmerald
+            ) { onApplyQuick("{de},{nl},{ch}", excludeNodes, strictNodes, true, true) }
+            TorQuickPill(
+                label = strings.localized("🛡️ Без РФ и СНГ", "🛡️ Exclude RU/CIS"),
+                selected = isNoCisPreset,
+                enabled = editable,
+                accent = colors.accentAmber
+            ) { onApplyQuick(exitNodes, "{ru},{by},{kz}", true, optimisticData, autoSelectFastest) }
+        }
+
+        // Exit country chips
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = strings.localized("Страна выхода (куда «смотрит» интернет)", "Exit country"),
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TorQuickPill(
+                    label = strings.localized("🌐 Любая", "🌐 Any"),
+                    selected = selectedExits.isEmpty(),
+                    enabled = editable,
+                    accent = colors.accentCyan
+                ) { onApplyQuick("", excludeNodes, strictNodes, optimisticData, autoSelectFastest) }
+                TOR_EXIT_COUNTRIES.forEach { c ->
+                    val active = c.code in selectedExits
+                    TorQuickPill(
+                        label = "${c.flag} ${if (isRu) c.ru else c.en}",
+                        selected = active,
+                        enabled = editable,
+                        accent = colors.accentEmerald
+                    ) {
+                        val nextExit = toggleTorCountryToken(exitNodes, c.code)
+                        onApplyQuick(nextExit, excludeNodes, strictNodes, optimisticData, autoSelectFastest)
+                    }
+                }
+            }
+        }
+
+        // Exclude country chips
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = strings.localized("Исключить страны из цепочки", "Exclude countries from circuit"),
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TOR_EXCLUDE_COUNTRIES.forEach { c ->
+                    val active = c.code in selectedExcludes
+                    TorQuickPill(
+                        label = "${c.flag} ${if (isRu) c.ru else c.en}",
+                        selected = active,
+                        enabled = editable,
+                        accent = colors.accentAmber
+                    ) {
+                        val nextExcluded = toggleTorCountryToken(excludeNodes, c.code)
+                        val nextStrict = if (nextExcluded.isNotBlank()) true else strictNodes
+                        onApplyQuick(exitNodes, nextExcluded, nextStrict, optimisticData, autoSelectFastest)
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
+
+        // Visual interactive toggles
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InteractiveOptionTile(
+                icon = Icons.Default.Bolt,
+                label = strings.localized("Быстрый старт", "Fast start"),
+                selected = optimisticData,
+                enabled = editable,
+                accentColor = colors.accentEmerald,
+                tag = "tor_optimistic",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) { onApplyQuick(exitNodes, excludeNodes, strictNodes, !optimisticData, autoSelectFastest) }
+            InteractiveOptionTile(
+                icon = Icons.Default.GppGood,
+                label = strings.localized("Строгий фильтр стран", "Strict countries"),
+                selected = strictNodes,
+                enabled = editable,
+                accentColor = colors.accentAmber,
+                tag = "tor_strict_nodes",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) { onApplyQuick(exitNodes, excludeNodes, !strictNodes, optimisticData, autoSelectFastest) }
+        }
+    }
+}
+
+@Composable
+private fun TorQuickPill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    accent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    val colors = LocalAppThemeColors.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (selected) accent.copy(alpha = 0.18f) else colors.surfaceElevated.copy(alpha = 0.55f))
+            .border(1.dp, if (selected) accent.copy(alpha = 0.85f) else colors.borderSubtle, RoundedCornerShape(11.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) colors.textPrimary else colors.textSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
     }
 }

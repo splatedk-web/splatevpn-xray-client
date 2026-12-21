@@ -12,10 +12,20 @@ object TorConfigParser {
     const val MAX_SUBSCRIPTIONS = 8
     private const val MAX_SAVED_BRIDGES = 1024
     private val fingerprint = Regex("[A-Fa-f0-9]{40}")
+    private val countryCode = Regex("^\\{[A-Za-z]{2}\\}$")
     private val ipv4 = Regex("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")
     private val ipv6 = Regex("[0-9A-Fa-f:]+")
     private val sniHost = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
-    val supportedTransports = setOf("obfs4", "webtunnel", "snowflake")
+    val supportedTransports = setOf("obfs4", "webtunnel", "snowflake", "meek_lite")
+    val supportedConfluxUx = setOf("throughput", "latency", "throughput_lowmem", "latency_lowmem")
+
+    private fun normalizeConfluxUx(raw: String): String = when (raw.trim().lowercase()) {
+        "throughput", "high_throughput" -> "throughput"
+        "latency", "min_latency" -> "latency"
+        "throughput_lowmem" -> "throughput_lowmem"
+        "latency_lowmem" -> "latency_lowmem"
+        else -> "throughput"
+    }
 
     fun normalizeSubscriptionUrl(input: String): String {
         val uri = try { URI(input.trim()) } catch (_: Exception) { throw IllegalArgumentException("Invalid subscription URL") }
@@ -31,13 +41,18 @@ object TorConfigParser {
         return uri.toASCIIString()
     }
 
-    fun validateNodes(input: String): String {
+    fun validateNodes(input: String, allowCountryCodes: Boolean = true): String {
         require(input.length <= 4096) { "Too many relay selectors" }
         if (input.isBlank()) return ""
-        return input.split(',').map { it.trim() }.onEach { selector ->
-            val fp = selector.removePrefix("$")
-            require(fingerprint.matches(fp)) {
-                "Use 40-character relay fingerprints, separated by commas"
+        return input.split(',').map { it.trim() }.map { selector ->
+            if (allowCountryCodes && countryCode.matches(selector)) {
+                selector.lowercase()
+            } else {
+                val fp = selector.removePrefix("$")
+                require(fingerprint.matches(fp)) {
+                    "Use 40-character relay fingerprints or {cc} country codes, separated by commas"
+                }
+                selector
             }
         }.distinct().joinToString(",")
     }
@@ -74,6 +89,10 @@ object TorConfigParser {
         if (parts.first() == "webtunnel") {
             val url = options.firstOrNull { it.startsWith("url=") }?.substringAfter('=')
             require(url != null && runCatching { URI(url).let { it.scheme == "https" && !it.host.isNullOrBlank() && it.rawUserInfo == null } }.getOrDefault(false)) { "webtunnel bridge requires an HTTPS url" }
+        }
+        if (parts.first() == "meek_lite") {
+            val url = options.firstOrNull { it.startsWith("url=") }?.substringAfter('=')
+            require(url != null && runCatching { URI(url).let { it.scheme == "https" && !it.host.isNullOrBlank() && it.rawUserInfo == null } }.getOrDefault(false)) { "meek_lite bridge requires an HTTPS url" }
         }
         return parts.joinToString(" ")
     }
@@ -121,6 +140,8 @@ object TorConfigParser {
         return trimmed
     }
 
+    fun applyCustomSniPublic(bridge: String, customSni: String): String = applyCustomSni(bridge, customSni)
+
     private fun applyCustomSni(bridge: String, customSni: String): String {
         if (customSni.isEmpty()) return bridge
         val parts = bridge.split(Regex("\\s+"))
@@ -130,7 +151,7 @@ object TorConfigParser {
                 val filtered = parts.filterNot { it.startsWith("servername=") }
                 (filtered + "servername=$customSni").joinToString(" ")
             }
-            "snowflake" -> {
+            "snowflake", "meek_lite" -> {
                 val filtered = parts.filterNot { it.startsWith("front=") || it.startsWith("fronts=") }
                 (filtered + "front=$customSni").joinToString(" ")
             }
@@ -155,19 +176,125 @@ object TorConfigParser {
             require(entries.size <= MAX_SAVED_BRIDGES) { "Too many manual bridges" }
             entries.map(::validateBridge).distinct()
         }
+        val favorites = (settings.favoriteBridges as List<String>?).orEmpty()
+            .mapNotNull { runCatching { validateBridge(it) }.getOrNull() }
+            .filter { it in bridges }
+            .distinct()
         require(!settings.useBridges || bridges.isNotEmpty()) { "Add at least one bridge or disable bridges" }
-        require(settings.bridgeTransport in setOf("auto", "vanilla", "webtunnel", "obfs4", "snowflake")) { "Unsupported bridge transport" }
+        require(settings.bridgeTransport in setOf("auto", "vanilla", "webtunnel", "obfs4", "snowflake", "meek_lite")) { "Unsupported bridge transport" }
+        val safeConfluxUx = normalizeConfluxUx(settings.confluxUx)
         return settings.copy(bridges = bridges, entryNodes = validateNodes(settings.entryNodes),
             exitNodes = validateNodes(settings.exitNodes), excludeNodes = validateNodes(settings.excludeNodes),
             selectedBridge = settings.selectedBridge.takeIf { it in bridges }.orEmpty(),
             lastImportSkipped = settings.lastImportSkipped.coerceAtLeast(0),
             subscriptionUrl = "", bridgeSubscriptions = normalizedSources, manualBridgeEntries = manual,
+            favoriteBridges = favorites,
             optimisticData = settings.optimisticData,
             autoSelectFastestBridge = settings.autoSelectFastestBridge,
             bridgeSelectionMetric = TorBridgeMetric.fromId(settings.bridgeSelectionMetric).id,
             circuitBuildTimeout = settings.circuitBuildTimeout.coerceIn(10, 60),
             maxCircuitDirtiness = settings.maxCircuitDirtiness.coerceIn(60, 600),
-            customBridgeSni = validateCustomSni(settings.customBridgeSni))
+            customBridgeSni = validateCustomSni(settings.customBridgeSni),
+            confluxEnabled = settings.confluxEnabled,
+            confluxUx = safeConfluxUx,
+            learnCircuitBuildTimeout = settings.learnCircuitBuildTimeout,
+            enforceDistinctSubnets = settings.enforceDistinctSubnets,
+            isolateDestAddr = settings.isolateDestAddr,
+            allowIpv6 = settings.allowIpv6,
+            dormantClientTimeoutMinutes = settings.dormantClientTimeoutMinutes.coerceIn(0, 120))
+    }
+
+    /**
+     * Deserializes persisted tor-settings.json without Gson null-field NPEs on schema upgrades.
+     * Any field missing in an older app version falls back to its Kotlin default, and valid
+     * saved bridges are preserved even if an individual legacy entry fails strict validation.
+     */
+    fun parseSavedSettings(json: String): TorSettings {
+        val root = JsonParser.parseString(json)
+        require(root.isJsonObject) { "Expected a JSON object for Tor settings" }
+        val obj = root.asJsonObject
+        val defaults = TorSettings()
+
+        fun bool(key: String, default: Boolean): Boolean =
+            obj.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: default
+
+        fun int(key: String, default: Int): Int =
+            obj.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: default
+
+        fun long(key: String, default: Long): Long =
+            obj.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong ?: default
+
+        fun str(key: String, default: String): String =
+            obj.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString ?: default
+
+        fun safeBridges(el: JsonElement?): List<String> {
+            if (el == null || !el.isJsonArray) return emptyList()
+            return el.asJsonArray.mapNotNull { item ->
+                item.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                    ?.let { raw -> runCatching { validateBridge(raw) }.getOrNull() }
+            }.distinct().take(MAX_SAVED_BRIDGES)
+        }
+
+        val bridges = safeBridges(obj.get("bridges"))
+        val subscriptions = obj.get("bridgeSubscriptions")
+            ?.takeIf { it.isJsonArray }
+            ?.asJsonArray
+            ?.mapNotNull { item ->
+                val subObj = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val rawUrl = subObj.get("url")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString ?: return@mapNotNull null
+                val normUrl = runCatching { normalizeSubscriptionUrl(rawUrl) }.getOrNull() ?: return@mapNotNull null
+                TorBridgeSubscription(normUrl, safeBridges(subObj.get("bridges")).take(MAX_BRIDGES))
+            }
+            ?.distinctBy { it.url }
+            ?.take(MAX_SUBSCRIPTIONS)
+            ?: emptyList()
+
+        val manual = obj.get("manualBridgeEntries")?.takeIf { it.isJsonArray }?.let(::safeBridges)
+        val allBridges = (bridges + subscriptions.flatMap { it.bridges }).distinct().take(MAX_SAVED_BRIDGES)
+        val favorites = safeBridges(obj.get("favoriteBridges")).filter { it in allBridges }
+        val rawTransport = str("bridgeTransport", defaults.bridgeTransport)
+        val safeTransport = rawTransport.takeIf { it in setOf("auto", "vanilla", "webtunnel", "obfs4", "snowflake", "meek_lite") } ?: "auto"
+        val safeSni = runCatching { validateCustomSni(str("customBridgeSni", defaults.customBridgeSni)) }.getOrDefault("")
+
+        val parsed = TorSettings(
+            enabled = bool("enabled", defaults.enabled),
+            useBridges = bool("useBridges", defaults.useBridges) && allBridges.isNotEmpty(),
+            bridges = allBridges,
+            entryNodes = runCatching { validateNodes(str("entryNodes", defaults.entryNodes)) }.getOrDefault(""),
+            exitNodes = runCatching { validateNodes(str("exitNodes", defaults.exitNodes)) }.getOrDefault(""),
+            excludeNodes = runCatching { validateNodes(str("excludeNodes", defaults.excludeNodes)) }.getOrDefault(""),
+            strictNodes = bool("strictNodes", defaults.strictNodes),
+            subscriptionUrl = str("subscriptionUrl", defaults.subscriptionUrl),
+            autoUpdate = bool("autoUpdate", defaults.autoUpdate),
+            lastUpdatedAt = long("lastUpdatedAt", defaults.lastUpdatedAt),
+            selectedBridge = str("selectedBridge", defaults.selectedBridge),
+            bridgeTransport = safeTransport,
+            lastImportSkipped = int("lastImportSkipped", defaults.lastImportSkipped).coerceAtLeast(0),
+            optimisticData = bool("optimisticData", defaults.optimisticData),
+            autoSelectFastestBridge = bool("autoSelectFastestBridge", defaults.autoSelectFastestBridge),
+            circuitBuildTimeout = int("circuitBuildTimeout", defaults.circuitBuildTimeout).coerceIn(10, 60),
+            maxCircuitDirtiness = int("maxCircuitDirtiness", defaults.maxCircuitDirtiness).coerceIn(60, 600),
+            customBridgeSni = safeSni,
+            bridgeSelectionMetric = TorBridgeMetric.fromId(str("bridgeSelectionMetric", defaults.bridgeSelectionMetric)).id,
+            bridgeSubscriptions = subscriptions,
+            manualBridgeEntries = manual,
+            favoriteBridges = favorites,
+            defaultBridgeSubscriptionInitialized = bool("defaultBridgeSubscriptionInitialized", defaults.defaultBridgeSubscriptionInitialized),
+            directOnly = bool("directOnly", defaults.directOnly),
+            confluxEnabled = bool("confluxEnabled", defaults.confluxEnabled),
+            confluxUx = normalizeConfluxUx(str("confluxUx", defaults.confluxUx)),
+            learnCircuitBuildTimeout = bool("learnCircuitBuildTimeout", defaults.learnCircuitBuildTimeout),
+            enforceDistinctSubnets = bool("enforceDistinctSubnets", defaults.enforceDistinctSubnets),
+            isolateDestAddr = bool("isolateDestAddr", defaults.isolateDestAddr),
+            allowIpv6 = bool("allowIpv6", defaults.allowIpv6),
+            dormantClientTimeoutMinutes = int("dormantClientTimeoutMinutes", defaults.dormantClientTimeoutMinutes).coerceIn(0, 120),
+            snowflakeBrokerUrl = str("snowflakeBrokerUrl", defaults.snowflakeBrokerUrl).trim(),
+            snowflakeFrontDomains = str("snowflakeFrontDomains", defaults.snowflakeFrontDomains).trim(),
+            snowflakeAmpCacheUrl = str("snowflakeAmpCacheUrl", defaults.snowflakeAmpCacheUrl).trim(),
+            snowflakeIceServers = str("snowflakeIceServers", defaults.snowflakeIceServers).trim(),
+            snowflakeMaxPeers = int("snowflakeMaxPeers", defaults.snowflakeMaxPeers).coerceIn(0, 16)
+        )
+        return validate(parsed)
     }
 
     fun parse(input: String): TorImport {
@@ -272,34 +399,97 @@ object TorConfigParser {
         return TorImport(bridges.distinct(), entry, exit, exclude, use, strict)
     }
 
-    fun buildTorrc(settings: TorSettings, transports: Map<String, Int>, socksUnixPath: String? = null): String {
+    fun buildTorrc(
+        settings: TorSettings,
+        transports: Map<String, Int>,
+        socksUnixPath: String? = null,
+        upstreamSocks: ChainFrontOutbound.LocalSocks? = null,
+        dnsPort: Int? = null,
+        geoipPath: String? = null,
+        geoip6Path: String? = null
+    ): String {
         val safe = validate(settings)
-        val unixSocket = socksUnixPath?.trim()?.takeIf { it.isNotEmpty() }
-        if (unixSocket != null) {
-            require(unixSocket.startsWith("/") && unixSocket.none { it.isISOControl() || it == '"' || it.isWhitespace() }) {
-                "Invalid Tor Unix socket path"
+        fun validateSafeFilePath(path: String?, label: String): String? {
+            val trimmed = path?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            require(trimmed.startsWith("/") && trimmed.none { it.isISOControl() || it == '"' || it.isWhitespace() }) {
+                "Invalid Tor $label path"
             }
+            return trimmed
         }
+        val unixSocket = validateSafeFilePath(socksUnixPath, "Unix socket")
+        val safeGeoip = validateSafeFilePath(geoipPath, "GeoIP")
+        val safeGeoip6 = validateSafeFilePath(geoip6Path, "GeoIPv6")
+        val cleanUpstream = upstreamSocks?.let { proxy ->
+            val host = proxy.host.trim()
+            require(host.isNotEmpty() && host.none { it.isISOControl() || it.isWhitespace() || it == '"' }) {
+                "Invalid Tor upstream SOCKS5 host"
+            }
+            require(proxy.username.none { it.isISOControl() || it == '\r' || it == '\n' } &&
+                proxy.password.none { it.isISOControl() || it == '\r' || it == '\n' }) {
+                "Invalid Tor upstream SOCKS5 credentials"
+            }
+            proxy.copy(host = host)
+        }
+        val hasExternalTransport = safe.useBridges && safe.bridges.any { it.substringBefore(' ') in supportedTransports }
+        val hasSnowflake = safe.useBridges && safe.bridges.any { torBridgeTransport(it) == "snowflake" }
+        val effectiveBuildTimeout = if (hasSnowflake) {
+            maxOf(safe.circuitBuildTimeout.coerceIn(10, 60), 35)
+        } else {
+            safe.circuitBuildTimeout.coerceIn(10, 60)
+        }
+        val socksFlags = buildString {
+            append("IsolateSOCKSAuth")
+            if (safe.isolateDestAddr) append(" IsolateDestAddr")
+        }
+        // Tor rejects combining Socks5Proxy with external `ClientTransportPlugin <name> socks5 ...`.
+        val effectiveUpstream = if (hasExternalTransport) null else cleanUpstream
         return buildString {
             appendLine("ClientOnly 1")
             if (unixSocket != null) {
-                appendLine("SocksPort unix:$unixSocket IsolateSOCKSAuth")
+                appendLine("SocksPort unix:$unixSocket $socksFlags")
             } else {
-                appendLine("SocksPort 127.0.0.1:auto IsolateSOCKSAuth")
+                appendLine("SocksPort 127.0.0.1:auto $socksFlags")
+            }
+            if (dnsPort != null) {
+                require(dnsPort == 0 || dnsPort in 1..65535) { "Invalid Tor DNSPort" }
+                appendLine("DNSPort 127.0.0.1:${if (dnsPort == 0) "auto" else dnsPort}")
+            }
+            if (effectiveUpstream != null) {
+                val formattedHost = if (effectiveUpstream.host.contains(':') && !effectiveUpstream.host.startsWith("[")) {
+                    "[${effectiveUpstream.host}]"
+                } else {
+                    effectiveUpstream.host
+                }
+                appendLine("Socks5Proxy $formattedHost:${effectiveUpstream.port}")
+                if (effectiveUpstream.username.isNotEmpty()) {
+                    appendLine("Socks5ProxyUsername ${effectiveUpstream.username}")
+                }
+                if (effectiveUpstream.password.isNotEmpty()) {
+                    appendLine("Socks5ProxyPassword ${effectiveUpstream.password}")
+                }
             }
             appendLine("HTTPTunnelPort 0")
             appendLine("SafeLogging 1")
             appendLine("AvoidDiskWrites 1")
             appendLine("OptimisticData ${if (safe.optimisticData) 1 else 0}")
+            appendLine("ConfluxEnabled ${if (safe.confluxEnabled) 1 else 0}")
+            if (safe.confluxEnabled) {
+                appendLine("ConfluxClientUX ${safe.confluxUx}")
+            }
             appendLine("NumEntryGuards 4")
             appendLine("NumDirectoryGuards 3")
-            appendLine("LearnCircuitBuildTimeout 0")
-            appendLine("CircuitBuildTimeout ${safe.circuitBuildTimeout.coerceIn(10, 60)}")
+            appendLine("LearnCircuitBuildTimeout ${if (safe.learnCircuitBuildTimeout) 1 else 0}")
+            appendLine("CircuitBuildTimeout $effectiveBuildTimeout")
             appendLine("MaxCircuitDirtiness ${safe.maxCircuitDirtiness.coerceIn(60, 600)}")
             appendLine("KeepalivePeriod 60")
             appendLine("ConnectionPadding 1")
             appendLine("ReducedConnectionPadding 1")
-            appendLine("EnforceDistinctSubnets 0")
+            appendLine("EnforceDistinctSubnets ${if (safe.enforceDistinctSubnets) 1 else 0}")
+            if (safe.dormantClientTimeoutMinutes > 0) {
+                appendLine("DormantClientTimeout ${safe.dormantClientTimeoutMinutes} minutes")
+            }
+            if (safeGeoip != null) appendLine("GeoIPFile $safeGeoip")
+            if (safeGeoip6 != null) appendLine("GeoIPv6File $safeGeoip6")
             appendLine("UseBridges ${if (safe.useBridges) 1 else 0}")
             if (safe.useBridges) {
                 safe.bridges.map { it.substringBefore(' ') }.filter { it in supportedTransports }.distinct().forEach { transport ->

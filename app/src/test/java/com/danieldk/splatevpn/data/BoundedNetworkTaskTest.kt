@@ -41,20 +41,25 @@ class BoundedNetworkTaskTest {
 
     @Test fun hungTaskDoesNotBlockConcurrentProbes() = runBlocking {
         val latch = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
         val hungJob = launch(Dispatchers.IO) {
-            BoundedNetworkTask.run(200) {
+            BoundedNetworkTask.run(10_000) {
                 latch.countDown()
-                Thread.sleep(3000)
+                release.await()
                 "hung"
             }
         }
-        assertTrue(latch.await(1, java.util.concurrent.TimeUnit.SECONDS))
-        val normalResult = withTimeout(1000) {
-            BoundedNetworkTask.run(500) {
-                "active"
+        try {
+            assertTrue("The fixture must enter the worker before checking concurrency",
+                latch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val normalResult = withTimeout(5000) {
+                BoundedNetworkTask.run(3000) { "active" }
             }
+            assertEquals("active", normalResult)
+            assertTrue("The first probe must still be blocked", hungJob.isActive)
+        } finally {
+            release.countDown()
+            hungJob.cancelAndJoin()
         }
-        assertEquals("active", normalResult)
-        hungJob.join()
     }
 }

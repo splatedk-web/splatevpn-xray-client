@@ -16,7 +16,8 @@ internal object BackupValidation {
         }
         require(obj["settings"]?.isJsonObject == true) { "Invalid backup settings" }
         obj["settings"].asJsonObject.entrySet().forEach { (key, value) ->
-            require(value.isJsonPrimitive) { "Invalid setting: $key" }
+            require(value.isJsonPrimitive || key == "balancer_goals" && value.isJsonArray &&
+                value.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString }) { "Invalid setting: $key" }
         }
         val rawData = Gson().fromJson(obj, BackupManager.BackupData::class.java)
         require(rawData.servers.size <= 20_000 && rawData.subscriptions.size <= 1_000) { "Too many backup entries" }
@@ -25,13 +26,19 @@ internal object BackupValidation {
 
         val rawSubsJson = obj["subscriptions"].asJsonArray
         val subsWithDefaults = rawData.subscriptions.mapIndexed { index, sub ->
-            val subJson = rawSubsJson.get(index)?.asJsonObject
-            val retainWorking = if (subJson?.has("retainWorkingNodes") == true) sub.retainWorkingNodes else true
+            val subJson = rawSubsJson.get(index)?.takeIf { it.isJsonObject }?.asJsonObject
+            require(
+                subJson != null &&
+                    !sub.id.isNullOrBlank() &&
+                    !sub.name.isNullOrBlank() &&
+                    subJson["url"]?.let { it.isJsonPrimitive && it.asJsonPrimitive.isString } == true
+            ) { "Invalid subscription entry" }
+            val retainWorking = if (subJson.has("retainWorkingNodes")) sub.retainWorkingNodes else true
             val count = rawData.servers.count { it.subId == sub.id && it.isRetained }
             sub.copy(
                 retainWorkingNodes = retainWorking,
-                autoUpdate = if (subJson?.has("autoUpdate") == true) sub.autoUpdate else true,
-                enabled = if (subJson?.has("enabled") == true) sub.enabled else true,
+                autoUpdate = if (subJson.has("autoUpdate")) sub.autoUpdate else true,
+                enabled = if (subJson.has("enabled")) sub.enabled else true,
                 lastError = sub.lastError.orEmpty(),
                 retainedNodeCount = count,
                 importedRulesJson = sub.importedRulesJson ?: "",
@@ -41,7 +48,6 @@ internal object BackupValidation {
         }
 
         subsWithDefaults.forEach { sub ->
-            require(!sub.id.isNullOrBlank() && !sub.name.isNullOrBlank() && sub.url != null) { "Invalid subscription entry" }
             if (sub.useSubscriptionRules) {
                 require(sub.importedRulesSkipped == 0) { "Partially imported rules cannot be enabled" }
                 require(!sub.importedRulesJson.isNullOrBlank() && sub.importedRulesJson != "[]") { "Empty rules cannot be enabled" }
@@ -86,6 +92,10 @@ internal object BackupValidation {
                 require(value is String) { "Invalid HWID preferences" }
                 SubscriptionHwidPreferences.decode(value)
             }
+            if (key == "subscription_hwid_profiles_v1") {
+                require(value is String) { "Invalid HWID device profiles" }
+                SubscriptionHwidPreferences.decodeProfiles(value)
+            }
             if (key == "subscription_ua_overrides_v1") {
                 require(value is String) { "Invalid subscription user agents" }
                 SubscriptionUserAgent.decodeOverrides(value)
@@ -94,8 +104,18 @@ internal object BackupValidation {
             if (key == "last_sub_update_time") {
                 require((value as? String)?.toLongOrNull()?.let { it >= 0L } == true) { "Invalid last update time" }
             }
+            if (key == "balancer_mode") require(value in BalancerMode.entries.map { it.name }) { "Invalid balancer mode" }
+            if (key == "balancer_health_seconds") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 2.0..60.0 } == true) { "Invalid balancer health interval" }
+            if (key == "balancer_failures") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 2.0..5.0 } == true) { "Invalid balancer failure confirmations" }
+            if (key == "balancer_optimization_minutes") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 5.0..60.0 } == true) { "Invalid balancer optimization interval" }
+            if (key == "balancer_cooldown_seconds") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 60.0..1800.0 } == true) { "Invalid balancer cooldown" }
+            if (key == "balancer_improvement_percent") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 30.0..80.0 } == true) { "Invalid balancer improvement percent" }
             if (key == "balancer_metric") require(value in BalancerMetric.entries.map { it.name }) { "Invalid balancer metric" }
             if (key == "balancer_goal") require(value in BalancerGoal.entries.map { it.name }) { "Invalid balancer goal" }
+            if (key == "balancer_goals") require(value is Collection<*> &&
+                value.all { it in BalancerGoal.entries.map { goal -> goal.name } }) { "Invalid balancer goals" }
+            if (key == "balancer_preferred_country") require(value is String &&
+                (value.isEmpty() || ExitCountry.normalize(value) == value)) { "Invalid preferred country" }
             if (key == "balancer_speed_budget_mib") require(value.toString().toDoubleOrNull()?.let { it.isFinite() && it in 16.0..256.0 } == true) { "Invalid probe budget" }
             if (key in booleans || key in NotificationPreferences.keys) {
                 require(value is Boolean || value == 0.0 || value == 1.0 || value == "true" || value == "false") { "Invalid boolean: $key" }
@@ -109,6 +129,10 @@ internal object BackupValidation {
             if (key == "mux_concurrency") require((value as? Number)?.toDouble() in setOf(4.0, 8.0, 16.0, 32.0)) { "Invalid Mux concurrency" }
             if (key == "app_language") require(value in SettingsManager.APP_LANGUAGES) { "Invalid language" }
         }
-        return data
+        val retiredIds = retiredWtpnIds(data.subscriptions)
+        return data.copy(
+            subscriptions = data.subscriptions.filterNot { it.id in retiredIds },
+            servers = data.servers.filterNot { it.subId in retiredIds }
+        )
     }
 }

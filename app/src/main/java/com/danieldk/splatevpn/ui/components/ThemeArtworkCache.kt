@@ -35,7 +35,7 @@ internal fun rememberThemeBitmap(resource: Int, preview: Boolean): State<ImageBi
                     options.inSampleSize *= 2
                 }
             }
-            BitmapFactory.decodeResource(resources, resource, options).asImageBitmap().also {
+            BitmapFactory.decodeResource(resources, resource, options)?.asImageBitmap()?.also {
                 themeBitmaps.put(key, it)
             }
         }

@@ -18,11 +18,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.danieldk.splatevpn.data.AdvancedRouteRule
 import com.danieldk.splatevpn.data.AdvancedRoutingRules
 import com.danieldk.splatevpn.data.ServerNode
@@ -67,10 +72,15 @@ internal fun AdvancedRoutingCard(viewModel: MainViewModel) {
         scope.launch { busy = true; try { error = block().exceptionOrNull()?.localizedMessage } finally { busy = false } }
     }
     Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(strings.localized("Составные правила · AND / OR", "Combined rules · AND / OR"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Text(strings.localized("AND — совпадают все заполненные поля. OR — любое из них. Строки в одном поле — варианты. Применяется первое подходящее правило.", "AND requires all filled fields to match; OR requires any one. Lines within a field are alternatives. The first matching rule applies."), color = colors.textSecondary)
-        Text(strings.localized("Условия: приложения, домены, IP, порты и протоколы. Для приложений нужен Android 10+ и включение в VPN в разделе «Приложения».", "Match apps, domains, IPs, ports and protocols. App conditions need Android 10+ and inclusion in VPN on the Apps screen."), style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
-        if (tor.enabled) Text(strings.localized("Правила сохраняются, но в режиме Tor не применяются.", "Rules are saved but do not apply in Tor mode."), color = colors.accentAmber)
+        SplateCardHeader(
+            icon = Icons.Default.Tune,
+            title = strings.localized("Свои правила маршрутизации", "Custom routing rules"),
+            subtitle = strings.localized(
+                "Направьте нужные приложения или сайты через VPN, напрямую или в блок",
+                "Route specific apps or websites through VPN, direct connection, or block"
+            )
+        )
+        if (tor.enabled) Text(strings.localized("Правила сохраняются, но в режиме Tor не применяются.", "Rules are saved but do not apply in Tor mode."), color = colors.accentAmber, fontSize = 12.sp)
         rules.forEachIndexed { index, rule ->
             Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -82,14 +92,15 @@ internal fun AdvancedRoutingCard(viewModel: MainViewModel) {
                             "direct" -> strings.localized("Напрямую", "Direct")
                             else -> strings.localized("Блок", "Block")
                         }
-                        Text(rule.operation.uppercase() + " → " + destination, style = MaterialTheme.typography.bodySmall, color = colors.accentCyan)
+                        val opLabel = if (rule.operation.equals("or", true)) strings.localized("Любое", "Any") else strings.localized("Все", "All")
+                        Text("$opLabel → $destination", style = MaterialTheme.typography.bodySmall, color = colors.accentCyan)
                     }
                     Switch(rule.enabled, { value -> action { viewModel.saveAdvancedRoute(rule.copy(enabled = value)) } }, enabled = !busy)
                 }
                 Text(listOfNotNull(
                     rule.packages.takeIf { it.isNotEmpty() }?.let { strings.localized("Приложения: ", "Apps: ") + it.joinToString() },
-                    rule.suffixes.takeIf { it.isNotEmpty() }?.let { strings.localized("Суффиксы: ", "Suffixes: ") + it.joinToString() },
-                    rule.domains.takeIf { it.isNotEmpty() }?.let { strings.localized("Домены: ", "Domains: ") + it.joinToString() },
+                    rule.suffixes.takeIf { it.isNotEmpty() }?.let { strings.localized("Сайты: ", "Sites: ") + it.joinToString() },
+                    rule.domains.takeIf { it.isNotEmpty() }?.let { strings.localized("Точные домены: ", "Exact domains: ") + it.joinToString() },
                     rule.keywords.takeIf { it.isNotEmpty() }?.let { strings.localized("Слова: ", "Keywords: ") + it.joinToString() },
                     rule.ips.takeIf { it.isNotEmpty() }?.let { "IP: " + it.joinToString() },
                     rule.ports.takeIf { it.isNotEmpty() }?.let { strings.localized("Порты: ", "Ports: ") + it },
@@ -103,8 +114,12 @@ internal fun AdvancedRoutingCard(viewModel: MainViewModel) {
                 }
             }
         }
-        Button(onClick = { editor = AdvancedRouteRule(UUID.randomUUID().toString(), "") }, enabled = !busy && rules.size < AdvancedRoutingRules.MAX_RULES) { Text(strings.localized("Добавить составное правило", "Add advanced rule")) }
-        Text(strings.localized("Сначала применяются пользовательские исключения и системные DNS-правила. Составные правила — перед правилами подписок и региона.", "Custom exceptions and essential DNS rules run first. Combined rules run before subscription and region rules."), style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
+        Button(
+            onClick = { editor = AdvancedRouteRule(UUID.randomUUID().toString(), "") },
+            enabled = !busy && rules.size < AdvancedRoutingRules.MAX_RULES,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(strings.localized("Добавить правило", "Add rule")) }
+        Text(strings.localized("Правила проверяются сверху вниз раньше правил подписок и региона.", "Rules are checked top-to-bottom before subscription and region rules."), style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
         decoded.exceptionOrNull()?.let {
             Text(strings.localized("Сохранённые правила повреждены. До исправления VPN не будет применять непроверенный набор.", "Saved rules are invalid. The VPN will not use an unvalidated set."), color = colors.accentCrimson)
             TextButton(onClick = { action { viewModel.resetAdvancedRoutes() } }, enabled = !busy) { Text(strings.localized("Очистить повреждённые правила", "Clear invalid rules")) }
@@ -139,7 +154,13 @@ private fun AdvancedRouteEditor(
     var ports by remember(original) { mutableStateOf(original.ports) }
     var networks by remember(original) { mutableStateOf(original.networks) }
     var protocols by remember(original) { mutableStateOf(original.protocols.joinToString("\n")) }
-    var more by remember { mutableStateOf(false) }
+    var more by remember(original) {
+        mutableStateOf(
+            original.domains.isNotEmpty() || original.keywords.isNotEmpty() ||
+                original.ips.isNotEmpty() || original.ports.isNotBlank() ||
+                original.networks.isNotEmpty() || original.protocols.isNotEmpty()
+        )
+    }
     var enableDetection by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -156,7 +177,7 @@ private fun AdvancedRouteEditor(
 
     fun lines(value: String) = value.split(Regex("[\r\n,;]+")).map(String::trim).filter(String::isNotEmpty)
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(strings.localized("Составное правило", "Combined rule")) },
+        title = { Text(strings.localized("Правило маршрутизации", "Routing rule")) },
         text = { Column(Modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             error?.let { err ->
                 Surface(
@@ -173,23 +194,28 @@ private fun AdvancedRouteEditor(
                     )
                 }
             }
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(64); error = null },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(strings.localized("Название", "Name")) },
-                placeholder = { Text(strings.localized("Автоматически при сохранении", "Auto-generated if empty")) },
-                singleLine = true,
-                enabled = !busy
+            Text(
+                strings.localized("Куда направить трафик?", "Where should matching traffic go?"),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf("and", "or").forEach { mode ->
-                FilterChip(operation == mode, { operation = mode }, label = { Text(mode.uppercase()) }, enabled = !busy)
-            } }
-            Text(if (operation == "and") strings.localized("Должны совпасть все заполненные разделы.", "All filled sections must match.") else strings.localized("Достаточно любого заполненного раздела.", "Any filled section can match."), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("proxy", "direct", "block").forEach { mode ->
-                FilterChip(outbound == mode, { outbound = mode }, label = { Text(when (mode) {
-                    "proxy" -> "VPN"; "direct" -> strings.localized("Напрямую", "Direct"); else -> strings.localized("Блок", "Block")
-                }) }, enabled = !busy)
+                FilterChip(
+                    selected = outbound == mode,
+                    onClick = { outbound = mode },
+                    label = {
+                        Text(
+                            text = when (mode) {
+                                "proxy" -> "VPN"
+                                "direct" -> strings.localized("Напрямую", "Direct")
+                                else -> strings.localized("Блок", "Block")
+                            },
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    enabled = !busy
+                )
             } }
             if (outbound == "proxy") {
                 val selectedServer = allServers.firstOrNull { it.id == targetServerId }
@@ -229,30 +255,125 @@ private fun AdvancedRouteEditor(
                     }
                 }
             } else if (outbound == "direct") {
-                Text(strings.localized("Совпавший трафик пойдёт напрямую, вне VPN-сервера.", "Matching traffic goes directly, outside the VPN server."), color = colors.accentAmber)
+                Text(strings.localized("Трафик пойдёт напрямую, минуя VPN.", "Traffic goes directly without VPN."), color = colors.accentAmber, fontSize = 12.sp)
             }
-            OutlinedTextField(packages, { packages = it.take(20000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-                label = { Text(strings.localized("Пакеты приложений", "App package IDs")) },
-                placeholder = { Text("org.example.app") }, enabled = !busy)
-            TextButton(onClick = { packagePicker = true }, enabled = !busy && Build.VERSION.SDK_INT >= 29) {
-                Text(strings.localized("Выбрать установленные приложения", "Choose installed apps"))
+
+            // Simple sites input (matches domain + subdomains)
+            OutlinedTextField(
+                value = suffixes,
+                onValueChange = { suffixes = it.take(20000); error = null },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 4,
+                label = { Text(strings.localized("Сайты (по одному в строке)", "Websites (one per line)")) },
+                placeholder = { Text("youtube.com\nopenai.com") },
+                enabled = !busy
+            )
+
+            // Simple app picker button + summary
+            val selectedPkgList = remember(packages) { lines(packages) }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !busy && Build.VERSION.SDK_INT >= 29) { packagePicker = true },
+                color = colors.surfaceElevated,
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Apps, null, tint = colors.accentCyan, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = if (selectedPkgList.isEmpty()) {
+                                strings.localized("Выбрать приложения (необязательно)", "Choose apps (optional)")
+                            } else {
+                                strings.localized("Приложения: выбрано ${selectedPkgList.size}", "Apps: ${selectedPkgList.size} selected")
+                            },
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (selectedPkgList.isNotEmpty()) {
+                            Text(
+                                text = selectedPkgList.take(3).joinToString(", ") + if (selectedPkgList.size > 3) "…" else "",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(Icons.Default.ExpandMore, null, tint = colors.textSecondary)
+                }
             }
-            Text(strings.localized("Один ID пакета на строку, с учётом регистра. Отсутствующие приложения сохраняются. Приложения с общим UID не поддерживаются.", "One package ID per line, case-sensitive. Uninstalled apps stay in the rule. Shared-UID apps are unsupported."),
-                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-            if (Build.VERSION.SDK_INT < 29) Text(strings.localized("Для условий по приложениям требуется Android 10 или новее.",
-                "App conditions require Android 10 or later."), color = colors.accentAmber)
-            OutlinedTextField(suffixes, { suffixes = it.take(20000); error = null }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 5,
-                label = { Text(strings.localized("Суффиксы доменов", "Domain suffixes")) }, enabled = !busy)
-            Text(strings.localized("Один домен на строку. Включает сам домен и поддомены. Точка в начале необязательна.", "One domain per line. Matches the domain and its subdomains. A leading dot is optional."), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-            OutlinedTextField(domains, { domains = it.take(20000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
-                label = { Text(strings.localized("Точные домены", "Exact domains")) }, enabled = !busy)
-            OutlinedTextField(keywords, { keywords = it.take(12000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
-                label = { Text(strings.localized("Ключевые слова домена", "Domain keywords")) }, enabled = !busy)
-            Text(strings.localized("Несколько строк внутри поля означают «или». Пустые поля не участвуют в сопоставлении.",
-                "Multiple lines within a field mean OR. Empty fields are ignored."), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-            TextButton(onClick = { more = !more }) { Text(strings.localized("IP, порты и протоколы", "IP, ports and protocols")) }
+            if (Build.VERSION.SDK_INT < 29) Text(strings.localized("Условия по приложениям работают на Android 10 и новее.",
+                "App conditions require Android 10 or later."), color = colors.accentAmber, fontSize = 11.5.sp)
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(64); error = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(strings.localized("Название правила (необязательно)", "Rule name (optional)")) },
+                placeholder = { Text(strings.localized("Подставится само", "Auto-generated if empty")) },
+                singleLine = true,
+                enabled = !busy
+            )
+
+            // Collapsible advanced section for power users
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { more = !more },
+                color = colors.surfaceElevated.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.localized("Расширенные условия (И/ИЛИ, IP, порты, пакеты)", "Advanced (AND/OR, IP, ports, exact domains)"),
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (more) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             if (more) {
-                OutlinedTextField(ips, { ips = it.take(12000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, label = { Text("IP / CIDR") }, enabled = !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = operation == "and",
+                        onClick = { operation = "and" },
+                        label = { Text(strings.localized("Все условия (И)", "Match all (AND)")) },
+                        enabled = !busy
+                    )
+                    FilterChip(
+                        selected = operation == "or",
+                        onClick = { operation = "or" },
+                        label = { Text(strings.localized("Любое (ИЛИ)", "Match any (OR)")) },
+                        enabled = !busy
+                    )
+                }
+                OutlinedTextField(packages, { packages = it.take(20000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
+                    label = { Text(strings.localized("ID пакетов вручную", "App package IDs")) },
+                    placeholder = { Text("org.example.app") }, enabled = !busy)
+                OutlinedTextField(domains, { domains = it.take(20000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                    label = { Text(strings.localized("Точные домены (без поддоменов)", "Exact domains")) }, enabled = !busy)
+                OutlinedTextField(keywords, { keywords = it.take(12000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                    label = { Text(strings.localized("Ключевые слова в адресе", "Domain keywords")) }, enabled = !busy)
+                OutlinedTextField(ips, { ips = it.take(12000); error = null }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 3, label = { Text("IP / CIDR") }, enabled = !busy)
                 OutlinedTextField(ports, { ports = it.take(4096); error = null }, Modifier.fillMaxWidth(), label = { Text(strings.localized("Порты: 443, 8000-8100", "Ports: 443,8000-8100")) }, enabled = !busy)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf("tcp", "udp").forEach { network ->
                     FilterChip(network in networks, { networks = if (network in networks) networks - network else networks + network }, label = { Text(network.uppercase()) }, enabled = !busy)
@@ -361,76 +482,45 @@ private fun ServerPickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.localized("Выбор сервера для правила", "Select server for rule")) },
+        title = {
+            SplateDialogHeader(
+                title = strings.localized("Выбор сервера для правила", "Select server for rule"),
+                icon = Icons.Default.Dns,
+                accent = colors.accentCyan,
+                onClose = onDismiss
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = SplateDialogFieldShape,
+                    colors = splateOutlinedTextFieldColors(),
                     label = { Text(strings.localized("Поиск сервера", "Search server")) }
                 )
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
-                        val isDefault = selectedId == null
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isDefault) colors.accentCyan.copy(alpha = 0.15f) else Color.Transparent)
-                                .clickable { onSelect(null); onDismiss() }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    strings.localized("Основной VPN (автовыбор)", "Default VPN (auto-selected)"),
-                                    color = if (isDefault) colors.accentCyan else colors.textPrimary,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    strings.localized("Использовать текущий подключённый узел", "Use current connected server"),
-                                    color = colors.textSecondary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            if (isDefault) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = colors.accentCyan)
-                            }
-                        }
+                        SplateDialogOptionRow(
+                            title = strings.localized("Основной VPN (автовыбор)", "Default VPN (auto-selected)"),
+                            subtitle = strings.localized("Использовать текущий подключённый узел", "Use current connected server"),
+                            icon = Icons.Default.Dns,
+                            accent = colors.accentCyan,
+                            selected = selectedId == null,
+                            onClick = { onSelect(null); onDismiss() }
+                        )
                     }
                     items(matching, key = { it.id }) { server ->
-                        val isSelected = selectedId == server.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) colors.accentCyan.copy(alpha = 0.15f) else Color.Transparent)
-                                .clickable { onSelect(server.id); onDismiss() }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    server.name,
-                                    color = if (isSelected) colors.accentCyan else colors.textPrimary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "${server.protocol.uppercase()} · ${server.address}",
-                                    color = colors.textSecondary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = colors.accentCyan)
-                            }
-                        }
+                        SplateDialogOptionRow(
+                            title = server.name,
+                            subtitle = "${server.protocol.uppercase()} · ${server.address}",
+                            icon = Icons.Default.Dns,
+                            accent = colors.accentCyan,
+                            selected = selectedId == server.id,
+                            onClick = { onSelect(server.id); onDismiss() }
+                        )
                     }
                 }
             }
@@ -455,13 +545,27 @@ private fun AdvancedPackagePicker(initialPackages: Set<String>, apps: List<AppIt
         else if (selected.size < AdvancedRoutingRules.MAX_VALUES) selected + packageName else selected
     }
     AlertDialog(onDismissRequest = onDismiss,
-        title = { Text(strings.localized("Приложения для правила", "Apps for this rule")) },
+        title = {
+            SplateDialogHeader(
+                title = strings.localized("Приложения для правила", "Apps for this rule"),
+                subtitle = String.format(strings.localized("Выбрано: %d / %d", "Selected: %d / %d"), selected.size, AdvancedRoutingRules.MAX_VALUES),
+                icon = Icons.Default.Apps,
+                accent = colors.accentCyan,
+                onClose = onDismiss
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(strings.localized("Название или пакет", "Name or package ID")) })
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(String.format(strings.localized("Выбрано: %d / %d", "Selected: %d / %d"), selected.size, AdvancedRoutingRules.MAX_VALUES), Modifier.weight(1f), color = colors.textSecondary)
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = SplateDialogFieldShape,
+                    colors = splateOutlinedTextFieldColors(),
+                    label = { Text(strings.localized("Название или пакет", "Name or package ID")) }
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onRefresh, enabled = !loading) { Text(strings.refresh) }
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

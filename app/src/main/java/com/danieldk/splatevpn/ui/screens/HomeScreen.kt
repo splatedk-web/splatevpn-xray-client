@@ -17,22 +17,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -51,12 +53,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danieldk.splatevpn.ui.MainViewModel
 import com.danieldk.splatevpn.data.UpdateDownloadState
+import com.danieldk.splatevpn.data.sourceLabelForBridge
+import com.danieldk.splatevpn.data.transportSummary
 import com.danieldk.splatevpn.ui.components.glassmorphism
 import com.danieldk.splatevpn.ui.components.liquidGlass
 import com.danieldk.splatevpn.ui.components.tactileClickable
 import com.danieldk.splatevpn.ui.theme.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -69,7 +76,6 @@ fun HomeScreen(
     val uiMode by viewModel.uiMode.collectAsState()
     val isSimpleMode = uiMode.isSimple
     val vpnState by viewModel.vpnState.collectAsState()
-    val vpnStatusMessage by viewModel.vpnStatusMessage.collectAsState()
     val savedServer by viewModel.selectedServer.collectAsState()
     val subscriptions by viewModel.allSubscriptions.collectAsState()
     val disabledIds by viewModel.disabledServerIds.collectAsState()
@@ -83,21 +89,57 @@ fun HomeScreen(
     } == true
     val torSettings by viewModel.torSettings.collectAsState()
     val torRuntime by viewModel.torState.collectAsState()
+    val chainProxy by viewModel.chainProxyConfig.collectAsState()
+    val torRtt by viewModel.torRttMs.collectAsState()
+    val liveRtt by viewModel.rttMs.collectAsState()
+    val activeMode by viewModel.activeConnectionMode.collectAsState()
     val torMode = torSettings.enabled
-    val selectedServer = if (torMode) com.danieldk.splatevpn.data.ServerNode(
-        id = "splate-tor", name = "Tor", protocol = "tor", network = "Tor", address = "", port = 0
-    ) else proxyServer
+    val antiDpiMode = activeMode == MainViewModel.ServerConnectionMode.ANTI_DPI
+    val torSyntheticNode = remember {
+        com.danieldk.splatevpn.data.ServerNode(
+            id = "splate-tor", name = "Tor", protocol = "tor", network = "Tor", address = "", port = 0
+        )
+    }
+    val antiDpiSyntheticNode = remember {
+        com.danieldk.splatevpn.data.ServerNode(
+            id = "splate-antidpi", name = "Anti-DPI", protocol = "antidpi", network = "Local", address = "", port = 0
+        )
+    }
+    val selectedServer = when {
+        torMode -> torSyntheticNode
+        antiDpiMode -> antiDpiSyntheticNode
+        else -> proxyServer
+    }
+    val displayedPing = when {
+        torMode || chainProxy.isVpnOverTorActive -> if (isConnected) torRtt else -1L
+        isConnected -> if (liveRtt > 0L) liveRtt else (selectedServer?.ping ?: -1L)
+        else -> selectedServer?.ping ?: -1L
+    }
     val isAutoSelect by viewModel.isAutoSelect.collectAsState()
+    val routingRegion by viewModel.routingRegion.collectAsState()
     val isPinging by viewModel.isPinging.collectAsState()
-    val sessionStartTime by viewModel.sessionStartTime.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val colors = LocalAppThemeColors.current
     val strings = LocalAppStrings.current
 
     var showLogsDialog by remember { mutableStateOf(false) }
     var showQuickServers by remember { mutableStateOf(false) }
+    var showAddConfig by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    val pendingUpdateInfo by viewModel.updateInfo.collectAsState()
+    val openUpdateDialogRequested by viewModel.openUpdateDialogRequested.collectAsState()
+    LaunchedEffect(openUpdateDialogRequested, pendingUpdateInfo) {
+        if (openUpdateDialogRequested && pendingUpdateInfo != null) {
+            showUpdateDialog = true
+            viewModel.consumeOpenUpdateDialogRequest()
+        }
+    }
     var showConnectionsDialog by remember { mutableStateOf(false) }
+    var showSimpleTorBridges by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var modeSwitchBusy by remember { mutableStateOf(false) }
+    var modeSwitchError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val isConnecting = vpnState == com.danieldk.splatevpn.vpn.VpnState.SELECTING_SERVER ||
             vpnState == com.danieldk.splatevpn.vpn.VpnState.STARTING_CORE ||
@@ -105,25 +147,13 @@ fun HomeScreen(
             vpnState == com.danieldk.splatevpn.vpn.VpnState.HEALTH_CHECKING ||
             vpnState == com.danieldk.splatevpn.vpn.VpnState.RECONNECTING
 
-    val scrollState = rememberScrollState()
+    val customization = LocalUiCustomization.current
+    val homeLayout = customization.homeLayout
+    val twoPane = LocalMainWindowLayout.current == MainWindowLayout.TwoPane
+    var toolsExpanded by androidx.compose.runtime.saveable.rememberSaveable(twoPane) { mutableStateOf(twoPane) }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 20.dp,
-                    bottom = 20.dp + LocalBottomDockInset.current
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    HomePanels(
+        connection = {
             HomeTunnelHealthBanner(viewModel = viewModel)
             HomeUpdateBanner(viewModel = viewModel, onOpenDialog = { showUpdateDialog = true })
 
@@ -178,12 +208,61 @@ fun HomeScreen(
 
                 Spacer(Modifier.width(8.dp))
 
-                // Header actions: Auto in Simple mode, connections and journal in Pro mode.
+                // Header actions: Tor toggle + Auto/Bridges in Simple mode, connections and journal in Pro mode.
                 if (isSimpleMode) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val torAccent = colors.accentEmerald
+                        Row(
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("homeSimpleConnectionMode")
+                                .tactileClickable(targetScale = 0.92f) {
+                                    if (modeSwitchBusy) return@tactileClickable
+                                    modeSwitchBusy = true
+                                    modeSwitchError = null
+                                    scope.launch {
+                                        try {
+                                            modeSwitchError = viewModel.selectConnectionMode(!torMode).exceptionOrNull()?.message
+                                        } finally {
+                                            modeSwitchBusy = false
+                                        }
+                                    }
+                                }
+                                .liquidGlass(
+                                    cornerRadius = 12,
+                                    accentBorder = if (torMode) torAccent.copy(alpha = 0.65f) else null,
+                                    tint = if (torMode) torAccent.copy(alpha = 0.14f) else null,
+                                    innerSheen = true
+                                )
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (modeSwitchBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = if (torMode) torAccent else colors.accentCyan
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = strings.localized("Переключить Tor", "Toggle Tor"),
+                                    tint = if (torMode) torAccent else colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = "Tor",
+                                color = if (torMode) torAccent else colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
                         if (!torMode) {
                             val boltRotationState = if (isPinging && LocalUiPerformanceSettings.current.animationsEnabled) {
                                 val boltInfinite = rememberInfiniteTransition(label = "simple_bolt_anim")
@@ -202,17 +281,17 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                    .liquidGlass(
-                                        cornerRadius = 12,
-                                        accentBorder = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.60f) else null,
-                                        backgroundColor = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.12f) else null,
-                                        innerSheen = true
-                                    )
                                     .testTag("homeSimpleAutoToggle")
                                     .tactileClickable(targetScale = 0.92f) {
                                         if (isPinging) viewModel.cancelPingChecks() else viewModel.toggleAutoSelectServer()
                                     }
-                                    .padding(horizontal = 11.dp),
+                                    .liquidGlass(
+                                        cornerRadius = 12,
+                                        accentBorder = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.60f) else null,
+                                        tint = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.12f) else null,
+                                        innerSheen = true
+                                    )
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -233,8 +312,37 @@ fun HomeScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .liquidGlass(
+                                        cornerRadius = 12,
+                                        accentBorder = if (torSettings.useBridges) colors.accentCyan.copy(alpha = 0.55f) else null,
+                                        innerSheen = true
+                                    )
+                                    .testTag("homeSimpleTorBridges")
+                                    .tactileClickable(targetScale = 0.92f) {
+                                        showSimpleTorBridges = true
+                                    }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = null,
+                                    tint = if (torSettings.useBridges) colors.accentCyan else colors.textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = strings.localized("Мосты", "Bridges"),
+                                    color = if (torSettings.useBridges) colors.accentCyan else colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
-
                     }
                 } else {
                 Row(
@@ -266,126 +374,255 @@ fun HomeScreen(
 
             }
 
-            Spacer(modifier = Modifier.height(if (isSimpleMode) 12.dp else 24.dp))
-
-            // Status Badge & Live Timer (isolated recomposition scope)
-            if (!isSimpleMode) {
-                VpnStatusBadge(
-                    vpnState = vpnState,
-                    sessionStartTime = sessionStartTime,
-                    isConnected = isConnected,
-                    isConnecting = isConnecting,
-                    statusMessage = vpnStatusMessage
+            modeSwitchError?.let { errorText ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = errorText,
+                    color = colors.accentCrimson,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
+            if (homeLayout.showSessionTimer) {
+                Spacer(modifier = Modifier.height(if (isSimpleMode) 12.dp else 20.dp))
+                HomeConnectionStatus(viewModel, chainProxy, vpnState, onToggleConnect) {
+                    val sessionStartTime by viewModel.sessionStartTime.collectAsState()
+                    val sessionStartElapsedMs by viewModel.sessionStartElapsedMs.collectAsState()
+                    val vpnStatusMessage by viewModel.vpnStatusMessage.collectAsState()
+                    VpnStatusBadge(
+                        vpnState = vpnState, sessionStartTime = sessionStartTime,
+                        sessionStartElapsedMs = sessionStartElapsedMs,
+                        isConnected = isConnected, isConnecting = isConnecting, statusMessage = vpnStatusMessage,
+                        modifier = Modifier.testTag("homeVpnStatus")
+                    )
+                }
+            }
+
             AnimatedVisibility(
-                visible = isConnected && (torMode || !protectedWtpn),
+                visible = isConnected && !isSimpleMode && homeLayout.showEgressLocation,
                 enter = fadeIn(tween(250)) + expandVertically(tween(250)),
                 exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
             ) {
-                HomeEgressLocationSection(
-                    viewModel = viewModel,
-                    hideAddress = !torMode && protectedWtpn,
-                    isSimpleMode = isSimpleMode
-                )
+                HomeEgressLocationSection(viewModel = viewModel)
             }
 
             Spacer(modifier = Modifier.height(if (isSimpleMode) 10.dp else 20.dp))
 
-            // Central Cyber Power Core
-            CyberPowerCore(
-                isConnected = isConnected,
-                vpnState = vpnState,
-                onClick = onToggleConnect
-            )
-
-            if (isSimpleMode) com.danieldk.splatevpn.ui.components.HomeConnectionModeSelector(viewModel)
-
-            Spacer(modifier = Modifier.height(if (isSimpleMode) 12.dp else 16.dp))
-
-            // Active Server Node Card header (hidden in Simple mode to reduce clutter)
-            if (!isSimpleMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (selectedServer == null) strings.noServerSelected else strings.activeGateway,
-                    modifier = Modifier.weight(1f),
-                    color = colors.textTertiary,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
-                )
-
-                if (!torMode) {
-                // Auto-Select Action with tactile click and rotation
-                val boltRotation = if (isPinging && LocalUiPerformanceSettings.current.animationsEnabled) {
-                    val boltInfinite = rememberInfiniteTransition(label = "bolt_anim")
-                    val spin by boltInfinite.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(1000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "bolt_spin"
+            if (twoPane) Spacer(Modifier.weight(1f))
+            // Scale the entire control, including its touch bounds and animated rings.
+            val density = LocalDensity.current
+            val buttonDensity = if (twoPane) {
+                val scale = LocalHomeButtonScale.current
+                remember(density, scale) { androidx.compose.ui.unit.Density(density.density * scale, density.fontScale) }
+            } else density
+            CompositionLocalProvider(LocalDensity provides buttonDensity) {
+                when (customization.connectButtonStyle) {
+                    com.danieldk.splatevpn.data.ConnectButtonStyle.CLASSIC -> CyberPowerCore(
+                        isConnected = isConnected,
+                        vpnState = vpnState,
+                        onClick = onToggleConnect
                     )
-                    spin
-                } else {
-                    0f
+                    com.danieldk.splatevpn.data.ConnectButtonStyle.RADAR -> com.danieldk.splatevpn.ui.components.RadarConnectButton(
+                        isConnected = isConnected,
+                        vpnState = vpnState,
+                        onClick = onToggleConnect
+                    )
+                    com.danieldk.splatevpn.data.ConnectButtonStyle.CAPSULE -> com.danieldk.splatevpn.ui.components.CapsuleConnectButton(
+                        isConnected = isConnected,
+                        vpnState = vpnState,
+                        onClick = onToggleConnect
+                    )
+                    com.danieldk.splatevpn.data.ConnectButtonStyle.AMOLED -> com.danieldk.splatevpn.ui.components.AmoledConnectButton(
+                        isConnected = isConnected,
+                        vpnState = vpnState,
+                        onClick = onToggleConnect
+                    )
                 }
+            }
 
+            if (isSimpleMode && torMode && isConnected) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.localized("Задержка Tor", "Tor latency"), color = colors.textSecondary, fontSize = 11.sp)
+                    HomePingBadge(displayedPing)
+                }
+            }
+
+            if (twoPane) Spacer(Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(if (isSimpleMode) 12.dp else 16.dp))
+        },
+        servers = {
+            // Quick routing & auto-select controls above balancer/server card (Pro mode, non-Tor)
+            if (!isSimpleMode && !torMode) {
+                val isRuRegion = routingRegion == com.danieldk.splatevpn.data.RoutingRegion.RUSSIA.id
+                val showRuToggle = isRuRegion && com.danieldk.splatevpn.data.hasRuListPresets(subscriptions)
                 Row(
                     modifier = Modifier
-                        .liquidGlass(
-                            cornerRadius = 10,
-                            accentBorder = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.5f) else null,
-                            innerSheen = true
-                        )
-                        .heightIn(min = 48.dp).tactileClickable(targetScale = 0.92f) { if (isPinging) viewModel.cancelPingChecks() else viewModel.toggleAutoSelectServer() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = if (showRuToggle) Arrangement.SpaceBetween else Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Bolt,
-                        contentDescription = null,
-                        tint = if (isAutoSelect) colors.accentCyan else colors.textSecondary,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .graphicsLayer {
-                                if (isPinging) rotationZ = boltRotation
+                    if (twoPane) {
+                        Text(strings.localized("Подбор сервера", "Server selection"),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (showRuToggle) {
+                        val activeRuMode = com.danieldk.splatevpn.data.resolveRuListMode(subscriptions)
+                        RuListModeToggle(
+                            activeMode = activeRuMode,
+                            onSelect = { mode ->
+                                viewModel.setRuListMode(mode)
+                                val msg = if (mode == com.danieldk.splatevpn.data.RuSubscriptionListMode.WHITELIST) {
+                                    strings.localized("БС: только белые списки (личные не тронуты)", "WL: allowlists only (personal untouched)")
+                                } else {
+                                    strings.localized("ЧС: включены все подписки (ЧС + БС)", "BL: all subscriptions enabled (BL + WL)")
+                                }
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                             }
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = when {
-                            isPinging -> strings.pinging
-                            isAutoSelect -> strings.autoSelectOn.removePrefix("⚡").trimStart()
-                            else -> strings.autoFastest
-                        },
-                        color = if (isAutoSelect) colors.accentCyan else colors.textSecondary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    // Auto-Select Action with tactile click and draw-phase rotation (no 60 FPS recomposition)
+                    val boltRotationState = if (isPinging && LocalUiPerformanceSettings.current.animationsEnabled) {
+                        val boltInfinite = rememberInfiniteTransition(label = "bolt_anim")
+                        boltInfinite.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(1000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "bolt_spin"
+                        )
+                    } else {
+                        rememberUpdatedState(0f)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .liquidGlass(
+                                cornerRadius = 10,
+                                accentBorder = if (isAutoSelect) colors.accentCyan.copy(alpha = 0.5f) else null,
+                                innerSheen = true
+                            )
+                            .heightIn(min = 48.dp).tactileClickable(targetScale = 0.92f) { if (isPinging) viewModel.cancelPingChecks() else viewModel.toggleAutoSelectServer() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = null,
+                            tint = if (isAutoSelect) colors.accentCyan else colors.textSecondary,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .graphicsLayer {
+                                    if (isPinging) rotationZ = boltRotationState.value
+                                }
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when {
+                                isPinging -> strings.pinging
+                                isAutoSelect -> strings.autoSelectOn.removePrefix("⚡").trimStart()
+                                else -> strings.autoFastest
+                            },
+                            color = if (isAutoSelect) colors.accentCyan else colors.textSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
-                }
-            }
             }
 
-            if (!isSimpleMode && !torMode) {
+            if (!isSimpleMode && !torMode &&
+                (homeLayout.showBalancerGoal || homeLayout.showBalancerMetric || homeLayout.showBalancerCountry)
+            ) {
                 val preferences by viewModel.balancerPreferences.collectAsState()
-                com.danieldk.splatevpn.ui.components.BalancerQuickControls(preferences, viewModel::setQuickBalancerPreferences)
+                val countryCounts by viewModel.availableCountryCounts.collectAsState()
+                val activeExitCountry by viewModel.activeExitCountry.collectAsState()
+                val serviceProgress by viewModel.serviceProgress.collectAsState()
+                com.danieldk.splatevpn.ui.components.BalancerQuickControls(
+                    progress = serviceProgress?.takeIf {
+                        it.goals == preferences.goals && (vpnState == com.danieldk.splatevpn.vpn.VpnState.SELECTING_SERVER ||
+                            vpnState == com.danieldk.splatevpn.vpn.VpnState.FAILED)
+                    },
+                    value = preferences,
+                    onChange = viewModel::setQuickBalancerPreferences,
+                    availableCountryCounts = countryCounts,
+                    activeExitCountry = activeExitCountry,
+                    showGoal = homeLayout.showBalancerGoal,
+                    showMetric = homeLayout.showBalancerMetric,
+                    showCountry = homeLayout.showBalancerCountry,
+                    isFallbackActive = isConnected && isAutoSelect && !isPinging &&
+                        preferences.preferredCountry.isNotEmpty() &&
+                        activeExitCountry != null &&
+                        activeExitCountry != preferences.preferredCountry
+                )
                 Spacer(Modifier.height(8.dp))
             }
 
-            val protoColor = getProtocolColor(selectedServer?.protocol ?: "", colors)
+            if (twoPane && !isSimpleMode && !torMode) {
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.localized("Сервер", "Server"), modifier = Modifier.weight(1f),
+                        color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onNavigateToServers, modifier = Modifier.testTag("homeAllServers")) {
+                        Text(strings.localized("Все серверы", "All servers"), color = colors.accentCyan)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                            tint = colors.accentCyan, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            val torStatusSummary = if (torMode) {
+                when (torRuntime.phase) {
+                    com.danieldk.splatevpn.vpn.TorPhase.RUNNING -> {
+                        val bridge = torRuntime.activeBridge?.takeIf { torSettings.useBridges }
+                        if (bridge != null) {
+                            val star = if (bridge in torSettings.favoriteBridges) "★ " else ""
+                            val src = torSettings.sourceLabelForBridge(
+                                bridge,
+                                strings is com.danieldk.splatevpn.ui.theme.RussianAppStrings
+                            )?.let { " · $it" }.orEmpty()
+                            "$star${com.danieldk.splatevpn.ui.components.formatTorBridgeLabel(bridge)}$src"
+                        } else if (!torSettings.useBridges) {
+                            strings.localized("Прямое подключение Tor (без мостов)", "Direct Tor route (no bridges)")
+                        } else {
+                            strings.localized("Мостов: %d", "Bridges: %d").format(torSettings.bridges.size)
+                        }
+                    }
+                    com.danieldk.splatevpn.vpn.TorPhase.STARTING -> {
+                        val bridgeInfo = torRuntime.activeBridge?.takeIf { torSettings.useBridges }
+                            ?.let { " · " + com.danieldk.splatevpn.ui.components.formatTorBridgeLabel(it) }.orEmpty()
+                        val attemptInfo = if (torRuntime.autoSelecting && torRuntime.attemptNumber > 0) {
+                            strings.localized("Мост %d/%d", "Bridge %d/%d")
+                                .format(torRuntime.attemptNumber, torRuntime.attemptCount) + " · "
+                        } else ""
+                        strings.localized("Подключение Tor: ", "Connecting Tor: ") + attemptInfo + "${torRuntime.progress}%$bridgeInfo"
+                    }
+                    else -> {
+                        if (torSettings.useBridges && torSettings.selectedBridge.isNotBlank()) {
+                            strings.localized("Выбран: ", "Pinned: ") +
+                                com.danieldk.splatevpn.ui.components.formatTorBridgeLabel(torSettings.selectedBridge)
+                        } else if (torSettings.useBridges) {
+                            val favPart = if (torSettings.favoriteBridges.isNotEmpty()) " · ★ ${torSettings.favoriteBridges.size}" else ""
+                            strings.localized("Автоподбор · мостов: %d", "Auto-select · bridges: %d")
+                                .format(torSettings.bridges.size) + favPart
+                        } else {
+                            strings.localized("Прямое подключение · настроить мосты", "Direct route · configure bridges")
+                        }
+                    }
+                }
+            } else ""
+
+            val protoColor = if (torMode) colors.accentEmerald else getProtocolColor(selectedServer?.protocol ?: "", colors)
 
             if (!isSimpleMode || !torMode) Row(
                 modifier = Modifier
@@ -396,7 +633,11 @@ fun HomeScreen(
                         innerSheen = true
                     )
                     .tactileClickable(targetScale = 0.98f) {
-                        showQuickServers = true
+                        when {
+                            torMode -> showSimpleTorBridges = true
+                            selectedServer == null -> showAddConfig = true
+                            else -> showQuickServers = true
+                        }
                     }
                     .testTag("homeServerQuickPick")
                     .padding(14.dp),
@@ -439,25 +680,30 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(3.dp))
                     if (!isSimpleMode && !torMode && selectedServer != null) {
-                        Text("${selectedServer!!.protocol.uppercase()} · ${selectedServer!!.network.uppercase()}",
-                            color = colors.textSecondary, style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(selectedServer!!.transportSummary,
+                                color = colors.textSecondary, style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         if (!protectedWtpn) com.danieldk.splatevpn.ui.components.SpoilerAddress(
                             address = "${selectedServer!!.address}:${selectedServer!!.port}", modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 4.dp))
                     } else {
                     Text(
-                        text = if (torMode) {
-                            if (torRuntime.phase == com.danieldk.splatevpn.vpn.TorPhase.STARTING) {
-                                strings.localized("Подключение Tor: ", "Connecting Tor: ") + "${torRuntime.progress}%"
-                            } else if (torSettings.useBridges) {
-                                strings.localized("Мостов: ", "Bridges: ") + torSettings.bridges.size
-                            } else strings.localized("Сеть Tor · открыть настройки", "Tor network · open settings")
-                        } else strings.tapToChooseNode,
-                        color = colors.textSecondary,
+                        text = when {
+                            torMode -> torStatusSummary
+                            selectedServer == null -> strings.tapToChooseNode
+                            isSimpleMode && isAutoSelect -> strings.localized("Автовыбор · лучший узел", "Auto-select · fastest node")
+                            isSimpleMode -> "${selectedServer!!.protocol.uppercase()} · ${strings.localized("нажмите для смены", "tap to change")}"
+                            else -> strings.tapToChooseNode
+                        },
+                        color = if (torMode && torRuntime.phase == com.danieldk.splatevpn.vpn.TorPhase.RUNNING) colors.accentEmerald else colors.textSecondary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
+                        maxLines = if (torMode) 2 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     }
@@ -466,31 +712,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (selectedServer != null) {
-                    val ping = selectedServer!!.ping
-                    val pingColor = when {
-                        ping in 1..120 -> colors.accentEmerald
-                        ping in 121..250 -> colors.accentAmber
-                        ping > 250 -> colors.accentCrimson
-                        else -> colors.textTertiary
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(pingColor.copy(alpha = 0.12f))
-                            .border(1.dp, pingColor.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        SignalBars(pingMs = ping, isConnected = true)
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (ping > 0) "$ping ms" else "---",
-                            color = pingColor,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    HomePingBadge(displayedPing)
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -515,7 +737,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 Icon(
-                    imageVector = Icons.Default.ChevronRight,
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = colors.textTertiary,
                     modifier = Modifier.size(18.dp)
@@ -525,33 +747,107 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             if (isSimpleMode) {
-                if (torMode) com.danieldk.splatevpn.ui.components.TorSubscriptionCards(viewModel)
-                else SimpleHomeServerList(viewModel = viewModel, selectedServerId = proxyServer?.id)
+                if (torMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(
+                                cornerRadius = 20,
+                                accentBorder = colors.accentEmerald.copy(alpha = 0.45f),
+                                innerSheen = true
+                            )
+                            .tactileClickable(targetScale = 0.98f) { showSimpleTorBridges = true }
+                            .testTag("homeSimpleTorCard")
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .liquidGlass(
+                                    cornerRadius = 14,
+                                    accentBorder = colors.accentEmerald.copy(alpha = 0.45f),
+                                    backgroundColor = colors.accentEmerald.copy(alpha = 0.10f),
+                                    innerSheen = false
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = null,
+                                tint = colors.accentEmerald,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.localized("Режим Tor", "Tor mode"),
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = torStatusSummary,
+                                color = if (torRuntime.phase == com.danieldk.splatevpn.vpn.TorPhase.RUNNING) colors.accentEmerald else colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (torRuntime.phase == com.danieldk.splatevpn.vpn.TorPhase.RUNNING) {
+                            IconButton(
+                                onClick = { viewModel.refreshTorCircuit() },
+                                modifier = Modifier.size(36.dp).tvFocusOutline()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = strings.localized("Сменить цепочку", "New Tor circuit"),
+                                    tint = colors.accentEmerald,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.textTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    com.danieldk.splatevpn.ui.components.TorSubscriptionCards(viewModel)
+                } else if (homeLayout.showQuickServers) SimpleHomeServerList(viewModel = viewModel, selectedServerId = proxyServer?.id)
             }
-            if (!isSimpleMode && !torMode) com.danieldk.splatevpn.ui.components.ConnectionProfilesCard(viewModel)
+            if (!isSimpleMode && torMode) {
+                com.danieldk.splatevpn.ui.components.TorSubscriptionCards(viewModel, showAutoUpdate = false)
+            }
+            if (!isSimpleMode && !torMode && homeLayout.showQuickServers) com.danieldk.splatevpn.ui.components.ConnectionProfilesCard(viewModel)
 
             Spacer(Modifier.height(20.dp))
-
-            // Real-time Telemetry HUD with live waveform chart (isolated recomposition scope)
-            if (!isSimpleMode) TelemetryHUDSection(
+        },
+        telemetry = {
+            if (!isSimpleMode && homeLayout.showSpeedCard) TelemetryHUDSection(
                 viewModel = viewModel,
                 isConnected = isConnected,
-                selectedServer = selectedServer
+                pingMs = displayedPing
             )
-
-            var toolsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-            val ru = strings is RussianAppStrings
-            Spacer(Modifier.height(16.dp))
+        },
+        tools = {
+            if (twoPane) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
             if (!isSimpleMode) TextButton(onClick = { toolsExpanded = !toolsExpanded }, modifier = Modifier.fillMaxWidth().testTag("homeToolsToggle")) {
-                Text(if (toolsExpanded) strings.localized("Скрыть инструменты", "Hide tools")
+                Text(if (toolsExpanded && !twoPane) strings.localized("Скрыть инструменты", "Hide tools")
                     else strings.localized("Инструменты соединения", "Connection tools"),
-                    color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    modifier = if (twoPane) Modifier.weight(1f) else Modifier,
+                    color = colors.textPrimary, fontWeight = if (twoPane) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = if (twoPane) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
                 Spacer(Modifier.width(8.dp))
                 Icon(if (toolsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = colors.textPrimary)
             }
             AnimatedVisibility(!isSimpleMode && toolsExpanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (isConnected) {
+                    if (isConnected && homeLayout.showSpeedtest) {
                         val speedtestState by viewModel.speedtestState.collectAsState()
                         SpeedtestCard(state = speedtestState,
                             onStart = viewModel::startSpeedtest, onReset = viewModel::resetSpeedtest)
@@ -560,12 +856,22 @@ fun HomeScreen(
                         onClick = { showConnectionsDialog = true })
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            if (!twoPane) Spacer(modifier = Modifier.height(20.dp))
         }
-    }
+    )
 
     if (showQuickServers) QuickServerPickerDialog(viewModel, onDismiss = { showQuickServers = false },
         onAllServers = if (isSimpleMode) null else ({ showQuickServers = false; onNavigateToServers() }))
+    if (showAddConfig) AddConfigBottomSheet(
+        viewModel = viewModel,
+        onDismissRequest = { showAddConfig = false }
+    )
+    if (torMode && showSimpleTorBridges) {
+        com.danieldk.splatevpn.ui.components.SimpleTorBridgesDialog(
+            viewModel = viewModel,
+            onDismiss = { showSimpleTorBridges = false }
+        )
+    }
     if (showLogsDialog) {
         LogsDialog(
             viewModel = viewModel,
@@ -588,6 +894,64 @@ fun HomeScreen(
                 updateInfo = info,
                 onDismiss = { showUpdateDialog = false }
             )
+        }
+    }
+}
+
+private val LocalHomeButtonScale = staticCompositionLocalOf { 1f }
+
+@Composable
+internal fun HomePanels(
+    connection: @Composable ColumnScope.() -> Unit,
+    servers: @Composable ColumnScope.() -> Unit,
+    telemetry: @Composable ColumnScope.() -> Unit,
+    tools: @Composable ColumnScope.() -> Unit
+) {
+    if (LocalMainWindowLayout.current == MainWindowLayout.TwoPane) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            val density = LocalDensity.current
+            val scale = minOf(maxHeight / 650.dp, maxWidth / 990.dp).coerceIn(1f, 1.18f)
+            val panelDensity = remember(density, scale) {
+                androidx.compose.ui.unit.Density(density.density * scale, density.fontScale)
+            }
+            val height = maxHeight / scale
+            val leftWidth = (maxWidth / scale - 28.dp) * 0.44f
+            val buttonScale = minOf((height - 270.dp) / 210.dp, leftWidth / 230.dp).coerceIn(1f, 1.20f)
+            CompositionLocalProvider(LocalDensity provides panelDensity, LocalHomeButtonScale provides buttonScale) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    // Keep the viewport as a minimum inside the scrollable area. Flexible gaps
+                    // shrink to zero before either column starts scrolling independently.
+                    Column(
+                        Modifier.weight(0.44f).verticalScroll(rememberScrollState())
+                            .heightIn(min = height).padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        connection()
+                        telemetry()
+                    }
+                    Column(
+                        Modifier.weight(0.56f).verticalScroll(rememberScrollState())
+                            .heightIn(min = height).padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        servers()
+                        tools()
+                    }
+                }
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 760.dp).fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 20.dp + LocalBottomDockInset.current),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                connection()
+                servers()
+                telemetry()
+                tools()
+            }
         }
     }
 }
@@ -703,7 +1067,7 @@ private fun HomeUpdateBanner(viewModel: MainViewModel, onOpenDialog: () -> Unit)
                             )
                         }
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             tint = colors.textTertiary,
                             modifier = Modifier.size(18.dp)
@@ -781,10 +1145,60 @@ private fun HomeLiveConnectionsButton(viewModel: MainViewModel, onClick: () -> U
 }
 
 @Composable
+private fun RuListModeToggle(
+    activeMode: com.danieldk.splatevpn.data.RuSubscriptionListMode?,
+    onSelect: (com.danieldk.splatevpn.data.RuSubscriptionListMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppThemeColors.current
+    val strings = LocalAppStrings.current
+    Row(
+        modifier = modifier
+            .liquidGlass(
+                cornerRadius = 10,
+                accentBorder = if (activeMode != null) colors.accentCyan.copy(alpha = 0.45f) else null,
+                innerSheen = true
+            )
+            .heightIn(min = 48.dp)
+            .padding(3.dp)
+            .testTag("homeRuListModeToggle"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        val options = listOf(
+            com.danieldk.splatevpn.data.RuSubscriptionListMode.BLACKLIST to strings.localized("ЧС", "BL"),
+            com.danieldk.splatevpn.data.RuSubscriptionListMode.WHITELIST to strings.localized("БС", "WL")
+        )
+        options.forEach { (mode, label) ->
+            val selected = activeMode == mode
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) colors.accentCyan.copy(alpha = 0.22f) else Color.Transparent)
+                    .then(
+                        if (selected) Modifier.border(1.dp, colors.accentCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        else Modifier
+                    )
+                    .tactileClickable(targetScale = 0.92f) { onSelect(mode) }
+                    .testTag("homeRuListMode:${mode.name}")
+                    .padding(horizontal = 9.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) colors.accentCyan else colors.textSecondary,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeEgressLocationSection(
-    viewModel: MainViewModel,
-    hideAddress: Boolean,
-    isSimpleMode: Boolean
+    viewModel: MainViewModel
 ) {
     val countryFlag by viewModel.countryFlag.collectAsState()
     val countryName by viewModel.countryName.collectAsState()
@@ -793,34 +1207,43 @@ private fun HomeEgressLocationSection(
     com.danieldk.splatevpn.ui.components.EgressLocationCard(
         countryFlag = countryFlag,
         countryName = countryName,
-        address = if (hideAddress) "" else currentIp,
+        address = currentIp,
         isDetecting = isDetectingIp,
         onRefresh = viewModel::refreshIpLocation,
-        modifier = Modifier.padding(top = if (isSimpleMode) 4.dp else 12.dp)
+        modifier = Modifier.padding(top = 12.dp)
     )
 }
 
 @Composable
-private fun VpnStatusBadge(
+internal fun VpnStatusBadge(
     vpnState: com.danieldk.splatevpn.vpn.VpnState,
     sessionStartTime: Long,
     isConnected: Boolean,
     isConnecting: Boolean,
     statusMessage: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sessionStartElapsedMs: Long = 0L
 ) {
     val colors = LocalAppThemeColors.current
     val strings = LocalAppStrings.current
 
-    var sessionSeconds by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(sessionStartTime) {
-        if (sessionStartTime > 0L) {
-            while (isActive) {
-                sessionSeconds = (System.currentTimeMillis() - sessionStartTime) / 1000
-                delay(1000)
+    fun elapsedMs() = when {
+        sessionStartElapsedMs > 0L -> (android.os.SystemClock.elapsedRealtime() - sessionStartElapsedMs).coerceAtLeast(0L)
+        sessionStartTime > 0L -> (System.currentTimeMillis() - sessionStartTime).coerceAtLeast(0L)
+        else -> 0L
+    }
+    val hasSessionAnchor = sessionStartElapsedMs > 0L || sessionStartTime > 0L
+    var sessionSeconds by remember(sessionStartElapsedMs, sessionStartTime, isConnected) { mutableLongStateOf(elapsedMs() / 1000) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(sessionStartElapsedMs, sessionStartTime, lifecycleOwner, isConnected) {
+        if (isConnected && hasSessionAnchor) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    val elapsed = elapsedMs()
+                    sessionSeconds = elapsed / 1000
+                    delay(1000L - elapsed % 1000L)
+                }
             }
-        } else {
-            sessionSeconds = 0L
         }
     }
 
@@ -864,13 +1287,7 @@ private fun VpnStatusBadge(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .liquidGlass(
-                cornerRadius = 20,
-                accentBorder = if (isConnected) colors.accentConnected.copy(alpha = 0.6f) else null,
-                innerSheen = true
-            )
-            .padding(horizontal = 16.dp, vertical = 7.dp)
+        modifier = modifier.homeStatusGlass(active = isConnected, horizontalPadding = 16.dp)
     ) {
         Box(
             modifier = Modifier
@@ -885,7 +1302,7 @@ private fun VpnStatusBadge(
         )
         Spacer(modifier = Modifier.width(8.dp))
         AnimatedContent(
-            targetState = vpnState to statusMessage,
+            targetState = vpnState to statusMessage.takeUnless { isConnected },
             transitionSpec = {
                 (slideInVertically { it / 2 } + fadeIn(tween(200)))
                     .togetherWith(slideOutVertically { -it / 2 } + fadeOut(tween(150)))
@@ -895,6 +1312,7 @@ private fun VpnStatusBadge(
             val text = when {
                 !customMsg.isNullOrBlank() && (state == com.danieldk.splatevpn.vpn.VpnState.RECONNECTING ||
                         state == com.danieldk.splatevpn.vpn.VpnState.SELECTING_SERVER ||
+                        state == com.danieldk.splatevpn.vpn.VpnState.STARTING_CORE ||
                         state == com.danieldk.splatevpn.vpn.VpnState.FAILED) -> customMsg
                 state == com.danieldk.splatevpn.vpn.VpnState.DISCONNECTED -> strings.standbyUnprotected
                 state == com.danieldk.splatevpn.vpn.VpnState.SELECTING_SERVER -> strings.stateSelectingServer
@@ -906,15 +1324,55 @@ private fun VpnStatusBadge(
                 state == com.danieldk.splatevpn.vpn.VpnState.FAILED -> strings.stateFailed
                 else -> strings.standbyUnprotected
             }
-            Text(
-                text = text,
-                color = statusColor,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
+            if (state == com.danieldk.splatevpn.vpn.VpnState.CONNECTED) {
+                com.danieldk.splatevpn.ui.components.RollingCounterText(
+                    text = text,
+                    color = statusColor,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            } else {
+                Text(
+                    text = text,
+                    color = statusColor,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            }
         }
+    }
+}
+
+@Composable
+internal fun HomePingBadge(pingMs: Long) {
+    val colors = LocalAppThemeColors.current
+    val pingColor = when {
+        pingMs in 1..120 -> colors.accentEmerald
+        pingMs in 121..250 -> colors.accentAmber
+        pingMs > 250 -> colors.accentCrimson
+        else -> colors.textTertiary
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(pingColor.copy(alpha = 0.12f))
+            .border(1.dp, pingColor.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        SignalBars(pingMs = pingMs, isConnected = pingMs > 0L)
+        Spacer(Modifier.width(5.dp))
+        com.danieldk.splatevpn.ui.components.RollingCounterText(
+            text = if (pingMs > 0L) "$pingMs ms" else "—",
+            color = pingColor,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -922,7 +1380,7 @@ private fun VpnStatusBadge(
 private fun TelemetryHUDSection(
     viewModel: MainViewModel,
     isConnected: Boolean,
-    selectedServer: com.danieldk.splatevpn.data.ServerNode?
+    pingMs: Long
 ) {
     val downloadSpeed by viewModel.downloadSpeed.collectAsState()
     val uploadSpeed by viewModel.uploadSpeed.collectAsState()
@@ -932,8 +1390,8 @@ private fun TelemetryHUDSection(
 
     TelemetryHUD(
         isConnected = isConnected,
-        latency = if ((selectedServer?.ping ?: 0L) > 0) "${selectedServer?.ping} ms" else "---",
-        pingMs = selectedServer?.ping ?: 0L,
+        latency = if (pingMs > 0L) "$pingMs ms" else "—",
+        pingMs = pingMs,
         downSpeed = downloadSpeed,
         upSpeed = uploadSpeed,
         sessionRxBytes = sessionRxBytes,
@@ -953,13 +1411,14 @@ private fun LiveConnectionsOverviewSection(
     val liveProxyCount by viewModel.liveConnectionsProxyCount.collectAsState()
     val liveDirectCount by viewModel.liveConnectionsDirectCount.collectAsState()
     val recentConnections by viewModel.liveConnections.collectAsState()
+    val topRecent = remember(recentConnections) { recentConnections.take(3) }
 
     LiveConnectionsOverviewCard(
         totalCount = liveConnectionsCount,
         totalHits = liveConnectionsTotalHits,
         proxyCount = liveProxyCount,
         directCount = liveDirectCount,
-        recentConnections = recentConnections.take(3),
+        recentConnections = topRecent,
         isConnected = isConnected,
         onClick = onClick
     )
@@ -1056,10 +1515,24 @@ fun CyberPowerCore(
         com.danieldk.splatevpn.vpn.VpnState.FAILED -> strings.coreDiscError
     }
 
+    val powerStateLabel = when {
+        isConnected -> strings.localized("Подключено", "Connected")
+        isConnecting -> strings.stateConnecting
+        else -> strings.localized("Отключено", "Disconnected")
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(210.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (isConnected || isConnecting) {
+                    strings.localized("Отключить VPN", "Disconnect VPN")
+                } else {
+                    strings.localized("Подключить VPN", "Connect VPN")
+                }
+                stateDescription = powerStateLabel
+            }
             .tactileClickable(targetScale = 0.94f, onClick = onClick)
     ) {
         // 1. Fluid Quantum Ripple Waves (cached stroke, draw-phase reads only)
@@ -1562,7 +2035,7 @@ fun TelemetryItem(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Text(
+        com.danieldk.splatevpn.ui.components.RollingCounterText(
             text = value,
             color = colors.textPrimary,
             fontSize = 13.5.sp,
@@ -1580,9 +2053,9 @@ fun SpeedWaveformChart(
 ) {
     val colors = LocalAppThemeColors.current
     val primaryColor = colors.accentCyan
-    val headPulseScale = if (isConnected && LocalUiPerformanceSettings.current.animationsEnabled) {
+    val headPulseScaleState: State<Float> = if (isConnected && LocalUiPerformanceSettings.current.animationsEnabled) {
         val pulseTransition = rememberInfiniteTransition(label = "waveform_pulse")
-        val scale by pulseTransition.animateFloat(
+        pulseTransition.animateFloat(
             initialValue = 1f,
             targetValue = 1.7f,
             animationSpec = infiniteRepeatable(
@@ -1591,109 +2064,113 @@ fun SpeedWaveformChart(
             ),
             label = "head_pulse"
         )
-        scale
     } else {
-        1f
+        rememberUpdatedState(1f)
     }
 
-    Canvas(modifier = modifier) {
-        val width = size.width
-        val height = size.height
-        if (width <= 0f || height <= 0f || history.isEmpty()) return@Canvas
+    val reusableLinePath = remember { androidx.compose.ui.graphics.Path() }
+    val reusableFillPath = remember { androidx.compose.ui.graphics.Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
-        // Subtle horizontal guide lines (33% and 66%)
-        val gridAlpha = if (colors.isDark) 0.08f else 0.05f
-        drawLine(
-            color = colors.borderMedium.copy(alpha = gridAlpha),
-            start = androidx.compose.ui.geometry.Offset(0f, height * 0.33f),
-            end = androidx.compose.ui.geometry.Offset(width, height * 0.33f),
-            strokeWidth = 1.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-        )
-        drawLine(
-            color = colors.borderMedium.copy(alpha = gridAlpha),
-            start = androidx.compose.ui.geometry.Offset(0f, height * 0.66f),
-            end = androidx.compose.ui.geometry.Offset(width, height * 0.66f),
-            strokeWidth = 1.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-        )
-
-        val maxVal = (history.maxOrNull() ?: 1f).coerceAtLeast(15f)
-        val stepX = width / (history.size - 1).coerceAtLeast(1)
-
-        val path = androidx.compose.ui.graphics.Path()
-        val fillPath = androidx.compose.ui.graphics.Path()
-
-        val points = history.mapIndexed { index, value ->
-            val x = index * stepX
-            val normalized = (value / maxVal).coerceIn(0.04f, 1f)
-            val y = height - (normalized * height * 0.82f)
-            androidx.compose.ui.geometry.Offset(x, y)
-        }
-
-        if (points.isNotEmpty()) {
-            path.moveTo(points.first().x, points.first().y)
-            fillPath.moveTo(points.first().x, height)
-            fillPath.lineTo(points.first().x, points.first().y)
-
-            for (i in 0 until points.size - 1) {
-                val p0 = points[i]
-                val p1 = points[i + 1]
-                val midX = (p0.x + p1.x) / 2
-                path.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                fillPath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+    Box(
+        modifier = modifier.drawWithCache {
+            val width = size.width
+            val height = size.height
+            if (width <= 0f || height <= 0f || history.isEmpty()) {
+                return@drawWithCache onDrawBehind {}
             }
 
-            fillPath.lineTo(points.last().x, height)
-            fillPath.close()
+            val gridAlpha = if (colors.isDark) 0.08f else 0.05f
+            val gridColor = colors.borderMedium.copy(alpha = gridAlpha)
+            val gridStrokeWidth = 1.dp.toPx()
+            val line1Y = height * 0.33f
+            val line2Y = height * 0.66f
 
-            // Draw glowing translucent gradient under waveform
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        primaryColor.copy(alpha = if (isConnected) 0.28f else 0.06f),
-                        colors.accentViolet.copy(alpha = if (isConnected) 0.10f else 0.02f),
-                        Color.Transparent
-                    )
+            val maxVal = (history.maxOrNull() ?: 1f).coerceAtLeast(15f)
+            val stepX = width / (history.size - 1).coerceAtLeast(1)
+
+            val path = reusableLinePath.apply { reset() }
+            val fillPath = reusableFillPath.apply { reset() }
+            var lastPoint: androidx.compose.ui.geometry.Offset? = null
+            var prevX = 0f
+            var prevY = 0f
+
+            for (index in history.indices) {
+                val x = index * stepX
+                val normalized = (history[index] / maxVal).coerceIn(0.04f, 1f)
+                val y = height - (normalized * height * 0.82f)
+                if (index == 0) {
+                    path.moveTo(x, y)
+                    fillPath.moveTo(x, height)
+                    fillPath.lineTo(x, y)
+                } else {
+                    val midX = (prevX + x) / 2f
+                    path.cubicTo(midX, prevY, midX, y, x, y)
+                    fillPath.cubicTo(midX, prevY, midX, y, x, y)
+                }
+                prevX = x
+                prevY = y
+                lastPoint = androidx.compose.ui.geometry.Offset(x, y)
+            }
+
+            if (lastPoint != null) {
+                fillPath.lineTo(lastPoint.x, height)
+                fillPath.close()
+            }
+
+            val fillBrush = Brush.verticalGradient(
+                colors = listOf(
+                    primaryColor.copy(alpha = if (isConnected) 0.28f else 0.06f),
+                    colors.accentViolet.copy(alpha = if (isConnected) 0.10f else 0.02f),
+                    Color.Transparent
                 )
             )
-
-            // Draw smooth glowing neon curve
-            drawPath(
-                path = path,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        colors.accentViolet.copy(alpha = 0.70f),
-                        primaryColor
-                    )
-                ),
-                style = Stroke(
-                    width = 2.2.dp.toPx(),
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+            val lineBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    colors.accentViolet.copy(alpha = 0.70f),
+                    primaryColor
                 )
             )
+            val lineStroke = Stroke(
+                width = 2.2.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            val outerRadiusBase = 6.dp.toPx()
+            val midRadius = 3.dp.toPx()
+            val coreRadius = 1.2.dp.toPx()
+            val haloColor = primaryColor.copy(alpha = 0.35f)
 
-            if (isConnected) {
-                val lastPoint = points.last()
-                drawCircle(
-                    color = primaryColor.copy(alpha = 0.35f),
-                    radius = 6.dp.toPx() * headPulseScale,
-                    center = lastPoint
+            onDrawBehind {
+                drawLine(
+                    color = gridColor,
+                    start = androidx.compose.ui.geometry.Offset(0f, line1Y),
+                    end = androidx.compose.ui.geometry.Offset(width, line1Y),
+                    strokeWidth = gridStrokeWidth,
+                    pathEffect = dashEffect
                 )
-                drawCircle(
-                    color = primaryColor,
-                    radius = 3.dp.toPx(),
-                    center = lastPoint
+                drawLine(
+                    color = gridColor,
+                    start = androidx.compose.ui.geometry.Offset(0f, line2Y),
+                    end = androidx.compose.ui.geometry.Offset(width, line2Y),
+                    strokeWidth = gridStrokeWidth,
+                    pathEffect = dashEffect
                 )
-                drawCircle(
-                    color = Color.White,
-                    radius = 1.2.dp.toPx(),
-                    center = lastPoint
-                )
+                if (lastPoint != null) {
+                    drawPath(path = fillPath, brush = fillBrush)
+                    drawPath(path = path, brush = lineBrush, style = lineStroke)
+                    if (isConnected) {
+                        drawCircle(
+                            color = haloColor,
+                            radius = outerRadiusBase * headPulseScaleState.value,
+                            center = lastPoint
+                        )
+                        drawCircle(color = primaryColor, radius = midRadius, center = lastPoint)
+                        drawCircle(color = Color.White, radius = coreRadius, center = lastPoint)
+                    }
+                }
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -1716,9 +2193,9 @@ fun LiveConnectionsOverviewCard(
     val colors = LocalAppThemeColors.current
     val strings = LocalAppStrings.current
 
-    val alphaPulse = if (isConnected && totalCount > 0 && LocalUiPerformanceSettings.current.animationsEnabled) {
+    val alphaPulseState = if (isConnected && totalCount > 0 && LocalUiPerformanceSettings.current.animationsEnabled) {
         val infiniteTransition = rememberInfiniteTransition(label = "conn_dot")
-        val pulse by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0.4f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -1727,9 +2204,8 @@ fun LiveConnectionsOverviewCard(
             ),
             label = "conn_pulse"
         )
-        pulse
     } else {
-        1.0f
+        rememberUpdatedState(1.0f)
     }
 
     Box(
@@ -1788,7 +2264,7 @@ fun LiveConnectionsOverviewCard(
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .graphicsLayer { alpha = alphaPulse }
+                                        .graphicsLayer { alpha = alphaPulseState.value }
                                         .clip(CircleShape)
                                         .background(colors.accentEmerald)
                                 )
@@ -1834,7 +2310,7 @@ fun LiveConnectionsOverviewCard(
                     }
 
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.textTertiary,
                         modifier = Modifier.size(18.dp)

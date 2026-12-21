@@ -76,12 +76,17 @@ class TorTop100BenchmarkTest {
 
         val plan = TorBridgeSelection.plan(settings, delays = simulatedDelays)
         assertTrue(plan.automatic)
-        assertEquals(TorBridgeSelection.MAX_ATTEMPTS, plan.candidates.size)
+        assertEquals(imported.bridges.size, plan.candidates.size)
 
-        // Assert candidate 1 is the fastest bridge overall (50ms)
+        // In auto mode under censorship, reachable obfuscated transports are prioritized over vanilla bridges.
         val topBridge = plan.candidates[0].bridge
         assertNotNull(topBridge)
-        assertEquals(50L, simulatedDelays[topBridge])
+        assertNotEquals("vanilla", torBridgeTransport(topBridge!!))
+        val fastestObfuscatedDelay = imported.bridges
+            .filter { torBridgeTransport(it) != "vanilla" }
+            .mapNotNull { simulatedDelays[it]?.takeIf { delay -> delay > 0L } }
+            .min()
+        assertEquals(fastestObfuscatedDelay, simulatedDelays[topBridge])
 
         val transports = settings.bridges.map(::torBridgeTransport).distinct()
         assertEquals(transports.size, plan.candidates.take(transports.size).map { it.transport }.distinct().size)
@@ -104,7 +109,7 @@ class TorTop100BenchmarkTest {
 
         val plan = TorBridgeSelection.plan(settings, delays = blackoutDelays)
         assertTrue(plan.automatic)
-        assertEquals(TorBridgeSelection.MAX_ATTEMPTS, plan.candidates.size)
+        assertEquals(imported.bridges.size, plan.candidates.size)
 
         // Even in complete blackout, candidates are valid and alternate transports
         val transports = plan.candidates.map { it.transport }.distinct()
@@ -147,7 +152,8 @@ class TorTop100BenchmarkTest {
         assertTrue("KeepalivePeriod must be 60s", torrc.contains("KeepalivePeriod 60\n"))
         assertTrue("ConnectionPadding must be enabled", torrc.contains("ConnectionPadding 1\n"))
         assertTrue("ReducedConnectionPadding must be enabled", torrc.contains("ReducedConnectionPadding 1\n"))
-        assertTrue("EnforceDistinctSubnets must be 0", torrc.contains("EnforceDistinctSubnets 0\n"))
+        assertTrue("EnforceDistinctSubnets must be 1 by default", torrc.contains("EnforceDistinctSubnets 1\n"))
+        assertTrue("ConfluxEnabled must be 1 by default", torrc.contains("ConfluxEnabled 1\n"))
     }
 
     @Test

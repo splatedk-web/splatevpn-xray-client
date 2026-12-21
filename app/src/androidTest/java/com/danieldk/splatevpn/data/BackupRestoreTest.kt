@@ -17,6 +17,22 @@ import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class BackupRestoreTest {
+    @Test fun multipleServicesAndPreferredCountryRoundTripThroughBackup() = fixture { context, _, settings, manager ->
+        val expected = BalancerPreferences(goals = setOf(BalancerGoal.TELEGRAM, BalancerGoal.YOUTUBE), preferredCountry = "NL")
+        settings.setBalancerPreferences(expected)
+        val output = File.createTempFile("balancer_roundtrip_", ".json", context.cacheDir)
+        try {
+            assertTrue(manager.exportBackup(Uri.fromFile(output)).isSuccess)
+            settings.setBalancerPreferences(BalancerPreferences())
+            assertTrue(manager.importBackup(Uri.fromFile(output), BackupManager.ImportMode.REPLACE).isSuccess)
+            assertEquals(expected, settings.getBalancerPreferences())
+            val legacy = file(context, BackupManager.BackupData(settings = mapOf("balancer_goal" to "TELEGRAM")))
+            try {
+                assertTrue(manager.importBackup(Uri.fromFile(legacy)).isSuccess)
+                assertEquals(setOf(BalancerGoal.TELEGRAM), settings.getBalancerPreferences().goals)
+            } finally { legacy.delete() }
+        } finally { output.delete() }
+    }
     private fun fixture(test: suspend (Context, AppDatabase, SettingsManager, BackupManager) -> Unit) = runBlocking {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val prefix = "backup_qa_${java.util.UUID.randomUUID()}_"

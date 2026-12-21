@@ -43,7 +43,9 @@
     <string name="geodata_auto">به‌روزرسانی روزانه در شبکهٔ بدون محدودیت حجم</string>
     <string name="geodata_check">بررسی و به‌روزرسانی</string>
     <string name="geodata_rollback">بازیابی پایگاه‌های قبلی</string>
-    <string name="geodata_failed">به‌روزرسانی ناموفق بود. پایگاه‌های سالم حفظ شدند. از طریق VPN متصل دوباره تلاش کنید.</string>
+    <string name="geodata_failed">تغییر پایگاه‌های مسیریابی ناموفق بود. نسخهٔ سالم حفظ شد.</string>
+    <string name="geodata_wifi_required">برای به‌روزرسانی پایگاه‌های مسیریابی به Wi‑Fi متصل شوید.</string>
+    <string name="geodata_vpn_required">با تنظیمات فعلی دانلود، برای به‌روزرسانی پایگاه‌های مسیریابی به VPN متصل شوید.</string>
     <string name="geodata_checked">آخرین بررسی</string>
     <string name="routing_tools_title">ابزارهای مسیریابی</string>
     <string name="network_profiles_title">پروفایل بر اساس شبکه</string>
@@ -81,8 +83,7 @@
     <string name="onboarding_connect">پایان و اتصال</string>
     <string name="onboarding_backup">انتخاب فایل پشتیبان</string>
     <string name="onboarding_backup_selected">پشتیبان انتخاب شد. پس از تأیید داده‌ها ادغام می‌شوند.</string>
-    <string name="source_access_title">دسترسی منابع و بازیابی</string>
-    <string name="source_access_vpn">دریافت اشتراک و داده‌های جغرافیایی از VPN متصل</string>
+    <string name="source_access_vpn">اشتراک‌ها و پایگاه‌ها از طریق VPN</string>
     <string name="source_access_help">به سرور VPN فعال نیاز دارد. اگر VPN خاموش باشد، دریافت ناموفق می‌شود و خودکار به شبکهٔ فیزیکی برنمی‌گردد. برای افزودن اولین اشتراک این گزینه را خاموش کنید.</string>
     <string name="source_offline_help">بازیابی آفلاین: نسخهٔ پشتیبان رمزنگاری‌شده یا QR پیکربندی را روی دستگاه دیگری نگه دارید و از سرورها یا پشتیبان وارد کنید. برای آینه، نشانی منبع را دستی ویرایش کنید؛ برنامه ارائه‌دهنده را پنهانی عوض نمی‌کند. در خطای TLS تاریخ گوشی یا گواهی منبع را بررسی کنید.</string>
     <string name="backup_confirm_password">تکرار گذرواژه برای صدور</string>
@@ -95,6 +96,9 @@
     <string name="github_title">پروژهٔ متن‌باز</string>
     <string name="github_description">کد را ببینید، نسخه‌ها را دنبال کنید یا در GitHub پیشنهاد بدهید.</string>
     <string name="github_open">باز کردن مخزن</string>
+    <string name="website_title">وب‌سایت رسمی</string>
+    <string name="website_description">نسخه‌های رسمی، توضیحات به‌روزرسانی، راهنماها و آینه‌های SplateVPN.</string>
+    <string name="website_open">باز کردن spl-project.cyou</string>
     <string name="help_details">روش کار</string>
     <string name="rules_sites">قواعد وب‌سایت‌ها</string>
     <string name="backup_encrypt_hint">محافظت از فایل خروجی با گذرواژه.</string>

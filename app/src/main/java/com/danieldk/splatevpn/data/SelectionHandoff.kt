@@ -17,6 +17,7 @@ internal class SelectionHandoff<K, T>(
         key: K,
         reuseRecent: Boolean,
         isValid: suspend (T) -> Boolean,
+        isNullValid: suspend () -> Boolean = { true },
         search: suspend () -> T?
     ): T? {
         val observed = generation.get()
@@ -25,7 +26,8 @@ internal class SelectionHandoff<K, T>(
             if (previous != null && previous.key == key) {
                 val overlapped = previous.generation > observed
                 val recentSuccess = reuseRecent && previous.value != null && clock() - previous.time in 0..10_000L
-                if ((overlapped || recentSuccess) && (previous.value == null || isValid(previous.value))) {
+                val usable = if (previous.value == null) isNullValid() else isValid(previous.value)
+                if ((overlapped || recentSuccess) && usable) {
                     return@withLock previous.value
                 }
             }

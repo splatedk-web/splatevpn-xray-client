@@ -1,0 +1,10 @@
+<resources>
+    <string name="shortcut_toggle_vpn_short">VPN</string>
+    <string name="shortcut_toggle_vpn_long">Включить / выключить VPN</string>
+    <string name="shortcut_toggle_tgws_short">TGWS</string>
+    <string name="shortcut_toggle_tgws_long">Включить / выключить TGWS</string>
+    <string name="shortcut_scan_qr_short">Сканер QR</string>
+    <string name="shortcut_scan_qr_long">Импорт сервера по QR</string>
+    <string name="shortcut_panic_short">Паника</string>
+    <string name="shortcut_panic_long">Экстренно отключить всё</string>
+</resources>

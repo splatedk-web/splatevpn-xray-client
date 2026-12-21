@@ -17,7 +17,7 @@ class AiDnsLiveDiagnosticTest {
         val logs = AppLogManager(context)
         val core = XrayCoreManager(context, logs, VpnStatusManager(context), LiveConnectionTracker(), testHealthAdvisor(context, VpnStatusManager(context)))
         core.ensureAssetsExtracted()
-        val selector = AiDnsAutoSelector(context, core, XrayConfigGenerator(), logs)
+        val selector = AiDnsAutoSelector(context, core, XrayConfigGenerator(), logs, SettingsManager(context))
         val keys = InstrumentationRegistry.getArguments().getString("providers")?.split(',') ?: listOf("geohide")
         for (key in keys) {
         for (fragment in listOf(false, true)) {

@@ -42,6 +42,14 @@ class ThemeContrastTest {
         }
     }
 
+    @Test fun darkThemeProtocolLabelsUseReadableAdaptiveInk() {
+        palettes.filterValues { it.isDark }.forEach { (name, colors) ->
+            listOf("vless", "vmess", "trojan", "ss", "hy2", "tuic", "wg", "warp", "anytls", "unknown").forEach { protocol ->
+                assertTrue("$name $protocol contrast", contrast(getProtocolColor(protocol, colors), colors.surfaceElevated) >= 4.5f)
+            }
+        }
+    }
+
     @Test fun smallTextSurvivesTheGlassTintAndTopHighlight() {
         palettes.forEach { (name, colors) ->
             val surface = colors.glassSurfaceElevated.compositeOver(colors.background)

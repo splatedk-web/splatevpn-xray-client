@@ -17,7 +17,9 @@ class ServerModeBrowsingTest {
     @Test fun browsingTorAndReturningToSubscriptionsPreservesConnectionAndUpdatePolicy() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = (context.applicationContext as SplateApplication).settingsManager
+        val previousUiMode = settings.getUiMode()
         settings.completeOnboarding("en", "ru", "global", false)
+        settings.setUiMode(com.danieldk.splatevpn.data.AppUiMode.PRO)
         settings.setAutoUpdateInterval("off")
         val previousPolicy = settings.isSourceDownloadsViaVpn()
         settings.setSourceDownloadsViaVpn(true)
@@ -30,19 +32,21 @@ class ServerModeBrowsingTest {
                     model.selectTab(AppTab.SERVERS)
                 }
                 compose.waitUntil(10000) { compose.onAllNodesWithTag("serverCategoryTabs").fetchSemanticsNodes().isNotEmpty() }
-                val originalMode = model.torSettings.value.enabled
                 val originalState = model.vpnState.value
                 repeat(3) {
                     compose.onNodeWithTag("connectionMode:TOR").performClick()
                     compose.waitUntil(5000) { compose.onAllNodesWithTag("torConnect").fetchSemanticsNodes().isNotEmpty() }
-                    assertEquals(originalMode, model.torSettings.value.enabled)
+                    compose.waitUntil(5000) { model.torSettings.value.enabled }
                     assertEquals(originalState, model.vpnState.value)
                     compose.onNodeWithTag("connectionMode:VPN").performClick()
                     compose.waitUntil(5000) { compose.onAllNodesWithTag("serverCategoryTabs").fetchSemanticsNodes().isNotEmpty() }
-                    assertEquals(originalMode, model.torSettings.value.enabled)
+                    compose.waitUntil(5000) { !model.torSettings.value.enabled }
                     assertTrue(settings.isSourceDownloadsViaVpn())
                 }
             }
-        } finally { settings.setSourceDownloadsViaVpn(previousPolicy) }
+        } finally {
+            settings.setSourceDownloadsViaVpn(previousPolicy)
+            settings.setUiMode(previousUiMode)
+        }
     }
 }

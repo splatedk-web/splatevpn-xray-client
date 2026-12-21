@@ -22,9 +22,9 @@
     <string name="recommended_battery_hint">به حفظ اتصال VPN و Tor هنگام خاموش بودن صفحه کمک می‌کند.</string>
     <string name="recommended_background">فعالیت پس‌زمینه و شروع خودکار</string>
     <string name="recommended_background_restricted">Android اکنون فعالیت پس‌زمینه برنامه را محدود می‌کند.</string>
-    <string name="recommended_background_hint">محدودیت‌های سازنده و شروع خودکار را در تنظیمات برنامه بررسی کنید.</string>
+    <string name="recommended_background_hint">اجازهٔ فعالیت پس‌زمینه و شروع خودکار را بدهید. پس از توقف اجباری، SplateVPN را دستی باز کنید.</string>
     <string name="recommended_vpn">VPN همیشه روشن</string>
-    <string name="recommended_vpn_hint">اختیاری. بازیابی VPN و مسدودسازی اتصال بدون VPN را در Android تنظیم کنید.</string>
+    <string name="recommended_vpn_hint">در فهرست VPN، تنظیمات SplateVPN را باز و VPN همیشه روشن را فعال کنید. مسدود کردن اتصال بدون VPN اختیاری است.</string>
     <string name="recommended_manage">مدیریت</string>
     <string name="recommended_open">باز کردن تنظیمات</string>
     <string name="recommended_open_failed">این صفحه تنظیمات در دستگاه در دسترس نیست.</string>

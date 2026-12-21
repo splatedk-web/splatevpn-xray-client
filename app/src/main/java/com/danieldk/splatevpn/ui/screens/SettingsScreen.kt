@@ -14,6 +14,8 @@ import com.danieldk.splatevpn.ui.theme.localized
 
 import android.os.Build
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,6 +31,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -77,12 +80,12 @@ import com.danieldk.splatevpn.ui.components.liquidGlass
 import com.danieldk.splatevpn.ui.components.tactileClickable
 import com.danieldk.splatevpn.ui.components.tvFocusOutline
 import com.danieldk.splatevpn.ui.components.LocalTvControls
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import com.danieldk.splatevpn.ui.components.rememberTvInitialFocus
 import com.danieldk.splatevpn.ui.theme.LocalAppStrings
 import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import com.danieldk.splatevpn.ui.theme.aiDnsTools
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -91,6 +94,8 @@ fun SettingsScreen(
 ) {
     val uiMode by viewModel.uiMode.collectAsState()
     var themesExpanded by remember { mutableStateOf(false) }
+    var selectedThemeCategory by remember { mutableStateOf(com.danieldk.splatevpn.ui.components.ThemeCategory.ALL) }
+    var previewThemeKey by remember { mutableStateOf<String?>(null) }
     var showMtuDialog by remember { mutableStateOf(false) }
     var showTlsCustomDialog by remember { mutableStateOf(false) }
     var showShareLanDialog by remember { mutableStateOf(false) }
@@ -103,9 +108,33 @@ fun SettingsScreen(
 
     val navigation = rememberSettingsNavigationState(resetRequest,
         SettingsCategory.entries.firstOrNull { it.name == initialCategory })
+    val twoPane = LocalMainWindowLayout.current == MainWindowLayout.TwoPane
     val selectedCategory = navigation.category
     val tvControls = LocalTvControls.current
-    val pageFocus = remember(navigation, selectedCategory) { FocusRequester() }
+    val availableCategories = remember(uiMode, tvControls) {
+        visibleSettingsCategories(uiMode, tvControls)
+    }
+    val allCategories = remember(tvControls) {
+        visibleSettingsCategories(com.danieldk.splatevpn.data.AppUiMode.PRO, tvControls)
+    }
+    var pendingPro by remember { mutableStateOf<SettingsCategory?>(null) }
+    pendingPro?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingPro = null },
+            title = { Text(strings.settingsTitleFor(target, false)) },
+            text = { Text(strings.localized("Этот раздел доступен в режиме Профи. Ваши настройки сохранятся.", "This section needs Pro mode. Your settings will be preserved.")) },
+            confirmButton = { TextButton(onClick = {
+                pendingPro = null
+                viewModel.setUiMode(com.danieldk.splatevpn.data.AppUiMode.PRO)
+                navigation.open(target)
+            }, modifier = Modifier.testTag("settingsConfirmPro")) { Text(strings.localized("Открыть в Профи", "Open in Pro")) } },
+            dismissButton = { TextButton(onClick = { pendingPro = null }) { Text(strings.localized("Отмена", "Cancel")) } }
+        )
+    }
+    val shortcuts = remember(viewModel, strings) { settingsShortcuts(viewModel, strings) }
+    val initialSwitches = remember(viewModel) { shortcuts.associate { it.current to it.current.value } }
+    val pins = remember(context) { context.getSharedPreferences("settings_navigation", android.content.Context.MODE_PRIVATE) }
+    var pinned by remember(pins) { mutableStateOf(pins.getStringSet("pinned_sections", emptySet()).orEmpty().toSet()) }
     val settingsQuery = navigation.query
     // Animate only the new page's graphics layer: no second page or per-frame list composition.
     val animationsEnabled = com.danieldk.splatevpn.ui.theme.LocalUiPerformanceSettings.current.animationsEnabled
@@ -156,10 +185,10 @@ fun SettingsScreen(
     }
 
     BackHandler(enabled = selectedCategory != null || settingsQuery.isNotEmpty()) {
-        navigation.home()
+        navigation.back()
     }
-    LaunchedEffect(uiMode, selectedCategory) {
-        if (selectedCategory != null && selectedCategory !in visibleSettingsCategories(uiMode)) {
+    LaunchedEffect(availableCategories, selectedCategory) {
+        if (selectedCategory != null && selectedCategory !in availableCategories) {
             navigation.home()
         }
     }
@@ -178,92 +207,239 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        // Compose only the active page. AnimatedContent used to keep both large
-        // settings pages alive and measure them during every transition.
-        pageStateHolder.SaveableStateProvider(selectedCategory?.name ?: "categories") {
+        val detail = selectedCategory ?: availableCategories.first()
+        SettingsPages(selectedCategory, detail) { page, paneModifier ->
+        pageStateHolder.SaveableStateProvider(page?.name ?: "categories") {
+        if (page == SettingsCategory.APPS) {
+            SettingsAppsPage(viewModel, twoPane, paneModifier, navigation::back)
+            return@SaveableStateProvider
+        }
         val listState = rememberLazyListState()
-        LaunchedEffect(selectedCategory, resetRequest) {
-            if (tvControls) {
-                listState.scrollToItem(0)
-                withFrameNanos { }
-                pageFocus.requestFocus()
+        // Two-pane details have no back button. Only the catalog should take focus there.
+        val pageFocus = rememberTvInitialFocus(tvControls && (!twoPane || page == null), resetRequest)
+        val isRootCategories = page == null
+        var extraOptions by rememberSaveable { mutableStateOf(false) }
+        val expanded = !uiMode.isSimple || tvControls || extraOptions || navigation.fromSearch
+        fun androidx.compose.foundation.lazy.LazyListScope.moreOptions() {
+            if (uiMode.isSimple && !tvControls && !navigation.fromSearch) item(key = "moreOptions") {
+                TextButton(onClick = { extraOptions = !extraOptions },
+                    modifier = Modifier.fillMaxWidth().testTag("settingsMore")) {
+                    Text(if (extraOptions) strings.localized("Скрыть подробности", "Show less")
+                        else strings.localized("Другие параметры", "More options"), color = colors.accentCyan)
+                    Icon(if (extraOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = colors.accentCyan)
+                }
             }
         }
-        fun visible(category: SettingsCategory) = selectedCategory == category
+        val isSearchPinned by remember(listState) {
+            derivedStateOf {
+                listState.layoutInfo.visibleItemsInfo.any { it.key == "search" && it.offset <= 0 } &&
+                    (listState.firstVisibleItemIndex > 2 ||
+                        (listState.firstVisibleItemIndex == 2 && listState.firstVisibleItemScrollOffset > 0))
+            }
+        }
+        val filteredCategories = remember(availableCategories, settingsQuery, strings) {
+            val baseCategories = availableCategories
+            val trimmed = settingsQuery.trim()
+            if (trimmed.isEmpty()) baseCategories
+            else allCategories.filter {
+                strings.settingsTitleFor(it, uiMode.isSimple).contains(trimmed, true) ||
+                it.matches(trimmed) ||
+                    strings.localized(it.ru, it.en).contains(trimmed, true) ||
+                    strings.localized(it.hintsRu, it.hintsEn).contains(trimmed, true)
+            }
+        }
+        LaunchedEffect(page, resetRequest) {
+            if (!tvControls) return@LaunchedEffect
+            listState.scrollToItem(0)
+            // A short viewport may contain only the heading, mode selector and search.
+            if (page == null && filteredCategories.isNotEmpty() &&
+                listState.layoutInfo.visibleItemsInfo.none { it.key.toString().startsWith("category:") }
+            ) {
+                val groupHeader = if (settingsQuery.isBlank()) 1 else 0
+                listState.scrollToItem(3 + groupHeader)
+            }
+        }
+        fun visible(category: SettingsCategory) = page == category
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .widthIn(max = 680.dp)
+            modifier = paneModifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    if (twoPane && isRootCategories) return@graphicsLayer
                     alpha = 0.55f + pageEntrance.value * 0.45f
-                    translationX = (1f - pageEntrance.value) * 16.dp.toPx() * if (selectedCategory == null) -1f else 1f
+                    translationX = (1f - pageEntrance.value) * 16.dp.toPx() * if (page == null) -1f else 1f
                 }
-                .testTag("settingsList"),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 20.dp, start = 20.dp, end = 20.dp,
-                bottom = 16.dp + if (tvControls) LocalBottomDockInset.current else maxOf(LocalBottomDockInset.current, 96.dp))
+                .testTag(if (twoPane && isRootCategories) "settingsCatalog" else "settingsList"),
+            verticalArrangement = Arrangement.spacedBy(if (isRootCategories) 7.dp else 14.dp),
+            contentPadding = PaddingValues(
+                top = if (isRootCategories) 0.dp else 20.dp,
+                start = if (isRootCategories) 0.dp else 20.dp,
+                end = if (isRootCategories) 0.dp else 20.dp,
+                bottom = 16.dp + LocalBottomDockInset.current
+            )
         ) {
-            if (!tvControls || selectedCategory == null) {
-            item(key = "header") {
-            PageHeader(title = strings.settingsTitle, subtitle = strings.settingsSubtitle)
-            }
+            if (page == null) {
+                item(key = "header") {
+                    Box(Modifier.padding(top = 20.dp, start = 20.dp, end = 20.dp)) {
+                        PageHeader(title = strings.settingsTitle, subtitle = "")
+                    }
+                }
 
-            if (selectedCategory == null) {
                 item(key = "ui_mode") {
-                    UiModeSelectorCard(
-                        mode = uiMode,
-                        onSelect = viewModel::setUiMode
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        UiModeSelectorCard(
+                            mode = uiMode,
+                            onSelect = viewModel::setUiMode
+                        )
+                    }
+                }
+
+                stickyHeader(key = "search") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        OutlinedTextField(
+                            value = settingsQuery,
+                            onValueChange = navigation::search,
+                            placeholder = { Text(strings.localized("Найти настройку…", "Search settings…"), color = colors.textSecondary) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, tint = colors.accentCyan) },
+                            trailingIcon = { if (settingsQuery.isNotEmpty()) IconButton(onClick = { navigation.search("") }) {
+                                Icon(Icons.Default.Close, strings.localized("Очистить поиск", "Clear search"), tint = colors.textSecondary)
+                            } },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settingsSearchField")
+                                .liquidGlass(
+                                    cornerRadius = 16,
+                                    innerSheen = true,
+                                    backgroundColor = if (isSearchPinned) colors.surfaceElevated.copy(alpha = 1f) else null,
+                                    sampleBackdrop = !isSearchPinned
+                                ),
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedBorderColor = colors.accentCyan,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent
+                            )
+                        )
+                    }
+                }
+                val categories = filteredCategories
+                val grouped = settingsQuery.isBlank()
+                val matches = if (grouped || tvControls) emptyList() else shortcuts.filter {
+                    it.category in availableCategories && it.matches(settingsQuery)
+                }
+                if (matches.isNotEmpty()) item(key = "quickMatches") { ShortcutResults(matches) }
+                if (categories.isEmpty() && matches.isEmpty()) item(key = "empty") {
+                    Text(
+                        strings.localized("Ничего не найдено. Попробуйте DNS, тему или бэкап.", "No matches. Try DNS, theme or backup."),
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
-            }
-
-            if (!uiMode.isSimple) item(key = "search") {
-            OutlinedTextField(
-                value = settingsQuery,
-                onValueChange = navigation::search,
-                placeholder = { Text(strings.localized("Найти настройку…", "Search settings…")) },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (settingsQuery.isNotEmpty()) IconButton(onClick = { navigation.search("") }) {
-                    Icon(Icons.Default.Close, strings.localized("Очистить поиск", "Clear search"))
-                } },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = colors.textPrimary,
-                    unfocusedTextColor = colors.textPrimary, focusedBorderColor = colors.accentCyan,
-                    unfocusedBorderColor = colors.borderSubtle)
-            )
-            }
-            }
-            if (selectedCategory == null) {
-                val baseCategories = visibleSettingsCategories(uiMode)
-                val categories = if (uiMode.isSimple) baseCategories else baseCategories.filter { it.matches(settingsQuery) || strings.localized(it.ru, it.en).contains(settingsQuery.trim(), true) || strings.localized(it.hintsRu, it.hintsEn).contains(settingsQuery.trim(), true) }
-                if (categories.isEmpty()) item(key = "empty") {
-                    Text(strings.localized("Ничего не найдено. Попробуйте DNS, тему или бэкап.", "No matches. Try DNS, theme or backup."), color = colors.textSecondary)
+                if (grouped && !tvControls) item(key = "changes") {
+                    Column {
+                        if (uiMode.isSimple) ActiveProSettings(viewModel) { pendingPro = it }
+                        SessionChanges(shortcuts.filter { it.category in availableCategories }, initialSwitches, null)
+                    }
                 }
-                items(categories, key = { "category:${it.name}" }, contentType = { "category" }) { category ->
-                    Row(Modifier.then(if (tvControls && category == categories.firstOrNull()) Modifier.focusRequester(pageFocus) else Modifier)
-                        .fillMaxWidth().testTag("settingsCategory:${category.name}")
-                        .tactileClickable(targetScale = 0.98f) {
-                            navigation.open(category)
-                            if (!tvControls) focusManager.clearFocus()
-                        }.liquidGlass(cornerRadius = 20, innerSheen = true).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(40.dp).background(colors.accentCyan.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
+                val favorites = if (grouped && !uiMode.isSimple && !tvControls)
+                    categories.filter { it.name in pinned } else emptyList()
+                fun androidx.compose.foundation.lazy.LazyListScope.section(title: String?, id: String, rows: List<SettingsCategory>) {
+                    if (rows.isEmpty()) return
+                    if (title != null) item(key = "group:$id", contentType = "groupHeader") {
+                        SettingsSectionLabel(title, Modifier.padding(start = 24.dp, end = 20.dp, top = 8.dp))
+                    }
+                    items(rows, key = { "category:${it.name}" }, contentType = { "category" }) { category ->
+                        SettingsCategoryCard(
+                            category = category,
+                            viewModel = viewModel,
+                            simple = uiMode.isSimple,
+                            proRequired = category !in availableCategories,
+                            active = twoPane && detail == category,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                                .then(if (tvControls && category == categories.firstOrNull()) pageFocus else Modifier),
+                            onClick = {
+                                if (category in availableCategories) navigation.open(category) else pendingPro = category
+                                if (!tvControls) focusManager.clearFocus()
+                            }
+                        )
+                    }
+                }
+                if (grouped) {
+                    section(strings.localized("Избранное", "Favorites"), "favorites", favorites)
+                    SettingsGroup.entries.forEach { group ->
+                        section(strings.localized(group.ru, group.en), group.name,
+                            categories.filter { it.group == group && it !in favorites })
+                    }
+                } else section(null, "search", categories)
+                if (settingsQuery.isBlank()) {
+                    item(key = "telegram_channel_banner") {
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = 20.dp)
+                                .fillMaxWidth()
+                                .testTag("settingsTelegramBanner")
+                                .tactileClickable(targetScale = 0.98f) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse(com.danieldk.splatevpn.SplateConstants.TELEGRAM_CHANNEL_URL)
+                                            )
+                                        )
+                                    }
+                                }
+                                .liquidGlass(cornerRadius = 20, innerSheen = true)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(category.icon, null, Modifier.size(22.dp), tint = colors.accentCyan)
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .background(colors.accentCyan.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = null,
+                                    tint = colors.accentCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = strings.localized("Telegram-канал @splatevpn", "Telegram channel @splatevpn"),
+                                    color = colors.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = strings.localized(
+                                        "Новости, релизы, гайды и поддержка",
+                                        "News, releases, guides and support"
+                                    ),
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(strings.localized(category.ru, category.en), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text(strings.localized(category.hintsRu, category.hintsEn), color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textSecondary)
                     }
                 }
             } else {
                 item(key = "categoryTitle") {
+                    if (!twoPane) {
                     Row(
                         modifier = Modifier
                             .liquidGlass(
@@ -271,9 +447,9 @@ fun SettingsScreen(
                                 innerSheen = true,
                                 accentBorder = colors.accentCyan.copy(alpha = 0.45f)
                             )
-                            .focusRequester(pageFocus)
+                            .then(pageFocus)
                             .tvFocusOutline()
-                            .tactileClickable(targetScale = 0.96f, onClick = navigation::home)
+                            .tactileClickable(targetScale = 0.96f, onClick = navigation::back)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -292,14 +468,36 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(selectedCategory.icon, null, Modifier.size(26.dp), tint = colors.accentCyan)
-                        Text(strings.localized(selectedCategory.ru, selectedCategory.en), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Icon(page.icon, null, Modifier.size(26.dp), tint = colors.accentCyan)
+                        Text(strings.settingsTitleFor(page, uiMode.isSimple), color = colors.textPrimary, fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (!uiMode.isSimple && !tvControls) {
+                            val saved = page.name in pinned
+                            IconButton(onClick = {
+                                pinned = if (saved) pinned - page.name else pinned + page.name
+                                pins.edit().putStringSet("pinned_sections", pinned).apply()
+                            }, modifier = Modifier.testTag("settingsPin")) {
+                                Icon(if (saved) Icons.Default.Star else Icons.Default.StarBorder,
+                                    if (saved) strings.localized("Убрать из избранного", "Remove from favorites")
+                                    else strings.localized("Добавить в избранное", "Add to favorites"),
+                                    tint = if (saved) colors.accentAmber else colors.textSecondary)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
                 }
             }
 
+            if (page != null && page != SettingsCategory.ABOUT && !tvControls) {
+                item(key = "guide") {
+                    Column {
+                        SettingsGuide(page)
+                        SessionChanges(shortcuts.filter { it.category == page }, initialSwitches, page)
+                    }
+                }
+            }
             if (visible(SettingsCategory.APPEARANCE)) {
             item(key = "appearance:0") {
             val appTheme by viewModel.appTheme.collectAsState()
@@ -308,7 +506,7 @@ fun SettingsScreen(
             val glassBlurEnabled by viewModel.glassBlurEnabled.collectAsState()
             val performanceSettings by viewModel.performanceSettings.collectAsState()
             // Section 1: Appearance & Interface (Theme & Language)
-            SectionHeader(title = strings.sectionAppearance)
+
 
             Column(
                 modifier = Modifier
@@ -346,9 +544,12 @@ fun SettingsScreen(
                         "amoled" to strings.themeAmoled,
                         "light" to strings.themeLight,
                         "system" to strings.themeSystem,
-                        "cyberpunk" to strings.localized("Киберпанк", "Cyberpunk"),
+                        "cyberpunk" to strings.themeCyberpunk,
+                        "winter_auto" to strings.themeWinterAuto,
                         "winter" to strings.themeWinter,
                         "winter_light" to strings.themeWinterLight,
+                        "new_year" to strings.themeNewYear,
+                        "snow_leopard" to strings.themeSnowLeopard,
                         "red" to strings.themeRed,
                         "aurora" to strings.themeAurora,
                         "sunset" to strings.themeSunset,
@@ -357,28 +558,81 @@ fun SettingsScreen(
                         "pony" to strings.themePony,
                         "winx" to strings.themeWinx
                     )
-                    val visibleThemes = if (themesExpanded) themesList else themesList.take(4)
-                    com.danieldk.splatevpn.ui.components.ThemeSelectionGrid(
-                        themes = themesList, expanded = themesExpanded, selected = appTheme.lowercase(),
-                        onSelect = viewModel::setAppTheme)
-                    Spacer(Modifier.height(10.dp))
-                    if (!themesExpanded && visibleThemes.none { it.first == appTheme.lowercase() }) {
-                        Text(strings.themeCurrent.format(themesList.firstOrNull { it.first == appTheme.lowercase() }?.second ?: strings.themeDark),
-                            color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    val normalizedTheme = appTheme.lowercase()
+                    val visibleThemes = if (themesExpanded || selectedThemeCategory != com.danieldk.splatevpn.ui.components.ThemeCategory.ALL) {
+                        themesList.filter { selectedThemeCategory.matches(it.first) }
+                    } else {
+                        themesList.take(4)
                     }
-                    OutlinedButton(
-                        onClick = { themesExpanded = !themesExpanded },
+                    com.danieldk.splatevpn.ui.components.ThemeSelectionGrid(
+                        themes = themesList,
+                        expanded = themesExpanded,
+                        selected = normalizedTheme,
+                        selectedCategory = selectedThemeCategory,
+                        onCategoryChange = { selectedThemeCategory = it },
+                        onSelect = viewModel::setAppTheme,
+                        onPreview = { previewThemeKey = it }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (visibleThemes.none { it.first == normalizedTheme }) {
+                        Text(
+                            strings.themeCurrent.format(themesList.firstOrNull { it.first == normalizedTheme }?.second ?: strings.themeDark),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, colors.borderMedium)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (themesExpanded) strings.themeShowLess else strings.themeShowAll.format(themesList.size))
-                        Spacer(Modifier.width(8.dp))
-                        Icon(if (themesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp))
+                        if (selectedThemeCategory == com.danieldk.splatevpn.ui.components.ThemeCategory.ALL) {
+                            OutlinedButton(
+                                onClick = { themesExpanded = !themesExpanded },
+                                modifier = Modifier.weight(1f),
+                                border = BorderStroke(1.dp, colors.borderMedium)
+                            ) {
+                                Text(if (themesExpanded) strings.themeShowLess else strings.themeShowAll.format(themesList.size), maxLines = 1)
+                                Spacer(Modifier.width(6.dp))
+                                Icon(if (themesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { previewThemeKey = normalizedTheme },
+                            modifier = if (selectedThemeCategory == com.danieldk.splatevpn.ui.components.ThemeCategory.ALL) Modifier else Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, colors.accentCyan.copy(alpha = 0.65f))
+                        ) {
+                            Icon(Icons.Default.Fullscreen, null, Modifier.size(18.dp), tint = colors.accentCyan)
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.localized("Просмотр", "Preview"), color = colors.accentCyan, maxLines = 1)
+                        }
+                    }
+
+                    previewThemeKey?.let { keyToPreview ->
+                        val previewCustomization by viewModel.uiCustomization.collectAsState()
+                        com.danieldk.splatevpn.ui.components.ThemeFullPreviewDialog(
+                            initialThemeKey = keyToPreview,
+                            themes = themesList,
+                            activeThemeKey = normalizedTheme,
+                            languageSetting = appLanguage,
+                            glassTransparency = glassTransparency,
+                            glassBlurEnabled = glassBlurEnabled,
+                            performanceSettings = performanceSettings,
+                            customization = previewCustomization,
+                            onApply = { themeKey, btnStyle ->
+                                viewModel.setAppTheme(themeKey)
+                                if (btnStyle != previewCustomization.connectButtonStyle) {
+                                    viewModel.setUiCustomization(previewCustomization.copy(connectButtonStyle = btnStyle))
+                                }
+                            },
+                            onDismiss = { previewThemeKey = null }
+                        )
                     }
                 }
 
                 HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
 
+                if (expanded) {
                 com.danieldk.splatevpn.ui.components.UiPerformanceSettingsCard(performanceSettings, glassBlurEnabled,
                     viewModel::setUiAnimationsEnabled, viewModel::setDecorativeBackgroundEnabled,
                     viewModel::setGlassHighlightsEnabled, viewModel::setLightUiMode, viewModel::restoreFullUiEffects)
@@ -391,6 +645,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
 
+                }
                 // Language Selection
                 Column {
                     Row(
@@ -441,19 +696,45 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             }
+            moreOptions()
+            if (expanded) item(key = "appearance-customization") {
+                com.danieldk.splatevpn.ui.components.CustomizationSettingsCard(viewModel)
+                Spacer(modifier = Modifier.height(16.dp))
             }
-
-
+            }
+            if (visible(SettingsCategory.PRIVACY) && !tvControls) {
+                item(key = "appearance-stealth") {
+                    com.danieldk.splatevpn.ui.components.StealthSettingsCard(viewModel)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
             if (visible(SettingsCategory.TOR)) {
                 item(key = "tor") {
                     com.danieldk.splatevpn.ui.components.TorSettingsCard(viewModel)
                 }
             }
 
+            if (visible(SettingsCategory.NOTIFICATIONS)) {
+                item(key = "connection-notifications") { com.danieldk.splatevpn.ui.components.NotificationSettingsCard(viewModel) }
+            }
+            if (visible(SettingsCategory.BALANCER)) {
+                item(key = "balancer") {
+                    val auto by viewModel.isAutoSelect.collectAsState()
+                    val preferences by viewModel.balancerPreferences.collectAsState()
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SettingToggleRow(Icons.Default.Bolt, strings.autoSelectTitle, strings.autoSelectSubtitle,
+                            auto, viewModel::setAutoSelect, Modifier.testTag("settingsAutoBalancer"))
+                        BalancerSettingsCard(preferences, auto, viewModel::setBalancerPreferences)
+                    }
+                }
+            }
             if (visible(SettingsCategory.CONNECTION)) {
-            item(key = "connection-network-policy") { com.danieldk.splatevpn.ui.components.SourcePrivacyCard(viewModel) }
-            item(key = "connection-notifications") { com.danieldk.splatevpn.ui.components.NotificationSettingsCard(viewModel) }
-            item(key = "connection-recommended") { com.danieldk.splatevpn.ui.components.RecommendedAccessCard() }
+            fun androidx.compose.foundation.lazy.LazyListScope.connectionExtras() {
+                if (!uiMode.isSimple || tvControls) item(key = "connection-tgws") { com.danieldk.splatevpn.ui.components.TgWsSettingsCard(viewModel) }
+                if (!uiMode.isSimple || tvControls) item(key = "connection-network-policy") { com.danieldk.splatevpn.ui.components.SourcePrivacyCard(viewModel) }
+                item(key = "connection-recommended") { com.danieldk.splatevpn.ui.components.RecommendedAccessCard() }
+            }
+
             item(key = "connection:1") {
             val isAutoSelect by viewModel.isAutoSelect.collectAsState()
             val balancerPreferences by viewModel.balancerPreferences.collectAsState()
@@ -461,7 +742,7 @@ fun SettingsScreen(
             val isAutoConnectOnBoot by viewModel.isAutoConnectOnBoot.collectAsState()
             val autoUpdateInterval by viewModel.autoUpdateInterval.collectAsState()
             // Section 2: Automation & Subscriptions
-            SectionHeader(title = strings.sectionAutomation)
+            if (!uiMode.isSimple) SectionHeader(title = strings.sectionAutomation)
 
             Column(
                 modifier = Modifier
@@ -473,14 +754,14 @@ fun SettingsScreen(
                 // Auto-select lowest ping server
                 SettingToggleRow(
                     icon = Icons.Default.Bolt,
-                    title = strings.autoSelectTitle,
-                    subtitle = strings.autoSelectSubtitle,
+                    title = if (uiMode.isSimple) strings.localized("Выбирать сервер автоматически", "Choose a server automatically") else strings.autoSelectTitle,
+                    subtitle = if (uiMode.isSimple) strings.localized("Приложение само выберет подходящий сервер из списка.", "The app picks a suitable server from your list.") else strings.autoSelectSubtitle,
                     checked = isAutoSelect,
                     onCheckedChange = { viewModel.setAutoSelect(it) },
                     modifier = Modifier.testTag("settingsAutoBalancer")
                 )
 
-                BalancerSettingsCard(balancerPreferences, isAutoSelect, viewModel::setBalancerPreferences, embedded = true)
+                if (tvControls) BalancerSettingsCard(balancerPreferences, isAutoSelect, viewModel::setBalancerPreferences, embedded = true)
 
                 HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
 
@@ -497,14 +778,15 @@ fun SettingsScreen(
                 // Auto-connect on device boot
                 SettingToggleRow(
                     icon = Icons.Default.PowerSettingsNew,
-                    title = strings.autoConnectOnBootTitle,
-                    subtitle = strings.autoConnectOnBootSubtitle,
+                    title = if (uiMode.isSimple) strings.localized("Включать после перезагрузки", "Connect after restart") else strings.autoConnectOnBootTitle,
+                    subtitle = if (uiMode.isSimple) strings.localized("После запуска устройства приложение попробует подключиться само.", "The app will try to connect when your device starts.") else strings.autoConnectOnBootSubtitle,
                     checked = isAutoConnectOnBoot,
                     onCheckedChange = { viewModel.setAutoConnectOnBoot(it) }
                 )
 
                 HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
 
+                if (expanded) {
                 // Auto-update subscriptions interval
                 Column {
                     Row(
@@ -574,11 +856,11 @@ fun SettingsScreen(
                     }
                     Text(if (isUpdatingSubs) strings.updating else strings.updateAllSubsNow, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
+                }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
             }
+            moreOptions()
+            if (expanded) connectionExtras()
             }
 
             if (visible(SettingsCategory.NETWORK)) {
@@ -662,6 +944,22 @@ fun SettingsScreen(
                         canCheck = viewModel.vpnState.collectAsState().value in setOf(com.danieldk.splatevpn.vpn.VpnState.CONNECTED, com.danieldk.splatevpn.vpn.VpnState.DISCONNECTED, com.danieldk.splatevpn.vpn.VpnState.FAILED),
                         onSelect = viewModel::setDnsProvider, onCustomUrl = viewModel::setCustomDohUrl,
                         onCheck = viewModel::checkDnsProviders, onCancel = viewModel::cancelDnsProviderChecks)
+                    val recovery by viewModel.dnsRecovery.collectAsState()
+                    val temporaryDns by viewModel.temporaryDnsProvider.collectAsState()
+                    SettingToggleRow(
+                        icon = Icons.Default.Dns,
+                        title = strings.localized("Автовосстановление DNS", "Automatic DNS recovery"),
+                        subtitle = temporaryDns?.let { key ->
+                            strings.localized("Временно используется $key. Проверяем возврат к основному DNS.",
+                                "Temporarily using $key. Checking when to restore your DNS.")
+                        } ?: strings.localized(
+                            "При сбое стандартного DoH временно использовать другой проверенный DoH через VPN. Свой DNS и Smart DNS не меняются.",
+                            "Temporarily use another verified built-in DoH over VPN if yours fails. Custom DNS and Smart DNS stay unchanged."
+                        ),
+                        checked = recovery,
+                        onCheckedChange = viewModel::setDnsRecovery,
+                        modifier = Modifier.testTag("settingsDnsRecovery")
+                    )
                 }
 
                 HorizontalDivider(color = colors.borderSubtle)
@@ -681,7 +979,7 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text(strings.pingModeTitle, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(strings.localized("Режим пинга", "Ping mode"), color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(strings.pingModeSubtitle, color = colors.textSecondary, fontSize = 11.sp)
                         }
                     }
@@ -693,9 +991,9 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val pingOptions = listOf(
-                            "real_delay" to strings.pingModeRealDelay,
-                            "tcp" to strings.pingModeTcp,
-                            "icmp" to strings.pingModeIcmp
+                            "real_delay" to strings.localized("Реальный", "Real"),
+                            "tcp" to "TCP",
+                            "icmp" to "ICMP"
                         )
                         pingOptions.forEach { (key, label) ->
                             val isSelected = when (key) {
@@ -724,6 +1022,45 @@ fun SettingsScreen(
                         lineHeight = 15.sp,
                         modifier = Modifier.padding(start = 2.dp)
                     )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = colors.borderSubtle)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    val pingConcurrency by viewModel.pingConcurrency.collectAsState()
+                    Text(
+                        text = strings.localized(
+                            "Потоки проверки пинга: %d",
+                            "Concurrent ping probes: %d"
+                        ).format(pingConcurrency),
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.localized(
+                            "Меньше потоков (2–4) — стабильнее под ТСПУ и без сбросов; больше (8–16) — быстрее на обычной сети.",
+                            "Fewer threads (2–4) avoid ISP/DPI throttling; more (8–16) check large lists faster."
+                        ),
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(2, 4, 6, 8, 12, 16).forEach { count ->
+                            SelectableSettingChip(
+                                modifier = Modifier.weight(1f),
+                                label = "$count",
+                                isSelected = pingConcurrency == count,
+                                onClick = { viewModel.setPingConcurrency(count) }
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -738,13 +1075,17 @@ fun SettingsScreen(
             val aiDnsProvider by viewModel.aiDnsProvider.collectAsState()
             val isAiTlsFragment by viewModel.isAiTlsFragment.collectAsState()
             val aiDnsSelection by viewModel.aiDnsSelection.collectAsState()
+            val torForAi by viewModel.torSettings.collectAsState()
             val vpnConnectedForAi by viewModel.isConnected.collectAsState()
             Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, innerSheen = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Bypass AI Services
                 SettingToggleRow(
                     icon = Icons.Default.AutoAwesome,
                     title = strings.bypassAiTitle,
-                    subtitle = strings.bypassAiSubtitle,
+                    subtitle = if (torForAi.enabled) strings.localized(
+                        "В режиме Tor имена разрешает Tor. Эти настройки применяются к VPN-профилям.",
+                        "Tor resolves names in Tor mode. These settings apply to VPN profiles."
+                    ) else strings.bypassAiSubtitle,
                     checked = isBypassAi,
                     onCheckedChange = { viewModel.setBypassAi(it) }
                 )
@@ -783,8 +1124,16 @@ fun SettingsScreen(
                         SettingToggleRow(icon = Icons.AutoMirrored.Filled.CallSplit,
                             title = strings.aiTlsFragmentTitle, subtitle = strings.aiTlsFragmentHint,
                             checked = isAiTlsFragment, onCheckedChange = viewModel::setAiTlsFragment)
-                        AiDnsSelectionCard(aiDnsSelection, viewModel::startAiDnsSelection, viewModel::cancelAiDnsSelection,
-                            startEnabled = aiRoutingMode != "dns_vpn" || vpnConnectedForAi)
+                        if (!torForAi.enabled) {
+                            AiDnsSelectionCard(
+                                state = aiDnsSelection,
+                                onStart = viewModel::startAiDnsSelection,
+                                onStop = viewModel::cancelAiDnsSelection,
+                                startEnabled = aiRoutingMode != "dns_vpn" || vpnConnectedForAi,
+                                activeChoice = com.danieldk.splatevpn.data.AiDnsChoice(aiDnsProvider, isAiTlsFragment),
+                                onApplyChoice = viewModel::applyAiDnsChoice
+                            )
+                        }
                     }
                     }
                 }
@@ -800,32 +1149,41 @@ fun SettingsScreen(
             val adFilterState by viewModel.adFilterState.collectAsState()
             val adBlockAllowlist by viewModel.adBlockAllowlist.collectAsState()
             Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, innerSheen = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (expanded) {
                 // Block IPv6 Leak
                 SettingToggleRow(
                     icon = Icons.Default.VpnLock,
-                    title = strings.blockIpv6Title,
-                    subtitle = strings.blockIpv6Subtitle,
+                    title = if (uiMode.isSimple) strings.localized("Блокировать соединения IPv6", "Block IPv6 connections") else strings.blockIpv6Title,
+                    subtitle = if (uiMode.isSimple) strings.localized("Сайты, доступные только по IPv6, могут перестать открываться.", "Sites available only over IPv6 may stop opening.") else strings.blockIpv6Subtitle,
                     checked = isBlockIpv6,
                     onCheckedChange = { viewModel.setBlockIpv6(it) }
                 )
                 HorizontalDivider(color = colors.borderSubtle)
+                }
                 // Ad Blocker (Western & Russian networks)
                 SettingToggleRow(
                     icon = Icons.Default.Shield,
-                    title = strings.adBlockerTitle,
-                    subtitle = strings.adBlockerSubtitle,
+                    title = if (uiMode.isSimple) strings.localized("Блокировать рекламу", "Block ads") else strings.adBlockerTitle,
+                    subtitle = if (uiMode.isSimple) strings.localized("Скрывает часть рекламы на сайтах и в приложениях.", "Blocks some ads in apps and on websites.") else strings.adBlockerSubtitle,
                     checked = isAdBlocker,
                     onCheckedChange = { viewModel.setAdBlocker(it) }
                 )
-                AnimatedVisibility(isAdBlocker, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(220)) + fadeOut()) {
+                AnimatedVisibility(isAdBlocker && expanded, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(220)) + fadeOut()) {
+                val adCategories by viewModel.adTrackerCategories.collectAsState()
                 com.danieldk.splatevpn.ui.components.AdFilterCard(
-                    adFilterState, adBlockAllowlist, viewModel::updateAdFilters, viewModel::setAdBlockAllowlist)
+                    state = adFilterState,
+                    allow = adBlockAllowlist,
+                    update = viewModel::updateAdFilters,
+                    save = viewModel::setAdBlockAllowlist,
+                    categories = adCategories,
+                    onCategoriesChange = viewModel::setAdTrackerCategories
+                )
                 }
                 HorizontalDivider(color = colors.borderSubtle)
                 KillSwitchCard()
             }
-            Spacer(Modifier.height(24.dp))
             }
+            moreOptions()
             }
 
             if (visible(SettingsCategory.ADVANCED)) {
@@ -867,25 +1225,41 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val modes = listOf(
-                            "auto" to "Auto",
-                            "stream-one" to "Stream-1",
-                            "stream-up" to "Stream-Up",
-                            "packet-up" to "Packet"
-                        )
-                        modes.forEach { (key, label) ->
-                            SelectableSettingChip(
-                                modifier = Modifier.weight(1f),
-                                label = label,
-                                isSelected = xhttpMode.lowercase() == key,
-                                onClick = { viewModel.setXhttpMode(key) }
-                            )
+                    val modes = listOf(
+                        "auto" to strings.localized("Авто", "Auto"),
+                        "stream-one" to strings.localized("Один поток", "Stream-One"),
+                        "stream-up" to strings.localized("Раздельный", "Stream-Up"),
+                        "packet-up" to strings.localized("Пакетный", "Packet-Up")
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        modes.chunked(2).forEach { rowModes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowModes.forEach { (key, label) ->
+                                    SelectableSettingChip(
+                                        modifier = Modifier.weight(1f),
+                                        label = label,
+                                        isSelected = xhttpMode.lowercase() == key,
+                                        onClick = { viewModel.setXhttpMode(key) }
+                                    )
+                                }
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = when (xhttpMode.lowercase()) {
+                            "stream-one" -> strings.localized("stream-one: один HTTP-поток на всё соединение.", "stream-one: single HTTP stream per connection.")
+                            "stream-up" -> strings.localized("stream-up: отдельные потоки на отправку и приём.", "stream-up: separate upload and download streams.")
+                            "packet-up" -> strings.localized("packet-up: отправка пакетами для сложных прокси/CDN.", "packet-up: packetized upload for strict proxies/CDN.")
+                            else -> strings.localized("auto: Xray сам выбирает оптимальный режим XHTTP.", "auto: Xray selects the best XHTTP transport mode automatically.")
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
                 }
                 HorizontalDivider(color = colors.borderSubtle)
                 // FakeDNS (Split-DNS)
@@ -923,12 +1297,23 @@ fun SettingsScreen(
                     onCheckedChange = viewModel::setTlsMixedSni
                 )
                 HorizontalDivider(color = colors.borderSubtle)
-                TextButton(onClick = { showMtuDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                val autoMtu by viewModel.autoMtu.collectAsState()
+                SettingToggleRow(
+                    icon = Icons.Default.FilterAlt,
+                    title = strings.localized("Автоматический MTU", "Automatic MTU"),
+                    subtitle = strings.localized("Учитывать сеть и уменьшать MTU при повторных ошибках размера пакетов.",
+                        "Adapt to the network and lower MTU on repeated packet size errors."),
+                    checked = autoMtu,
+                    onCheckedChange = viewModel::setAutoMtu
+                )
+                if (!autoMtu) TextButton(onClick = { showMtuDialog = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(resources.getString(R.string.vpn_mtu_value, mtu))
                 }
                 HorizontalDivider(color = colors.borderSubtle)
                 // TLS Fragmentation (ClientHello Fragmentation)
                 Column {
+                    val chainConfig by viewModel.chainProxyConfig.collectAsState()
+                    val antiDpiEndpoint = chainConfig.localSocksOrNull()
                     SettingToggleRow(
                         icon = Icons.AutoMirrored.Filled.CallSplit,
                         title = strings.tlsFragmentTitle,
@@ -936,6 +1321,17 @@ fun SettingsScreen(
                         checked = isTlsFragment,
                         onCheckedChange = { viewModel.setTlsFragment(it) }
                     )
+                    if (antiDpiEndpoint != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = strings.localized(
+                                "Сейчас на паузе: включён обход DPI через SOCKS5 (%s:%d). После его отключения фрагментация автоматически вернётся.",
+                                "Temporarily paused while SOCKS5 AntiDPI (%s:%d) is active. Your settings will resume automatically when AntiDPI is turned off."
+                            ).format(antiDpiEndpoint.host, antiDpiEndpoint.port),
+                            color = colors.accentAmber,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
 
                     AnimatedVisibility(isTlsFragment, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(220)) + fadeOut()) {
                         Column {
@@ -1007,28 +1403,30 @@ fun SettingsScreen(
 
                     if (isMux) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .liquidGlass(cornerRadius = 10, innerSheen = false)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .liquidGlass(cornerRadius = 12, innerSheen = false)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "${strings.muxConcurrencyLabel}: $muxConcurrency",
                                 color = colors.textPrimary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 listOf(4, 8, 16, 32).forEach { count ->
                                     SelectableSettingChip(
                                         label = "$count",
                                         isSelected = muxConcurrency == count,
                                         onClick = { viewModel.setMuxConcurrency(count) },
-                                        modifier = Modifier.width(42.dp)
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
@@ -1041,6 +1439,7 @@ fun SettingsScreen(
             }
 
             if (visible(SettingsCategory.SHARING)) {
+            item(key = "chain-frontal-proxy") { com.danieldk.splatevpn.ui.components.ChainProxySettingsCard(viewModel) }
             item(key = "local-mixed-proxy") { com.danieldk.splatevpn.ui.components.LocalProxySettingsCard(viewModel) }
             item(key = "sharing:6") {
             val isShareLan by viewModel.isShareLan.collectAsState()
@@ -1058,13 +1457,25 @@ fun SettingsScreen(
                     if (isShareLan) {
                         Spacer(modifier = Modifier.height(10.dp))
                         val endpoints by rememberSettingsLanEndpoints(viewModel, isShareLan)
-                        var selectedInterface by remember { mutableStateOf(viewModel.getLanInterface()) }
+                        val selectedInterface by viewModel.lanInterface.collectAsState()
+                        val activeRouting by viewModel.activeRouting.collectAsState()
+                        val vpnConnected by viewModel.isConnected.collectAsState()
                         var showPassword by remember { mutableStateOf(false) }
                         val lanAuthentication by viewModel.lanAuthentication.collectAsState()
+                        val activeLanAddress = activeRouting?.lanAddress
                         Text(strings.localized("Интерфейс раздачи", "Sharing interface"), color = colors.textPrimary)
-                        (listOf("" to strings.localized("Автоматически", "Automatic")) + endpoints.map { it.interfaceName to "${it.displayName}: ${it.ipAddress}" }).distinctBy { it.first }.forEach { (name, label) ->
+                        val interfaceOptions = buildList {
+                            add("" to strings.localized("Автоматически (приоритет: Точка доступа)", "Automatic (Hotspot priority)"))
+                            endpoints.forEach { ep ->
+                                add(ep.interfaceName to "${com.danieldk.splatevpn.ui.components.lanEndpointLabel(ep, strings)}: ${ep.ipAddress}")
+                            }
+                            if (selectedInterface.isNotBlank() && endpoints.none { it.interfaceName.equals(selectedInterface, ignoreCase = true) }) {
+                                add(selectedInterface to String.format(strings.localized("%s (сейчас недоступен)", "%s (unavailable now)"), selectedInterface))
+                            }
+                        }.distinctBy { it.first }
+                        interfaceOptions.forEach { (name, label) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = selectedInterface == name, onClick = { selectedInterface = name; viewModel.setLanInterface(name) })
+                                RadioButton(selected = selectedInterface == name, onClick = { viewModel.setLanInterface(name) })
                                 Text(label, color = colors.textSecondary, fontSize = 12.sp)
                             }
                         }
@@ -1077,16 +1488,23 @@ fun SettingsScreen(
                             label = { Text(strings.localized("Пароль", "Password")) }, modifier = Modifier.fillMaxWidth(),
                             visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             trailingIcon = { IconButton(onClick = { showPassword = !showPassword }) { Icon(Icons.Default.Visibility, contentDescription = strings.localized("Показать пароль", "Show password")) } })
-                        TextButton(enabled = !isRotatingLanPassword && lanPassword != null, onClick = {
-                            isRotatingLanPassword = true
-                            coroutineScope.launch {
-                                try {
-                                    lanPassword = withContext(Dispatchers.IO) { viewModel.rotateLanPassword() }
-                                } finally {
-                                    isRotatingLanPassword = false
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(enabled = !lanPassword.isNullOrEmpty(), onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("lan_password", lanPassword.orEmpty()))
+                                Toast.makeText(context, strings.uiCopied, Toast.LENGTH_SHORT).show()
+                            }) { Text(strings.localized("Копировать пароль", "Copy password")) }
+                            TextButton(enabled = !isRotatingLanPassword && lanPassword != null, onClick = {
+                                isRotatingLanPassword = true
+                                coroutineScope.launch {
+                                    try {
+                                        lanPassword = withContext(Dispatchers.IO) { viewModel.rotateLanPassword() }
+                                    } finally {
+                                        isRotatingLanPassword = false
+                                    }
                                 }
-                            }
-                        }) { Text(strings.localized("Сменить пароль", "Rotate password")) }
+                            }) { Text(strings.localized("Сменить пароль", "Rotate password")) }
+                        }
                         }
                         Column(
                             modifier = Modifier
@@ -1095,33 +1513,85 @@ fun SettingsScreen(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (endpoints.isNotEmpty()) {
-                                endpoints.filter { selectedInterface.isBlank() || it.interfaceName == selectedInterface }.take(1).forEach { ep ->
+                            val selectedEndpoint = com.danieldk.splatevpn.vpn.LanShareManager.selectEndpoint(endpoints, selectedInterface)
+                            val activeEndpoint = activeLanAddress?.let { boundIp ->
+                                endpoints.firstOrNull { it.ipAddress == boundIp }
+                                    ?: com.danieldk.splatevpn.vpn.LanEndpoint("lan", boundIp, boundIp)
+                            }
+                            val displayEndpoint = if (vpnConnected) activeEndpoint else selectedEndpoint
+                            if (displayEndpoint != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        val label = if (displayEndpoint.interfaceName == "lan") {
+                                            strings.localized("Активный прокси", "Active proxy")
+                                        } else {
+                                            com.danieldk.splatevpn.ui.components.lanEndpointLabel(displayEndpoint, strings)
+                                        }
+                                        val statusPrefix = if (vpnConnected) {
+                                            strings.localized("Активен · ", "Active · ")
+                                        } else {
+                                            strings.localized("После подключения VPN · ", "After VPN connects · ")
+                                        }
+                                        Text(statusPrefix + label, color = if (vpnConnected) colors.accentEmerald else colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("HTTP: ${displayEndpoint.httpProxyString}", color = colors.accentCyan, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                        Text("SOCKS5: ${displayEndpoint.socksProxyString}", color = colors.textSecondary, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                                    }
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(colors.accentCyan.copy(alpha = 0.15f))
+                                            .tactileClickable {
+                                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("proxy", displayEndpoint.httpProxyString))
+                                                Toast.makeText(context, String.format(strings.shareLanCopied, displayEndpoint.httpProxyString), Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(com.danieldk.splatevpn.ui.components.lanEndpointLabel(ep, strings), color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                            Text("HTTP: ${ep.httpProxyString}", color = colors.accentCyan, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(colors.accentCyan.copy(alpha = 0.15f))
-                                                .tactileClickable {
-                                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("proxy", ep.httpProxyString))
-                                                    Toast.makeText(context, String.format(strings.shareLanCopied, ep.httpProxyString), Toast.LENGTH_SHORT).show()
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = colors.accentCyan, modifier = Modifier.size(12.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(strings.uiCopy, color = colors.accentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        }
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = colors.accentCyan, modifier = Modifier.size(12.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(strings.uiCopy, color = colors.accentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (vpnConnected && selectedEndpoint != null && activeLanAddress != null && selectedEndpoint.ipAddress != activeLanAddress) {
+                                    Text(
+                                        text = strings.localized(
+                                            "Обнаружен новый адрес (%s); прокси перепривяжется автоматически.",
+                                            "New address detected (%s); proxy will rebind automatically."
+                                        ).format(selectedEndpoint.ipAddress),
+                                        color = colors.accentAmber,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp
+                                    )
+                                }
+                            } else if (vpnConnected) {
+                                Text(
+                                    text = if (selectedEndpoint != null) {
+                                        strings.localized(
+                                            "Интерфейс найден (%s), но прокси ещё не привязан. Нажмите «Применить».",
+                                            "Interface found (%s), but proxy is not bound yet. Tap Apply."
+                                        ).format(selectedEndpoint.ipAddress)
+                                    } else {
+                                        strings.shareLanNoEndpoints
+                                    },
+                                    color = colors.accentAmber,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp
+                                )
+                                if (selectedEndpoint != null) {
+                                    val toast = com.danieldk.splatevpn.ui.components.LocalSplateToast.current
+                                    TextButton(onClick = {
+                                        viewModel.reloadLanSharing()
+                                        toast.show(
+                                            strings.localized("Привязываю LAN-прокси к ${selectedEndpoint.ipAddress}…", "Binding LAN proxy to ${selectedEndpoint.ipAddress}…"),
+                                            com.danieldk.splatevpn.ui.components.SplateToastType.INFO
+                                        )
+                                    }) {
+                                        Text(strings.localized("Применить", "Apply"))
                                     }
                                 }
                             } else {
@@ -1132,7 +1602,15 @@ fun SettingsScreen(
                                     lineHeight = 14.sp
                                 )
                             }
-
+                            Text(
+                                text = strings.localized(
+                                    "На iPhone/другом устройстве в настройках Wi-Fi (ⓘ) выберите IP из той же сети, что и «Маршрутизатор», порт HTTP: %d.",
+                                    "On iPhone/other device Wi-Fi settings (ⓘ), use the IP matching the Router subnet with HTTP port %d."
+                                ).format(com.danieldk.splatevpn.SplateConstants.XRAY_LAN_HTTP_PORT),
+                                color = colors.textTertiary,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1148,6 +1626,14 @@ fun SettingsScreen(
             }
 
             if (visible(SettingsCategory.ROUTING)) {
+            item(key = "routing:warp-out") {
+                com.danieldk.splatevpn.ui.components.WarpOutCard(viewModel)
+                Spacer(Modifier.height(16.dp))
+            }
+            item(key = "routing:multi_egress") {
+                com.danieldk.splatevpn.ui.components.MultiEgressSettingsCard(viewModel)
+                Spacer(Modifier.height(16.dp))
+            }
             item(key = "routing:7") {
             // Section 4: Custom Domain Routes
             SectionHeader(title = strings.sectionCustomRoutes)
@@ -1158,6 +1644,116 @@ fun SettingsScreen(
 
             if (visible(SettingsCategory.ABOUT)) {
             item(key = "about:8") {
+            com.danieldk.splatevpn.ui.components.GlassSettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .liquidGlass(cornerRadius = 14, accentBorder = colors.accentCyan, innerSheen = true),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            tint = colors.accentCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "SplateVPN · Telegram",
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            text = "@splatevpn",
+                            color = colors.accentCyan,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+                Text(
+                    text = strings.localized(
+                        "Официальный канал: анонсы новых версий, рабочие инструкции и обратная связь.",
+                        "Official channel: new release announcements, guides and feedback."
+                    ),
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+                com.danieldk.splatevpn.ui.components.SplateButton(
+                    modifier = Modifier.fillMaxWidth().testTag("settingsAboutTelegram"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accentCyan,
+                        contentColor = com.danieldk.splatevpn.ui.theme.contentColorOn(colors.accentCyan)
+                    ),
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(com.danieldk.splatevpn.SplateConstants.TELEGRAM_CHANNEL_URL)
+                                )
+                            )
+                        }
+                    }
+                ) {
+                    Text(strings.localized("Открыть @splatevpn в Telegram", "Open @splatevpn in Telegram"))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            com.danieldk.splatevpn.ui.components.GlassSettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .liquidGlass(cornerRadius = 14, accentBorder = colors.accentCyan, innerSheen = true),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = null,
+                            tint = colors.accentCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = resources.getString(com.danieldk.splatevpn.R.string.website_title),
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            text = "spl-project.cyou",
+                            color = colors.accentCyan,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+                Text(
+                    text = resources.getString(com.danieldk.splatevpn.R.string.website_description),
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+                Box(Modifier.testTag("settingsAboutWebsite")) {
+                    com.danieldk.splatevpn.ui.components.GlassSettingsAction(
+                        resources.getString(com.danieldk.splatevpn.R.string.website_open)
+                    ) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(com.danieldk.splatevpn.SplateConstants.WEBSITE_URL)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             com.danieldk.splatevpn.ui.components.GlassSettingsCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.Favorite, contentDescription = null, tint = colors.accentCrimson, modifier = Modifier.size(28.dp))
@@ -1286,7 +1882,7 @@ fun SettingsScreen(
             }
             }
 
-            if (visible(SettingsCategory.CONNECTION)) {
+            if (visible(SettingsCategory.CONNECTION) && !tvControls && expanded) {
             item(key = "connection:10") {
             // Section: Quick Settings Tile
             SectionHeader(title = strings.sectionQuickSettings)
@@ -1361,66 +1957,51 @@ fun SettingsScreen(
             }
 
             if (visible(SettingsCategory.DIAGNOSTICS)) {
-            item(key = "diagnostics:11") {
-            // Section 5: Diagnostics & Logs
-            ConnectionToolsSection(viewModel)
-            Spacer(modifier = Modifier.height(24.dp))
-            SectionHeader(title = strings.sectionDiagnostics)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidGlass(cornerRadius = 20, innerSheen = true)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = strings.diagnosticsDesc,
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidGlass(
-                            cornerRadius = 14,
-                            accentBorder = colors.accentCyan.copy(alpha = 0.6f),
-                            innerSheen = true
-                        )
-                        .tactileClickable(targetScale = 0.96f) { showLogsDialog = true }
-                        .padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.BugReport, contentDescription = null, tint = colors.accentCyan, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        strings.openLogsButton,
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                item(key = "diagnostics:checks") { ConnectionToolsSection(viewModel) }
+                moreOptions()
+                if (expanded) {
+                item(key = "diagnostics:event_log") {
+                    com.danieldk.splatevpn.ui.components.DiagnosticsEventLogCard(
+                        viewModel = viewModel,
+                        onOpenLogs = { showLogsDialog = true }
                     )
+                    Spacer(Modifier.height(16.dp))
                 }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            }
-            }
-
-            if (visible(SettingsCategory.DIAGNOSTICS)) {
+                item(key = "diagnostics:insights") {
+                    com.danieldk.splatevpn.ui.components.ConnectionInsightsCard(viewModel)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                item(key = "diagnostics:anonymity_audit") {
+                    com.danieldk.splatevpn.ui.components.AnonymityAuditCard(viewModel)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                item(key = "diagnostics:network_tools") {
+                    com.danieldk.splatevpn.ui.components.NetworkDiagnosticsToolsCard(viewModel)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                item(key = "diagnostics:performance") {
+                    com.danieldk.splatevpn.ui.components.PerformanceCard()
+                    Spacer(Modifier.height(16.dp))
+                }
                 item(key = "anonymous-reports") {
-                    com.danieldk.splatevpn.ui.components.AnonymousReportsCard(viewModel.anonymousReports)
+                    com.danieldk.splatevpn.ui.components.AnonymousReportsCard(viewModel.anonymousReports) { showLogsDialog = true }
+                    Spacer(Modifier.height(16.dp))
                 }
+            }
+
             }
             if (visible(SettingsCategory.SYNC)) {
+                item(key = "sync-lan-remote") {
+                    com.danieldk.splatevpn.ui.components.LanRemoteControlCard(viewModel)
+                    Spacer(Modifier.height(16.dp))
+                }
                 item(key = "sync-cloud-link") { com.danieldk.splatevpn.ui.components.CloudBackupLinkCard(viewModel.cloudBackupLinkImporter) }
                 item(key = "source-privacy") { com.danieldk.splatevpn.ui.components.SourcePrivacyCard(viewModel) }
                 item(key = "cloud-backup") {
                     com.danieldk.splatevpn.ui.components.CloudBackupSettingsCard(viewModel.cloudBackupManager)
                 }
+            }
+            if (visible(SettingsCategory.SYNC) || (visible(SettingsCategory.BACKUP) && uiMode.isSimple && expanded)) {
                 item(key = "device-transfer") {
                     val connectionState by viewModel.vpnState.collectAsState()
                     com.danieldk.splatevpn.ui.components.DeviceTransferSettingsCard(
@@ -1430,6 +2011,13 @@ fun SettingsScreen(
             }
 
             if (visible(SettingsCategory.BACKUP)) {
+            if (uiMode.isSimple && !tvControls && !expanded) {
+                item(key = "show-transfer") {
+                    TextButton(onClick = { extraOptions = true }) {
+                        Text(strings.localized("Перенести на телефон или Android TV", "Transfer to a phone or Android TV"), color = colors.accentCyan)
+                    }
+                }
+            }
             item(key = "backup-cloud-link") { com.danieldk.splatevpn.ui.components.CloudBackupLinkCard(viewModel.cloudBackupLinkImporter) }
             item(key = "backup:12") {
             // Section 6: Backup & Restore
@@ -1559,11 +2147,87 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                // 7-day rolling daily auto-backups list
+                var dailyBackups by remember { mutableStateOf<List<com.danieldk.splatevpn.data.AutoBackupManager.DailyBackupEntry>>(emptyList()) }
+                LaunchedEffect(Unit) {
+                    dailyBackups = viewModel.listDailyBackups()
+                }
+                if (dailyBackups.isNotEmpty()) {
+                    HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
+                    Text(
+                        text = strings.localized(
+                            "Ежедневные автобэкапы (хранятся последние 7 дней)",
+                            "Daily auto-backups (last 7 days kept)"
+                        ),
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        dailyBackups.forEach { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surface.copy(alpha = 0.45f))
+                                    .liquidGlass(cornerRadius = 12)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val displayDate = remember(entry.dateKey) {
+                                        runCatching {
+                                            java.time.LocalDate.parse(entry.dateKey)
+                                                .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                                        }.getOrDefault(entry.dateKey)
+                                    }
+                                    Text(
+                                        text = displayDate,
+                                        color = colors.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.localized(
+                                            "%d серв. · %d подп.",
+                                            "%d servers · %d subs"
+                                        ).format(entry.serverCount, entry.subscriptionCount),
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        viewModel.restoreFromDailyBackup(entry.dateKey) { res ->
+                                            if (res.isSuccess) {
+                                                val count = res.getOrNull() ?: 0
+                                                Toast.makeText(context, String.format(strings.autoRestoreSuccess, count), Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, strings.autoRestoreNotFound, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = strings.localized("Восстановить", "Restore"),
+                                        color = colors.accentCyan,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             }
             }
 
+        }
         }
         }
 
@@ -1571,27 +2235,39 @@ fun SettingsScreen(
             AlertDialog(
                 onDismissRequest = { showImportMode = false },
                 containerColor = colors.surface,
-                title = { Text(strings.localized("Как восстановить копию?", "How should the backup be restored?"), color = colors.textPrimary) },
+                title = {
+                    com.danieldk.splatevpn.ui.components.SplateDialogHeader(
+                        title = strings.localized("Как восстановить копию?", "How should the backup be restored?"),
+                        icon = Icons.Default.Restore,
+                        accent = colors.accentCyan,
+                        onClose = { showImportMode = false }
+                    )
+                },
                 text = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         com.danieldk.splatevpn.data.BackupManager.ImportMode.entries.forEach { mode ->
-                            Row(Modifier.fillMaxWidth().tvFocusOutline().clickable { importMode = mode }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = importMode == mode, onClick = { importMode = mode })
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (mode == com.danieldk.splatevpn.data.BackupManager.ImportMode.MERGE) {
-                                        strings.localized("Объединить", "Merge")
-                                    } else strings.localized("Заменить данные", "Replace data"), color = colors.textPrimary)
-                                    Text(if (mode == com.danieldk.splatevpn.data.BackupManager.ImportMode.MERGE) {
-                                        strings.localized("Добавить серверы и правила. Настройки из файла применятся.", "Add servers and rules. Settings from the file will apply.")
-                                    } else strings.localized("Заменить серверы, подписки, списки приложений и маршруты, включая пустые списки.", "Replace servers, subscriptions, app lists and routes, including empty lists."), color = colors.textSecondary, fontSize = 12.sp)
-                                }
-                            }
+                            val isMerge = mode == com.danieldk.splatevpn.data.BackupManager.ImportMode.MERGE
+                            com.danieldk.splatevpn.ui.components.SplateDialogOptionRow(
+                                title = if (isMerge) strings.localized("Объединить", "Merge")
+                                else strings.localized("Заменить данные", "Replace data"),
+                                subtitle = if (isMerge) {
+                                    strings.localized("Добавить серверы и правила. Настройки из файла применятся.", "Add servers and rules. Settings from the file will apply.")
+                                } else {
+                                    strings.localized("Заменить серверы, подписки, списки приложений и маршруты, включая пустые списки.", "Replace servers, subscriptions, app lists and routes, including empty lists.")
+                                },
+                                icon = if (isMerge) Icons.AutoMirrored.Filled.MergeType else Icons.Default.PublishedWithChanges,
+                                accent = if (isMerge) colors.accentCyan else colors.accentAmber,
+                                selected = importMode == mode,
+                                onClick = { importMode = mode }
+                            )
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showImportMode = false; importLauncher.launch(arrayOf("application/json", "*/*")) }) {
-                    Text(strings.localized("Выбрать файл", "Choose file"))
-                } },
+                confirmButton = {
+                    Button(onClick = { showImportMode = false; importLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                        Text(strings.localized("Выбрать файл", "Choose file"))
+                    }
+                },
                 dismissButton = { TextButton(onClick = { showImportMode = false }) { Text(strings.cancel) } }
             )
         }
@@ -1609,7 +2285,15 @@ fun SettingsScreen(
             val value = input.toIntOrNull()?.takeIf { it in 1280..1500 }
             AlertDialog(
                 onDismissRequest = { showMtuDialog = false },
-                title = { Text(resources.getString(R.string.vpn_mtu_title)) },
+                containerColor = colors.surface,
+                title = {
+                    com.danieldk.splatevpn.ui.components.SplateDialogHeader(
+                        title = resources.getString(R.string.vpn_mtu_title),
+                        subtitle = resources.getString(R.string.vpn_mtu_range),
+                        icon = Icons.Default.Tune,
+                        accent = colors.accentCyan
+                    )
+                },
                 text = {
                     OutlinedTextField(
                         value = input,
@@ -1617,13 +2301,16 @@ fun SettingsScreen(
                         label = { Text(resources.getString(R.string.vpn_mtu_range)) },
                         isError = value == null,
                         singleLine = true,
+                        shape = com.danieldk.splatevpn.ui.components.SplateDialogFieldShape,
+                        colors = com.danieldk.splatevpn.ui.components.splateOutlinedTextFieldColors(),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                        )
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 },
                 confirmButton = {
-                    TextButton(enabled = value != null, onClick = {
+                    Button(enabled = value != null, onClick = {
                         value?.let(viewModel::setMtu)
                         showMtuDialog = false
                     }) { Text(strings.save) }
@@ -1645,7 +2332,13 @@ fun SettingsScreen(
             AlertDialog(
                 onDismissRequest = { showTlsCustomDialog = false },
                 containerColor = colors.surface,
-                title = { Text(strings.tlsCustomTitle, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                title = {
+                    com.danieldk.splatevpn.ui.components.SplateDialogHeader(
+                        title = strings.tlsCustomTitle,
+                        icon = Icons.Default.Tune,
+                        accent = colors.accentCyan
+                    )
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
@@ -1653,36 +2346,27 @@ fun SettingsScreen(
                             onValueChange = { tempLength = it },
                             label = { Text(strings.tlsFragmentLengthLabel, fontSize = 11.sp) },
                             singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accentCyan,
-                                unfocusedBorderColor = colors.borderSubtle,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary
-                            )
+                            shape = com.danieldk.splatevpn.ui.components.SplateDialogFieldShape,
+                            colors = com.danieldk.splatevpn.ui.components.splateOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = tempInterval,
                             onValueChange = { tempInterval = it },
                             label = { Text(strings.tlsFragmentIntervalLabel, fontSize = 11.sp) },
                             singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accentCyan,
-                                unfocusedBorderColor = colors.borderSubtle,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary
-                            )
+                            shape = com.danieldk.splatevpn.ui.components.SplateDialogFieldShape,
+                            colors = com.danieldk.splatevpn.ui.components.splateOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = tempPackets,
                             onValueChange = { tempPackets = it },
                             label = { Text(strings.tlsFragmentPacketsLabel, fontSize = 11.sp) },
                             singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accentCyan,
-                                unfocusedBorderColor = colors.borderSubtle,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary
-                            )
+                            shape = com.danieldk.splatevpn.ui.components.SplateDialogFieldShape,
+                            colors = com.danieldk.splatevpn.ui.components.splateOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 },
@@ -1769,10 +2453,13 @@ fun SettingsScreen(
 @Composable
 private fun rememberSettingsLanEndpoints(viewModel: MainViewModel, sharing: Boolean): State<List<com.danieldk.splatevpn.vpn.LanEndpoint>> {
     val endpoints = remember(viewModel, sharing) { mutableStateOf(emptyList<com.danieldk.splatevpn.vpn.LanEndpoint>()) }
-    LaunchedEffect(viewModel, sharing) {
-        while (true) {
-            endpoints.value = withContext(Dispatchers.IO) { viewModel.getActiveLanEndpoints() }
-            kotlinx.coroutines.delay(3_000)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, sharing, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                endpoints.value = withContext(Dispatchers.IO) { viewModel.getActiveLanEndpoints() }
+                kotlinx.coroutines.delay(3_000)
+            }
         }
     }
     return endpoints
@@ -1780,6 +2467,10 @@ private fun rememberSettingsLanEndpoints(viewModel: MainViewModel, sharing: Bool
 
 private val SettingsCategory.icon: ImageVector
     get() = when (this) {
+        SettingsCategory.APPS -> Icons.Default.Apps
+        SettingsCategory.PRIVACY -> Icons.Default.Fingerprint
+        SettingsCategory.NOTIFICATIONS -> Icons.Default.Notifications
+        SettingsCategory.BALANCER -> Icons.Default.Bolt
         SettingsCategory.TOR -> Icons.Default.Language
         SettingsCategory.CONNECTION -> Icons.Default.PowerSettingsNew
         SettingsCategory.NETWORK -> Icons.Default.Dns
@@ -1797,26 +2488,19 @@ private val SettingsCategory.icon: ImageVector
 
 @Composable
 fun SectionHeader(title: String) {
+    SettingsSectionLabel(title, Modifier.padding(bottom = 12.dp, start = 4.dp))
+}
+
+@Composable
+private fun SettingsSectionLabel(title: String, modifier: Modifier) {
     val colors = LocalAppThemeColors.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 12.dp, start = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(11.dp)
-                .clip(RoundedCornerShape(1.5.dp))
-                .background(colors.accentCyan)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(width = 3.dp, height = 14.dp).background(colors.accentCyan, RoundedCornerShape(2.dp)))
         Text(
             text = title,
+            style = MaterialTheme.typography.labelLarge,
             color = colors.textSecondary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.1.sp
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
@@ -1850,13 +2534,13 @@ fun SelectableSettingChip(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
+            .tactileClickable(targetScale = 0.93f) { onClick() }
             .liquidGlass(
                 cornerRadius = 10,
                 accentBorder = if (isSelected) colors.accentCyan else null,
-                backgroundColor = if (isSelected) colors.accentCyan.copy(alpha = 0.14f) else null,
+                tint = if (isSelected) colors.accentCyan.copy(alpha = 0.14f) else null,
                 innerSheen = true
             )
-            .tactileClickable(targetScale = 0.93f) { onClick() }
             .padding(horizontal = 8.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1894,5 +2578,70 @@ fun InfoRow(label: String, value: String) {
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
             modifier = Modifier.weight(0.6f)
         )
+    }
+}
+
+@Composable
+private fun SettingsPages(
+    selected: SettingsCategory?,
+    detail: SettingsCategory,
+    page: @Composable (SettingsCategory?, Modifier) -> Unit
+) {
+    if (LocalMainWindowLayout.current == MainWindowLayout.TwoPane) {
+        Row(Modifier.fillMaxSize()) {
+            page(null, Modifier.weight(0.4f))
+            page(detail, Modifier.weight(0.6f))
+        }
+    } else {
+        page(selected, Modifier.widthIn(max = 760.dp))
+    }
+}
+
+@Composable
+private fun SettingsCategoryCard(
+    category: SettingsCategory,
+    viewModel: MainViewModel,
+    simple: Boolean,
+    proRequired: Boolean,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalAppThemeColors.current
+    val strings = LocalAppStrings.current
+    val accent = when (category) {
+        SettingsCategory.PROTECTION, SettingsCategory.PRIVACY, SettingsCategory.TOR -> colors.accentEmerald
+        SettingsCategory.NOTIFICATIONS, SettingsCategory.DIAGNOSTICS, SettingsCategory.BALANCER -> colors.accentAmber
+        SettingsCategory.APPS, SettingsCategory.APPEARANCE, SettingsCategory.AI -> colors.accentViolet
+        else -> colors.accentCyan
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("settingsCategory:${category.name}")
+            .tactileClickable(targetScale = 0.98f, onClick = onClick)
+            .liquidGlass(
+                cornerRadius = 20,
+                accentBorder = if (active) accent else null,
+                tint = if (active) accent.copy(alpha = 0.10f) else null
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .background(accent.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(category.icon, null, Modifier.size(22.dp), tint = accent)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(strings.settingsTitleFor(category, simple && !proRequired), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (proRequired) strings.localized("Открыть в Профи", "Open in Pro") else categorySummary(viewModel, category, simple), color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textSecondary)
     }
 }

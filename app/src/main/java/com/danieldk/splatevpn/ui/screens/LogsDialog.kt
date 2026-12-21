@@ -1,6 +1,5 @@
 package com.danieldk.splatevpn.ui.screens
 
-import com.danieldk.splatevpn.ui.components.tvFocusOutline
 
 import com.danieldk.splatevpn.ui.components.SplateIconButton as IconButton
 
@@ -16,9 +15,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import com.danieldk.splatevpn.ui.components.tvFocusOutline
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,9 +53,10 @@ import com.danieldk.splatevpn.ui.theme.AppThemeColors
 import com.danieldk.splatevpn.ui.theme.LocalAppStrings
 import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import com.danieldk.splatevpn.ui.theme.LocalUiPerformanceSettings
+import com.danieldk.splatevpn.ui.theme.localized
 import kotlinx.coroutines.launch
 
-private enum class LogFilter { ALL, ERRORS, XRAY, VPN }
+private enum class LogFilter { ALL, ERRORS, HISTORY, CHECKS, DNS, TOR, XRAY, VPN }
 private val logAddressPattern = Regex("""(\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?\b|:\d{2,5}\b|[a-zA-Z0-9-]+\.(com|ru|org|net|io|dev|app)\b)""")
 
 @Composable
@@ -62,8 +66,10 @@ fun LogsDialog(
 ) {
     val logs by viewModel.logsFlow.collectAsState()
     val errorLogs by viewModel.errorsFlow.collectAsState()
+    val persistedErrors by viewModel.persistedErrorsFlow.collectAsState()
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    var readingLogs by remember { mutableStateOf(false) }
     val haptic = rememberHapticFeedbackManager()
 
     val colors = LocalAppThemeColors.current
@@ -71,7 +77,11 @@ fun LogsDialog(
     val animationsEnabled = LocalUiPerformanceSettings.current.animationsEnabled
 
     val allFilter = strings.logsFilterAll
-    val errorsFilter = strings.logsFilterErrors
+    val errorsFilter = strings.localized("Ошибки и предупреждения", "Errors and warnings")
+    val historyFilter = strings.localized(
+        if (persistedErrors.isNotEmpty()) "Архив · ${persistedErrors.size}" else "Архив",
+        if (persistedErrors.isNotEmpty()) "History · ${persistedErrors.size}" else "History"
+    )
     val xrayFilter = strings.logsFilterXray
     val vpnFilter = strings.logsFilterVpn
 
@@ -80,15 +90,31 @@ fun LogsDialog(
     var isAutoscrollEnabled by remember { mutableStateOf(true) }
 
     val totalCount = logs.size
-    val errorsCount = errorLogs.size
+    val errorsCount = remember(logs) { logs.count { it.level == "ERROR" } }
     val warningsCount = remember(logs) { logs.count { it.level.equals("WARN", ignoreCase = true) } }
     val xrayCount = remember(logs) { logs.count { it.tag.contains("Xray", ignoreCase = true) } }
 
-    val filteredLogs = remember(logs, errorLogs, selectedFilter, searchQuery) {
+    val filteredLogs = remember(logs, errorLogs, persistedErrors, selectedFilter, searchQuery) {
         val base = when (selectedFilter) {
             LogFilter.ERRORS -> errorLogs
+            LogFilter.HISTORY -> persistedErrors
+            LogFilter.CHECKS -> logs.filter { it.tag == "Diagnostics" }
+            LogFilter.DNS -> logs.filter { it.tag.contains("dns", ignoreCase = true) }
+            LogFilter.TOR -> logs.filter { it.tag.startsWith("Tor", ignoreCase = true) }
             LogFilter.XRAY -> logs.filter { it.tag.contains("Xray", ignoreCase = true) }
-            LogFilter.VPN -> logs.filter { it.tag.contains("Splate", ignoreCase = true) || it.tag.contains("VPN", ignoreCase = true) }
+            LogFilter.VPN -> logs.filter {
+                val t = it.tag
+                t.contains("Splate", ignoreCase = true) ||
+                    t.contains("VPN", ignoreCase = true) ||
+                    t.contains("Tor", ignoreCase = true) ||
+                    t.contains("Balancer", ignoreCase = true) ||
+                    t.contains("DNS", ignoreCase = true) ||
+                    t.contains("Handover", ignoreCase = true) ||
+                    t.contains("Health", ignoreCase = true) ||
+                    t.contains("Egress", ignoreCase = true) ||
+                    t.contains("Igareck", ignoreCase = true) ||
+                    t.contains("Subscription", ignoreCase = true)
+            }
             else -> logs
         }
         if (searchQuery.isBlank()) {
@@ -104,7 +130,7 @@ fun LogsDialog(
     }
 
     LaunchedEffect(filteredLogs.lastOrNull(), isAutoscrollEnabled, animationsEnabled) {
-        if (isAutoscrollEnabled && filteredLogs.isNotEmpty()) {
+        if (!readingLogs && isAutoscrollEnabled && filteredLogs.isNotEmpty()) {
             if (animationsEnabled) listState.animateScrollToItem(filteredLogs.size - 1)
             else listState.scrollToItem(filteredLogs.size - 1)
         }
@@ -290,59 +316,69 @@ fun LogsDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())
                     ) {
-                        listOf(LogFilter.ALL to allFilter, LogFilter.ERRORS to errorsFilter,
-                            LogFilter.XRAY to xrayFilter, LogFilter.VPN to vpnFilter).forEach { (filter, label) ->
+                        listOf(
+                            LogFilter.ALL to allFilter,
+                            LogFilter.CHECKS to strings.localized("Проверки", "Checks"),
+                            LogFilter.DNS to "DNS",
+                            LogFilter.TOR to "Tor",
+                            LogFilter.ERRORS to errorsFilter,
+                            LogFilter.HISTORY to historyFilter,
+                            LogFilter.XRAY to xrayFilter,
+                            LogFilter.VPN to vpnFilter
+                        ).forEach { (filter, label) ->
                             val isSelected = selectedFilter == filter
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
                                         if (isSelected) colors.accentCyan.copy(alpha = 0.2f)
-                                        else colors.surfaceElevated.copy(alpha = 0.5f)
+                                        else colors.surfaceElevated.copy(alpha = 0.72f)
                                     )
                                     .border(
                                         width = 1.dp,
                                         color = if (isSelected) colors.accentCyan.copy(alpha = 0.75f)
-                                        else colors.glassBorderLight.copy(alpha = 0.2f),
+                                        else colors.borderMedium,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .tvFocusOutline().clickable {
                                         haptic.tick()
                                         selectedFilter = filter
                                     }
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = 38.dp)
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (isSelected) colors.accentCyan else colors.textSecondary,
+                                    color = if (isSelected) colors.accentCyan else colors.textPrimary,
                                     fontSize = 11.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
+                    Spacer(Modifier.width(8.dp))
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isAutoscrollEnabled) colors.accentEmerald.copy(alpha = 0.15f)
-                                else colors.surfaceElevated.copy(alpha = 0.5f)
+                                else colors.surfaceElevated.copy(alpha = 0.72f)
                             )
                             .border(
                                 1.dp,
-                                if (isAutoscrollEnabled) colors.accentEmerald.copy(alpha = 0.4f)
-                                else colors.glassBorderLight.copy(alpha = 0.2f),
+                                if (isAutoscrollEnabled) colors.accentEmerald.copy(alpha = 0.55f)
+                                else colors.borderMedium,
                                 RoundedCornerShape(8.dp)
                             )
                             .tvFocusOutline().clickable {
                                 haptic.tick()
                                 isAutoscrollEnabled = !isAutoscrollEnabled
                             }
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                            .heightIn(min = 38.dp)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -359,6 +395,46 @@ fun LogsDialog(
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
+                    }
+                }
+
+                if (selectedFilter == LogFilter.HISTORY) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.accentAmber.copy(alpha = 0.1f))
+                            .border(1.dp, colors.accentAmber.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.localized(
+                                "Здесь хранятся последние предупреждения, ошибки и сбои приложения.",
+                                "Recent warnings, errors and crashes are stored here."
+                            ),
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (persistedErrors.isNotEmpty()) {
+                            Text(
+                                text = strings.localized("Очистить", "Clear"),
+                                color = colors.accentCrimson,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .tvFocusOutline().clickable {
+                                        haptic.click()
+                                        viewModel.clearPersistedErrorHistory()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 
@@ -383,7 +459,7 @@ fun LogsDialog(
                 ) {
                     if (filteredLogs.isEmpty()) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).onFocusChanged { readingLogs = it.hasFocus },
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
@@ -411,7 +487,10 @@ fun LogsDialog(
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                             contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
-                            items(filteredLogs) { entry ->
+                            itemsIndexed(
+                                items = filteredLogs,
+                                key = { index, entry -> "${entry.timestamp}_${entry.level}_${entry.tag}_$index" }
+                            ) { _, entry ->
                                 LogEntryItem(
                                     entry = entry,
                                     onCopyLine = { line ->
@@ -429,14 +508,14 @@ fun LogsDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
                         onClick = { haptic.click(); previewReport() },
                         enabled = !reportLoading,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("logsReview"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                     ) {
                         Icon(Icons.Default.Description, null, Modifier.size(18.dp))

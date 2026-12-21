@@ -12,7 +12,7 @@
     <string name="app_tabnodes" formatted="false">سرورها</string>
     <string name="app_tabrouting" formatted="false">برنامه‌ها</string>
     <string name="app_tabconfig" formatted="false">تنظیمات</string>
-    <string name="app_standbyunprotected" formatted="false">آماده • محافظت‌نشده</string>
+    <string name="app_standbyunprotected" formatted="false">آماده</string>
     <string name="app_encryptedsession" formatted="false">متصل • %s</string>
     <string name="app_resolvinglocation" formatted="false">در حال تعیین موقعیت…</string>
     <string name="app_protectedgateway" formatted="false">تونل محافظت‌شده</string>
@@ -160,9 +160,9 @@
     <string name="app_uicamera" formatted="false">دوربین</string>
     <string name="app_uiautoimport" formatted="false">ورود خودکار</string>
     <string name="app_uilinkhint" formatted="false">vless://…، vmess://… یا https://…</string>
-    <string name="app_uipresetharvester" formatted="false">Harvester (گره‌های فعال)</string>
-    <string name="app_uipresetcidr" formatted="false">فهرست مجاز (CIDR RU)</string>
-    <string name="app_uipresetuniversal" formatted="false">فهرست مجاز (عمومی)</string>
+    <string name="app_uipresetharvester" formatted="false">Harvester · گره‌های فعال</string>
+    <string name="app_uipresetcidr" formatted="false">Igareck · فهرست مجاز (CIDR)</string>
+    <string name="app_uipresetuniversal" formatted="false">zieng2 · فهرست مجاز</string>
     <string name="app_approutingconnected" formatted="false">VPN متصل است. برنامه‌ها از قوانین مسیریابی انتخابی پیروی می‌کنند.</string>
     <string name="app_approutingdisconnected" formatted="false">VPN قطع است. برای اعمال مسیریابی از خانه متصل شوید.</string>
     <string name="app_fieldaddresserror" formatted="false">نام میزبان یا IP را بدون طرح، مسیر یا فاصله وارد کنید</string>
@@ -234,13 +234,17 @@
     <string name="app_themeamoled" formatted="false">AMOLED</string>
     <string name="app_themelight" formatted="false">روشن</string>
     <string name="app_themesystem" formatted="false">سیستم</string>
+    <string name="app_themecyberpunk" formatted="false">سایبرپانک</string>
+    <string name="app_themewinterauto" formatted="false">زمستان (خودکار)</string>
     <string name="app_themewinter" formatted="false">زمستان تیره</string>
     <string name="app_themewinterlight" formatted="false">زمستان روشن</string>
+    <string name="app_themenewyear" formatted="false">سال نو</string>
     <string name="app_themered" formatted="false">قرمز</string>
     <string name="app_themeaurora" formatted="false">شفق قطبی</string>
     <string name="app_themeocean" formatted="false">ژرفای اقیانوس</string>
     <string name="app_themesakura" formatted="false">شکوفه زیر مهتاب</string>
     <string name="app_themepony" formatted="false">پونی</string>
+    <string name="app_themesnowleopard" formatted="false">پلنگ برفی</string>
     <string name="app_themewinx" formatted="false">Winx · Bloom</string>
     <string name="app_glasstransparencytitle" formatted="false">شفافیت کارت</string>
     <string name="app_glasstransparencysubtitle" formatted="false">شفافیت کارت‌ها و نوار پایین؛ متن و کنترل‌ها واضح می‌مانند.</string>

@@ -41,17 +41,46 @@ internal object AdBlockingPolicy {
         else -> domains.filter { domain -> allow.none { domain == it || domain.endsWith(".$it") || it.endsWith(".$domain") } }.map { "domain:$it" }
     }
 
-    fun addDnsHosts(hosts: JsonObject, extended: String? = null, allow: List<String> = emptyList()) {
+    private fun resolveCategoryMatchers(
+        extended: String?,
+        allow: List<String>,
+        categories: com.danieldk.splatevpn.data.AdTrackerCategories
+    ): List<String> {
+        // When default all-enabled categories are used with an extended compiled base or fallback allowlist,
+        // keep exact legacy matcher semantics (do not append extra domains onto compiled ext: rules).
+        val isDefault = categories == com.danieldk.splatevpn.data.AdTrackerCategories()
+        if (isDefault && (extended != null || allow.isNotEmpty())) {
+            return matchers(extended, allow)
+        }
+        return buildList {
+            if (categories.ads) addAll(matchers(extended, allow))
+            categories.extraDomains()
+                .filter { domain -> allow.none { domain == it || domain.endsWith(".$it") || it.endsWith(".$domain") } }
+                .forEach { add("domain:$it") }
+        }.distinct()
+    }
+
+    fun addDnsHosts(
+        hosts: JsonObject,
+        extended: String? = null,
+        allow: List<String> = emptyList(),
+        categories: com.danieldk.splatevpn.data.AdTrackerCategories = com.danieldk.splatevpn.data.AdTrackerCategories()
+    ) {
         // Both address families; evaluated before upstream DNS and FakeDNS.
-        matchers(extended, allow).forEach { matcher ->
+        resolveCategoryMatchers(extended, allow, categories).forEach { matcher ->
             hosts.add(matcher, JsonArray().apply { add("0.0.0.0"); add("::") })
         }
     }
 
-    fun rule(outboundTag: String, extended: String? = null, allow: List<String> = emptyList()) = JsonObject().apply {
+    fun rule(
+        outboundTag: String,
+        extended: String? = null,
+        allow: List<String> = emptyList(),
+        categories: com.danieldk.splatevpn.data.AdTrackerCategories = com.danieldk.splatevpn.data.AdTrackerCategories()
+    ) = JsonObject().apply {
         addProperty("type", "field")
         addProperty("outboundTag", outboundTag)
-        add("domain", JsonArray().apply { matchers(extended, allow).forEach { add(it) } })
+        add("domain", JsonArray().apply { resolveCategoryMatchers(extended, allow, categories).forEach { add(it) } })
     }
 
     fun enableSniffing(inbound: JsonObject) {

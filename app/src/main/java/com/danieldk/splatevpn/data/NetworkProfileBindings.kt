@@ -26,9 +26,9 @@ class NetworkProfileBindings @Inject constructor(@ApplicationContext context: Co
         val raw = prefs.getString(network, null) ?: return false
         val target = runCatching { PreferenceValues.decode(raw).also(NetworkPreferences::validate) }.getOrNull() ?: return false
         val current = settings.preferenceSnapshot()
-        if (NetworkPreferences.capture(current) == target) return false
         val next = NetworkPreferences.apply(current, target).toMutableMap()
-        next["connection_profile_undo_v1"] = PreferenceValues.encode(NetworkPreferences.capture(current))
+        if (NetworkPreferences.captureProfile(current) == NetworkPreferences.captureProfile(next)) return false
+        next["connection_profile_undo_v1"] = PreferenceValues.encode(NetworkPreferences.captureProfile(current))
         settings.restorePreferenceSnapshot(next)
         profiles.reload()
         return true

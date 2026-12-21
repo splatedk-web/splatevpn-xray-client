@@ -5,30 +5,64 @@ data class CandidateMeasurement(
     val network: Long,
     val configuration: List<Any>,
     val checkedAt: Long,
-    val goal: BalancerGoal,
+    val goals: Set<BalancerGoal>,
     val qualified: Boolean,
     val downloadMbps: Double? = null,
     val country: String? = null,
-    val downloadCheckedAt: Long? = downloadMbps?.let { checkedAt }
+    val downloadCheckedAt: Long? = downloadMbps?.let { checkedAt },
+    val countryCheckedAt: Long? = country?.let { checkedAt },
+    val passedGoals: Set<BalancerGoal> = if (qualified) goals else emptySet(),
+    private val retainedGoalTimes: Map<BalancerGoal, Long> = emptyMap(),
+    val serviceFailure: Pair<BalancerGoal, ServiceVerdict>? = null
 ) {
-    fun matches(node: ServerNode, networkKey: Long?, settings: List<Any>, goal: BalancerGoal,
-        now: Long = System.currentTimeMillis()): Boolean = qualified && network == networkKey &&
-        profile == QuickServerSelection.profile(node) && configuration == settings && this.goal == goal &&
-        now - checkedAt in 0..freshForMillis(goal)
+    fun matchesContext(node: ServerNode, networkKey: Long?, settings: List<Any>,
+        now: Long = System.currentTimeMillis()): Boolean = network == networkKey &&
+        profile == QuickServerSelection.profile(node) && configuration == settings &&
+        now - checkedAt in 0..QuickServerSelection.FRESH_FOR_MS
+
+    fun matches(node: ServerNode, networkKey: Long?, settings: List<Any>, goals: Set<BalancerGoal>,
+        now: Long = System.currentTimeMillis()): Boolean = qualified && matchesContext(node, networkKey, settings, now) &&
+        this.goals == goals && now - checkedAt in 0..freshForMillis(goals)
     companion object {
-        internal fun freshForMillis(goal: BalancerGoal): Long =
-            if (goal == BalancerGoal.GENERAL) QuickServerSelection.FRESH_FOR_MS else 60_000L
+        internal fun freshForMillis(goals: Set<BalancerGoal>): Long =
+            if (goals.isEmpty()) QuickServerSelection.FRESH_FOR_MS else 60_000L
     }
 
     fun freshDownload(now: Long = System.currentTimeMillis()): Double? = downloadMbps?.takeIf {
         it.isFinite() && it > 0 && downloadCheckedAt?.let { at -> now - at in 0..QuickServerSelection.FRESH_FOR_MS } == true
     }
 
+    fun freshCountry(now: Long = System.currentTimeMillis()): String? = country?.takeIf {
+        countryCheckedAt?.let { at -> now - at in 0..QuickServerSelection.FRESH_FOR_MS } == true
+    }
+
+    internal fun retainCountry(previous: CandidateMeasurement?): CandidateMeasurement {
+        if (country != null || previous == null || profile != previous.profile || network != previous.network ||
+            configuration != previous.configuration) return this
+        val known = previous.freshCountry(checkedAt) ?: return this
+        return copy(country = known, countryCheckedAt = previous.countryCheckedAt)
+    }
+
     internal fun retainDownload(previous: CandidateMeasurement?): CandidateMeasurement {
         if (downloadMbps != null || previous == null || profile != previous.profile || network != previous.network ||
-            configuration != previous.configuration || goal != previous.goal) return this
+            configuration != previous.configuration || goals != previous.goals) return this
         val speed = previous.freshDownload(checkedAt) ?: return this
         return copy(downloadMbps = speed, downloadCheckedAt = previous.downloadCheckedAt)
+    }
+
+    fun passedRecently(goal: BalancerGoal, now: Long = System.currentTimeMillis()): Boolean =
+        goal in passedGoals && now - (retainedGoalTimes[goal] ?: checkedAt) in 0..freshForMillis(setOf(goal))
+
+    internal fun retainPassedGoals(previous: CandidateMeasurement?): CandidateMeasurement {
+        if (previous == null || profile != previous.profile || network != previous.network ||
+            configuration != previous.configuration) return this
+        if (checkedAt - previous.checkedAt !in 0..QuickServerSelection.FRESH_FOR_MS) return this
+        // A country or speed refresh must not renew another service's proof.
+        val retained = (previous.passedGoals - goals).filter { previous.passedRecently(it, checkedAt) }
+            .associateWith { previous.retainedGoalTimes[it] ?: previous.checkedAt }
+        return if (retained.isEmpty()) this else copy(
+            passedGoals = passedGoals + retained.keys, retainedGoalTimes = retained
+        )
     }
 }
 

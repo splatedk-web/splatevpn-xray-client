@@ -52,4 +52,27 @@ class XrayLogPolicyTest {
         assertNotNull(policy.select(template.format("11111111-2222-3333-4444-555555555555", 12345)))
         assertNull(policy.select(template.format("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", 54321)))
     }
+    @Test fun localLoopbackBrokenPipeNoiseIsFilteredAndBothPortsNormalized() {
+        val policy = XrayLogPolicy()
+        assertNull(policy.select(
+            "2026/12/08 11:46:12.149671 [Info] [2885622913] app/proxyman/outbound: failed to process outbound traffic > proxy/vless/outbound: connection ends > proxy/vless/outbound: failed to transfer response payload > write tcp 127.0.0.1:41609->127.0.0.1:49124: write: broken pipe"
+        ))
+        assertNotNull(policy.select("[Info] write tcp 10.0.0.2:41000->198.51.100.1:50001: broken pipe"))
+        assertNull(policy.select("[Info] write tcp 10.0.0.2:41001->198.51.100.1:50002: broken pipe"))
+    }
+    @Test fun readinessProbeSocksRequestEofIsFilteredWhileAuthFailuresRemainVisible() {
+        val policy = XrayLogPolicy()
+        assertNull(policy.select(
+            "2026/12/19 06:37:59.849021 from tcp:127.0.0.1:42586 rejected  proxy/socks: failed to read request > EOF"
+        ))
+        assertNull(policy.select(
+            "2026/12/19 06:37:59.849206 [Info] [2961671515] app/proxyman/inbound: connection ends > proxy/socks: failed to read request > proxy/socks: failed to read request > EOF"
+        ))
+        assertNotNull(policy.select(
+            "2026/12/19 06:37:59.850000 from tcp:127.0.0.1:42587 rejected  proxy/socks: failed to read username and password for authentication > EOF"
+        ))
+        assertNotNull(policy.select(
+            "2026/12/19 06:37:59.851000 from tcp:10.0.0.5:42588 rejected  proxy/socks: failed to read request > EOF"
+        ))
+    }
 }

@@ -11,10 +11,11 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
-import com.danieldk.splatevpn.MainActivity
 import com.danieldk.splatevpn.R
-import com.danieldk.splatevpn.data.ServerRepository
+import com.danieldk.splatevpn.data.AppDisguiseManager
 import com.danieldk.splatevpn.data.SettingsManager
+import com.danieldk.splatevpn.ui.theme.appLocale
+import com.danieldk.splatevpn.ui.theme.localizedResources
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import javax.inject.Inject
@@ -27,12 +28,15 @@ class SplateTileService : TileService() {
     lateinit var vpnStatusManager: VpnStatusManager
 
     @Inject
-    lateinit var serverRepository: ServerRepository
-
-    @Inject
     lateinit var settingsManager: SettingsManager
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val serviceScope = CoroutineScope(
+        Dispatchers.Main + SupervisorJob() + CoroutineExceptionHandler { _, throwable ->
+            if (throwable !is CancellationException) {
+                android.util.Log.w("SplateTileService", "Unhandled tile coroutine failure", throwable)
+            }
+        }
+    )
     private var statusJob: Job? = null
 
     companion object {
@@ -67,8 +71,21 @@ class SplateTileService : TileService() {
         statusJob = null
     }
 
+    private fun tileStrings(): android.content.res.Resources {
+        val locale = appLocale(settingsManager.getAppLanguage(), resources.configuration.locales[0])
+        return localizedResources(this, locale)
+    }
+
     override fun onClick() {
         super.onClick()
+        if (isLocked) {
+            unlockAndRun { handleTileClick() }
+        } else {
+            handleTileClick()
+        }
+    }
+
+    private fun handleTileClick() {
         val currentState = vpnStatusManager.state.value
         val isConnectedOrConnecting = currentState == VpnState.CONNECTED ||
                 currentState == VpnState.SELECTING_SERVER ||
@@ -76,6 +93,11 @@ class SplateTileService : TileService() {
                 currentState == VpnState.CONNECTING ||
                 currentState == VpnState.HEALTH_CHECKING ||
                 currentState == VpnState.RECONNECTING
+        val res = tileStrings()
+        val disguise = AppDisguiseManager.current(this)
+        val stealth = settingsManager.getNotificationPreferences().stealthNotification
+        val hideDetails = disguise.isDisguised || stealth
+        val isRussian = res.configuration.locales[0]?.language.equals("ru", ignoreCase = true)
 
         if (isConnectedOrConnecting) {
             // Мгновенная визуальная обратная связь в шторке
@@ -83,14 +105,22 @@ class SplateTileService : TileService() {
             if (tile != null) {
                 tile.state = Tile.STATE_INACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "Отключение..."
+                    tile.subtitle = if (hideDetails) {
+                        if (isRussian) "Выкл" else "Off"
+                    } else {
+                        res.getString(R.string.widget_disconnecting)
+                    }
                 }
                 tile.updateTile()
             }
             val stopIntent = Intent(this, SplateVpnService::class.java).apply {
                 action = "STOP"
             }
-            startService(stopIntent)
+            try {
+                startService(stopIntent)
+            } catch (error: IllegalStateException) {
+                android.util.Log.w("SplateTileService", "Stop service skipped while app in background", error)
+            }
         } else {
             val vpnPrepareIntent = VpnService.prepare(this)
             if (vpnPrepareIntent != null) {
@@ -114,39 +144,58 @@ class SplateTileService : TileService() {
                 if (tile != null) {
                     tile.state = Tile.STATE_ACTIVE
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        tile.subtitle = "Подключение..."
+                        tile.subtitle = if (hideDetails) {
+                            if (isRussian) "Вкл" else "On"
+                        } else {
+                            res.getString(R.string.widget_connecting)
+                        }
                     }
                     tile.updateTile()
                 }
                 val startIntent = Intent(this, SplateVpnService::class.java).apply {
                     action = "START"
                 }
-                ContextCompat.startForegroundService(this, startIntent)
+                try {
+                    ContextCompat.startForegroundService(this, startIntent)
+                } catch (error: IllegalStateException) {
+                    android.util.Log.w("SplateTileService", "Background foreground service start blocked", error)
+                }
             }
         }
     }
 
     private fun updateTileState(state: VpnState) {
         val tile = qsTile ?: return
+        val res = tileStrings()
+        val disguise = AppDisguiseManager.current(this)
+        val stealth = settingsManager.getNotificationPreferences().stealthNotification
+        val hideDetails = disguise.isDisguised || stealth
+        val isRussian = res.configuration.locales[0]?.language.equals("ru", ignoreCase = true)
+        val isActiveState = state == VpnState.CONNECTED ||
+            state == VpnState.SELECTING_SERVER ||
+            state == VpnState.STARTING_CORE ||
+            state == VpnState.CONNECTING ||
+            state == VpnState.HEALTH_CHECKING ||
+            state == VpnState.RECONNECTING
 
-        tile.state = when (state) {
-            VpnState.CONNECTED -> Tile.STATE_ACTIVE
-            VpnState.SELECTING_SERVER, VpnState.STARTING_CORE, VpnState.CONNECTING, VpnState.HEALTH_CHECKING, VpnState.RECONNECTING -> Tile.STATE_ACTIVE
-            else -> Tile.STATE_INACTIVE
-        }
+        tile.state = if (isActiveState) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
 
-        tile.label = "SplateVPN"
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_qs_vpn)
+        tile.label = disguise.tileLabel(russian = isRussian, defaultLabel = "SplateVPN", stealth = stealth)
+        tile.icon = Icon.createWithResource(this, disguise.tileIconRes(stealth = stealth))
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when (state) {
-                VpnState.CONNECTED -> {
-                    val serverName = if (vpnStatusManager.connectedServerId == "splate-tor") "Tor" else settingsManager.getSelectedServerName()
-                    if (serverName.isNotBlank()) serverName else "Подключено"
+            tile.subtitle = if (hideDetails) {
+                if (isActiveState) (if (isRussian) "Вкл" else "On") else (if (isRussian) "Выкл" else "Off")
+            } else {
+                when (state) {
+                    VpnState.CONNECTED -> {
+                        val serverName = if (vpnStatusManager.connectedServerId == "splate-tor") "Tor" else settingsManager.getSelectedServerName()
+                        if (serverName.isNotBlank()) serverName else res.getString(R.string.widget_connected)
+                    }
+                    VpnState.SELECTING_SERVER, VpnState.STARTING_CORE, VpnState.CONNECTING, VpnState.HEALTH_CHECKING, VpnState.RECONNECTING -> res.getString(R.string.widget_connecting)
+                    VpnState.FAILED -> res.getString(R.string.widget_failed)
+                    else -> res.getString(R.string.widget_disconnected)
                 }
-                VpnState.SELECTING_SERVER, VpnState.STARTING_CORE, VpnState.CONNECTING, VpnState.HEALTH_CHECKING, VpnState.RECONNECTING -> "Подключение..."
-                VpnState.FAILED -> "Ошибка"
-                else -> "Отключено"
             }
         }
 

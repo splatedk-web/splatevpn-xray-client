@@ -4,4 +4,17 @@
     <string name="subscription_hwid_hint">Передавать ID этой установки только этой подписке. Без IMEI и MAC-адреса. После переустановки или очистки данных ID изменится: может понадобиться сбросить устройство у провайдера.</string>
     <string name="subscription_hwid_required">Подписке нужен HWID. Включите привязку устройства в её настройках и повторите обновление.</string>
     <string name="subscription_hwid_device_limit">Достигнут лимит устройств подписки. Попросите провайдера удалить неиспользуемое устройство. Сохранённые серверы оставлены.</string>
+    <string name="subscription_hwid_profile_title">Данные устройства</string>
+    <string name="subscription_hwid_profile_reset">Сбросить</string>
+    <string name="subscription_hwid_field_id">HWID (X-HWID)</string>
+    <string name="subscription_hwid_field_os">ОС (X-Device-OS)</string>
+    <string name="subscription_hwid_field_os_ver">Версия ОС (X-Ver-OS)</string>
+    <string name="subscription_hwid_field_model">Модель (X-Device-Model)</string>
+    <string name="subscription_hwid_original_hint">Исходное: %s</string>
+    <string name="subscription_hwid_default_note">Исходный HWID для этой подписки</string>
+    <string name="subscription_hwid_copy">Скопировать HWID</string>
+    <string name="subscription_hwid_copied">HWID скопирован</string>
+    <string name="subscription_hwid_randomize">Сгенерировать случайный HWID</string>
+    <string name="subscription_hwid_invalid_id">4–128 ASCII-символов без пробелов</string>
+    <string name="subscription_hwid_invalid_header">1–64 печатных ASCII-символа</string>
 </resources>

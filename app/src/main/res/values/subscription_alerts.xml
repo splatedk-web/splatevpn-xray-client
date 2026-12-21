@@ -1,0 +1,8 @@
+<resources>
+    <string name="subscription_fallback">Backup URL (optional)</string>
+    <string name="subscription_provider_backup">Provider also supplies a backup address</string>
+    <string name="subscription_alerts">Subscriptions</string>
+    <string name="subscription_soon">Subscription expires within 3 days</string>
+    <string name="subscription_over">Subscription expired</string>
+    <string name="subscription_percent">Traffic usage reached %1$d%%</string>
+</resources>

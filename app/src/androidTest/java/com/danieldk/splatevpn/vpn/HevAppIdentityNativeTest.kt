@@ -5,7 +5,6 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import androidx.test.platform.app.InstrumentationRegistry
-import com.v2ray.ang.service.TProxyService
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.Closeable
@@ -31,10 +30,40 @@ import java.util.concurrent.atomic.AtomicInteger
  * SOCKS stays on loopback. Documentation-only IP destinations are never dialled by the fixture.
  */
 class HevAppIdentityNativeTest {
+    @Test fun optInTrafficAggregatesEachRemoteAndDrainsExactlyOnce() {
+        val buffer = ByteBuffer.allocateDirect(2048 * 40).order(java.nio.ByteOrder.nativeOrder())
+        val resolver = SplateTunBridge.FlowIdentityResolver { protocol, _, port, _, remote -> identity(protocol, port, remote) }
+        SocksOrigin().use { socks -> withTunnel(socks, resolver) { tun ->
+            val flow = Flow(17, "172.19.0.2", 31001, "198.51.100.10", 443)
+            fun emit(f: Flow): Long {
+                val packet = ipPacket(f, udp(f, "qa".toByteArray()))
+                tun.send(packet)
+                return packet.size.toLong()
+            }
+            emit(flow)
+            await("tunnel ready") { socks.requests.isNotEmpty() }
+            assertEquals(0, SplateTunBridge.drainTraffic(buffer))
+            try {
+                val v6 = Flow(17, "fd00::2", 31002, "2001:db8::10", 443)
+                val expected = mapOf(4 to (emit(flow) + emit(flow)), 6 to emit(v6))
+                await("IPv6 datagram") { socks.requests.size >= 2 }
+                val bytes = SplateTunBridge.drainTraffic(buffer)
+                val actual = mutableMapOf<Int, Long>()
+                for (i in 0 until bytes step 40) {
+                    val family = buffer.get(i + 36).toInt()
+                    assertEquals(17, buffer.get(i + 37).toInt())
+                    actual[family] = buffer.getLong(i + 8)
+                }
+                assertEquals(expected, actual)
+                assertEquals(0, SplateTunBridge.drainTraffic(buffer))
+            } finally { SplateTunBridge.drainTraffic(null) }
+        } }
+    }
+
     @Test fun udpUsesOriginalFiveTupleOnIpv4AndIpv6AndRejectsUnknownIdentity() {
-        assertEquals(1, TProxyService.identityApiVersion())
+        assertEquals(1, SplateTunBridge.identityApiVersion())
         val lookups = ConcurrentLinkedQueue<Flow>()
-        val resolver = TProxyService.FlowIdentityResolver { protocol, local, localPort, remote, remotePort ->
+        val resolver = SplateTunBridge.FlowIdentityResolver { protocol, local, localPort, remote, remotePort ->
             lookups += Flow(protocol, local, localPort, remote, remotePort)
             when (localPort) {
                 31999 -> null
@@ -72,7 +101,7 @@ class HevAppIdentityNativeTest {
 
     @Test fun tcpUsesOriginalTupleAfterIpv4AndIpv6Handshakes() {
         val lookups = ConcurrentLinkedQueue<Flow>()
-        val resolver = TProxyService.FlowIdentityResolver { protocol, local, localPort, remote, remotePort ->
+        val resolver = SplateTunBridge.FlowIdentityResolver { protocol, local, localPort, remote, remotePort ->
             lookups += Flow(protocol, local, localPort, remote, remotePort)
             identity(protocol, localPort, remotePort)
         }
@@ -106,7 +135,7 @@ class HevAppIdentityNativeTest {
         }
     }
 
-    private fun withTunnel(socks: SocksOrigin, resolver: TProxyService.FlowIdentityResolver?, block: (FakeTun) -> Unit) {
+    private fun withTunnel(socks: SocksOrigin, resolver: SplateTunBridge.FlowIdentityResolver?, block: (FakeTun) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(app.cacheDir, "hev-identity-${UUID.randomUUID()}.yaml").apply { writeText("""
             tunnel:
@@ -126,7 +155,7 @@ class HevAppIdentityNativeTest {
               log-level: warn
         """.trimIndent()) }
         FakeTun().use { tun ->
-            val service = TProxyService(tun.nativeEnd)
+            val service = SplateTunBridge(tun.nativeEnd)
             try {
                 service.start(file.absolutePath, resolver)
                 block(tun)

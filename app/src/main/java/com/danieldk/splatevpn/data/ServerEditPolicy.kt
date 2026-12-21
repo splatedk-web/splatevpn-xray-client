@@ -1,7 +1,7 @@
 package com.danieldk.splatevpn.data
 
 internal object ServerEditPolicy {
-    fun supportsConnectionEditing(server: ServerNode): Boolean = server.fullConfigJson.isNullOrBlank()
+    fun supportsConnectionEditing(server: ServerNode): Boolean = server.fullConfigJson.isNullOrBlank() && server.protocol != "naive" && !server.isXdns && server.protocol !in ExtendedProxy.schemes
 
     fun prepare(current: ServerNode, edited: ServerNode): ServerNode {
         require(current.id == edited.id) { "Server identity changed" }
@@ -20,7 +20,7 @@ internal object ServerEditPolicy {
             isRetained = current.isRetained, retainedAt = current.retainedAt
         )
         require(supportsConnectionEditing(current) || SubscriptionNodeMerger.sameConnection(current, candidate)) {
-            "This server uses a full JSON configuration. Only its name can be changed in this editor."
+            "Only the name can be changed for this server profile."
         }
         return candidate
     }

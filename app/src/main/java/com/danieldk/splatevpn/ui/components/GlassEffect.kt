@@ -50,37 +50,70 @@ fun Modifier.liquidGlass(
     elevated: Boolean = false,
     borderBrush: Brush? = null,
     specularSheen: Boolean = innerSheen,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(cornerRadius.dp)
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(cornerRadius.dp),
+    tint: Color? = null,
+    sampleBackdrop: Boolean = true
 ): Modifier {
     val colors = LocalAppThemeColors.current
     val transparency = LocalGlassTransparency.current
-    val opacityScale = if (android.os.Build.VERSION.SDK_INT >= 31) 1f - transparency * .92f else 1f - transparency * .63f
+    val usesLiveBackdropBlur = sampleBackdrop &&
+        android.os.Build.VERSION.SDK_INT >= 31 &&
+        LocalGlassBlurEnabled.current &&
+        LocalGlassBackdrop.current != null
+    val opacityScale = when {
+        usesLiveBackdropBlur -> 1f - transparency * .92f
+        !sampleBackdrop -> (1f - transparency * .24f).coerceAtLeast(0.74f)
+        else -> 1f - transparency * .52f
+    }
 
-    // Полупрозрачные «стеклянные» поверхности: фон темы (сетка, звёзды, сияние) просвечивает сквозь карточки.
+    // Полупрозрачные «стеклянные» поверхности: без live-блюра карточка сохраняет матовую плотность, чтобы не становиться прозрачной.
     val originalSurface = backgroundColor ?: if (elevated) colors.glassSurfaceElevated else colors.glassSurface
-    val baseSurface = if (backgroundColor == null) originalSurface.copy(alpha = originalSurface.alpha * opacityScale) else originalSurface
+    val baseSurface = if (backgroundColor == null) {
+        val targetAlpha = if (!usesLiveBackdropBlur && !sampleBackdrop) {
+            maxOf(originalSurface.alpha, if (colors.isDark) 0.84f else 0.90f)
+        } else {
+            originalSurface.alpha
+        }
+        originalSurface.copy(alpha = (targetAlpha * opacityScale).coerceIn(0.06f, 0.96f))
+    } else originalSurface
 
     if (!LocalUiPerformanceSettings.current.glassHighlightsEnabled) {
         return this.clip(shape)
-            .then(if (transparency > .001f && backgroundColor == null) Modifier.sampleGlassBackdrop() else Modifier)
+            .then(if (sampleBackdrop && transparency > .001f && backgroundColor == null) Modifier.sampleGlassBackdrop() else Modifier)
             .background(baseSurface)
+            .then(if (tint != null) Modifier.background(tint) else Modifier)
             .border(1.dp, accentBorder?.copy(alpha = borderAlpha) ?: colors.borderSubtle, shape)
     }
 
     return this
         .clip(shape)
-        .then(if (transparency > .001f && backgroundColor == null) Modifier.sampleGlassBackdrop() else Modifier)
+        .then(if (sampleBackdrop && transparency > .001f && backgroundColor == null) Modifier.sampleGlassBackdrop() else Modifier)
         .background(baseSurface)
+        .then(if (tint != null) Modifier.background(tint) else Modifier)
         .glassLighting(shape = shape,
             light = lerp(Color.White, accentBorder ?: colors.glassSpecular, if (accentBorder == null) .06f else .18f).copy(alpha = 1f),
             strength = (borderAlpha / .75f).coerceIn(0f, 1.35f) * if (elevated) 1.08f else .9f,
             isDark = colors.isDark, sheen = specularSheen)
-        .then(if (borderBrush != null) Modifier.border(1.dp, borderBrush, shape) else Modifier)
+        .then(
+            when {
+                borderBrush != null -> Modifier.border(1.dp, borderBrush, shape)
+                !colors.isDark -> Modifier.border(
+                    1.dp,
+                    accentBorder?.copy(alpha = 0.55f) ?: colors.borderSubtle.copy(alpha = 0.88f),
+                    shape
+                )
+                else -> Modifier
+            }
+        )
 }
 
 /** Cached paint only: reflections stay visible on clear glass without extra layers or clocks. */
 private fun Modifier.glassLighting(
-    shape: Shape, light: Color, strength: Float, isDark: Boolean, sheen: Boolean
+    shape: Shape,
+    light: Color,
+    strength: Float,
+    isDark: Boolean,
+    sheen: Boolean
 ): Modifier = drawWithCache {
     val hairline = .8.dp.toPx()
     val inset = hairline / 2f
@@ -150,12 +183,15 @@ fun Modifier.frostedGlass(
 ): Modifier {
     val colors = LocalAppThemeColors.current
     val transparency = LocalGlassTransparency.current
-    val opacityScale = if (android.os.Build.VERSION.SDK_INT >= 31) 1f - transparency * .92f else 1f - transparency * .63f
+    val usesLiveBackdropBlur = android.os.Build.VERSION.SDK_INT >= 31 &&
+        LocalGlassBlurEnabled.current &&
+        LocalGlassBackdrop.current != null
+    val opacityScale = if (usesLiveBackdropBlur) 1f - transparency * .92f else (1f - transparency * .35f).coerceAtLeast(0.65f)
     val shape = RoundedCornerShape(cornerRadius)
 
     if (!LocalUiPerformanceSettings.current.glassHighlightsEnabled) {
         return this.clip(shape)
-            .then(if (transparency > .001f) Modifier.sampleGlassBackdrop() else Modifier)
+            .then(if (usesLiveBackdropBlur && transparency > .001f) Modifier.sampleGlassBackdrop() else Modifier)
             .background(colors.surface.copy(alpha = (if (colors.isDark) .95f else .97f) * opacityScale))
             .border(1.dp, colors.borderSubtle, shape)
     }
@@ -176,7 +212,7 @@ fun Modifier.frostedGlass(
             spotColor = colors.backgroundDeep.copy(alpha = if (colors.isDark) 0.70f else 0.40f)
         )
         .clip(shape)
-        .then(if (transparency > .001f) Modifier.sampleGlassBackdrop() else Modifier)
+        .then(if (usesLiveBackdropBlur && transparency > .001f) Modifier.sampleGlassBackdrop() else Modifier)
         .background(frostedGradient)
         .glassLighting(shape, lerp(Color.White, colors.glassSpecular, .06f).copy(alpha = 1f),
             strength = 1.12f, isDark = colors.isDark, sheen = true)
@@ -215,15 +251,15 @@ fun Modifier.liquidGlassClickable(
     onClick: () -> Unit
 ): Modifier =
     this
-        .liquidGlass(
-            cornerRadius = cornerRadius,
-            accentBorder = accentBorder,
-            backgroundColor = backgroundColor
-        )
         .tactileClickable(
             targetScale = targetScale,
             enabled = enabled,
             onClick = onClick
+        )
+        .liquidGlass(
+            cornerRadius = cornerRadius,
+            accentBorder = accentBorder,
+            backgroundColor = backgroundColor
         )
 
 /**

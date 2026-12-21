@@ -680,151 +680,546 @@
     <string name="extra_677" formatted="false">باز کردن پیوند ممکن نشد</string>
     <string name="extra_678" formatted="false">نیاز به بررسی</string>
     <string name="extra_679" formatted="false">حالت اتصال: %s</string>
-    <string name="extra_680" formatted="false">در صورت خالی بودن خودکار ساخته می‌شود</string>
-    <string name="extra_681" formatted="false">سرور برای این قانون</string>
-    <string name="extra_682" formatted="false">وی‌پی‌ان پیش‌فرض (فعال کنونی)</string>
-    <string name="extra_683" formatted="false">حداقل یک شرط را پر کنید (دامنه‌ها، برنامه‌ها، IP یا پورت‌ها)</string>
-    <string name="extra_684" formatted="false">قانون: %s</string>
-    <string name="extra_685" formatted="false">خطای اعتبارسنجی قانون</string>
-    <string name="extra_686" formatted="false">انتخاب سرور برای قانون</string>
-    <string name="extra_687" formatted="false">جستجوی سرور</string>
-    <string name="extra_688" formatted="false">وی‌پی‌ان پیش‌فرض (انتخاب خودکار)</string>
-    <string name="extra_689" formatted="false">استفاده از سرور متصل فعلی</string>
-    <string name="extra_690" formatted="false">شبکه و بررسی‌ها</string>
-    <string name="extra_691" formatted="false">اشتراک‌ها، پل‌ها، داده‌های جغرافیایی، فیلترها و WebDAV. بدون بازگشت به اتصال مستقیم.</string>
-    <string name="extra_692" formatted="false">آدرس سرور پنهان است. نمایش به مدت ۱۵ ثانیه</string>
-    <string name="extra_693" formatted="false">فهرست پل‌ها خالی است. TOP-100 را در پایین دانلود کنید یا پل‌ها را غیرفعال کنید.</string>
-    <string name="extra_694" formatted="false">تست تاخیر</string>
-    <string name="extra_695" formatted="false">در حال بررسی دسترس‌پذیری و تاخیر پل‌ها…</string>
-    <string name="extra_696" formatted="false">مدار جدید Tor (هویت جدید)</string>
-    <string name="extra_697" formatted="false">فهرست پل‌های TOP-100 از GitHub. پس از اولین دانلود، به‌روزرسانی خودکار فعال می‌شود.</string>
-    <string name="extra_698" formatted="false">به‌روزرسانی TOP-100 هر ۱۲ ساعت</string>
-    <string name="extra_699" formatted="false">زمان‌بندی به‌روزرسانی ذخیره شد</string>
-    <string name="extra_700" formatted="false">معمولی</string>
-    <string name="extra_701" formatted="false">انتقال خوش‌بینانه داده (OptimisticData)</string>
-    <string name="extra_702" formatted="false">انتخاب خودکار سریع‌ترین پل بر اساس تاخیر</string>
-    <string name="extra_703" formatted="false">SNI سفارشی / Fronting (اختیاری)</string>
-    <string name="extra_704" formatted="false">تست</string>
-    <string name="extra_705" formatted="false">غیرقابل دسترس</string>
-    <string name="extra_706" formatted="false">تنظیمات پیشرفته</string>
-    <string name="extra_707" formatted="false">حرفه‌ای</string>
-    <string name="extra_708" formatted="false">پنهان کردن ابزارها</string>
-    <string name="extra_709" formatted="false">ابزارهای اتصال</string>
-    <string name="extra_710" formatted="false">در انتظار درخواست‌های شبکه...</string>
-    <string name="extra_711" formatted="false">همه (%d)</string>
-    <string name="extra_712" formatted="false">فعال (%d)</string>
-    <string name="extra_713" formatted="false">تاریخچه (%d)</string>
-    <string name="extra_714" formatted="false">وضعیت</string>
-    <string name="extra_715" formatted="false">فعال</string>
-    <string name="extra_716" formatted="false">پایان‌یافته</string>
-    <string name="extra_717" formatted="false">پروتکل انتقال</string>
-    <string name="extra_718" formatted="false">منبع</string>
-    <string name="extra_719" formatted="false">مسیر</string>
-    <string name="extra_720" formatted="false">درخواست‌ها</string>
-    <string name="extra_721" formatted="false">زمان</string>
-    <string name="extra_722" formatted="false">کپی شد: %s</string>
-    <string name="extra_723" formatted="false">کپی آدرس</string>
-    <string name="extra_724" formatted="false">به مستقیم اضافه شد: %s</string>
-    <string name="extra_725" formatted="false">به پروکسی اضافه شد: %s</string>
-    <string name="extra_726" formatted="false">مسدود شد: %s</string>
-    <string name="extra_727" formatted="false">%d پل Tor بارگیری شد (WebTunnel · obfs4 · Vanilla)!</string>
-    <string name="extra_728" formatted="false">خطا در دریافت فهرست پل‌های Tor</string>
-    <string name="extra_729" formatted="false">آیا راهنمای آموزشی را می‌خواهید؟</string>
-    <string name="extra_730" formatted="false">با اتصال، انتخاب خودکار سریع و مسیریابی برنامه‌ها آشنا شوید. انتخاب خودکار اتصال HTTPS را از طریق سرور بررسی می‌کند و در صورت اختلال، جایگزین می‌یابد. می‌توانید آن را در صفحه اصلی خاموش کنید.</string>
-    <string name="extra_731" formatted="false">نمایش راهنما</string>
-    <string name="extra_732" formatted="false">ادامه بدون آموزش</string>
-    <string name="extra_733" formatted="false">تنظیم سریع</string>
-    <string name="extra_734" formatted="false">منطقه و مسیریابی خود را تأیید کنید. آموزش دقیق رد خواهد شد.</string>
-    <string name="extra_735" formatted="false">حالت هوشمند با عبور مستقیم ترافیک داخلی سرعت را افزایش می‌دهد. حالت کل ترافیک ۱۰۰٪ داده‌ها را رمزنگاری می‌کند.</string>
-    <string name="extra_736" formatted="false">سرورها و اتصال</string>
-    <string name="extra_737" formatted="false">پل‌های Tor TOP-100 از igareck</string>
-    <string name="extra_738" formatted="false">راهکار آماده بدون نیاز به سرور شخصی</string>
-    <string name="extra_739" formatted="false">گره‌های معمولی Tor در مناطق محدود مسدود هستند. این مجموعه شامل پل‌های تأییدشده WebTunnel (پوشش HTTPS) و obfs4 برای عبور از DPI است.</string>
-    <string name="extra_740" formatted="false">به‌روزرسانی پل‌های TOP-100</string>
-    <string name="extra_741" formatted="false">دانلود پل‌های Tor TOP-100</string>
-    <string name="extra_742" formatted="false">در حال دریافت و بررسی پل‌ها از GitHub…</string>
-    <string name="extra_743" formatted="false">حالت پیش‌فرض: Tor</string>
-    <string name="extra_744" formatted="false">اتصال مستقیم از طریق Tor پس از تنظیم</string>
-    <string name="extra_745" formatted="false">برنامه</string>
-    <string name="extra_746" formatted="false">زبان</string>
-    <string name="extra_747" formatted="false">منطقه قوانین</string>
-    <string name="extra_748" formatted="false">مسیریابی</string>
-    <string name="extra_749" formatted="false">لینک VPN</string>
-    <string name="extra_750" formatted="false">آماده وارد کردن</string>
-    <string name="extra_751" formatted="false">پشتیبان</string>
-    <string name="extra_752" formatted="false">فایل پشتیبان انتخاب شد</string>
-    <string name="extra_753" formatted="false">پل‌های Tor</string>
-    <string name="extra_754" formatted="false">%d پل TOP-100</string>
-    <string name="extra_755" formatted="false">حالت شروع</string>
-    <string name="extra_756" formatted="false">برنامه‌ها</string>
-    <string name="extra_757" formatted="false">پس از تنظیم، می‌توانید پیکربندی‌ها را با کد QR از گوشی انتقال دهید.</string>
-    <string name="extra_758" formatted="false">پایان و اتصال</string>
-    <string name="extra_759" formatted="false">رد کردن</string>
-    <string name="extra_760" formatted="false">آموزش تعاملی</string>
-    <string name="extra_761" formatted="false">محیط آزمایشی · تنظیمات تغییر نمی‌کند</string>
-    <string name="extra_762" formatted="false">تمرین</string>
-    <string name="extra_763" formatted="false">حالت آزمایشی</string>
-    <string name="extra_764" formatted="false">اتصال VPN</string>
-    <string name="extra_765" formatted="false">آلمان</string>
-    <string name="extra_766" formatted="false">هلند</string>
-    <string name="extra_767" formatted="false">تاخیر</string>
-    <string name="extra_768" formatted="false">سرعت</string>
-    <string name="extra_769" formatted="false">افزودن سرور (+)</string>
-    <string name="extra_770" formatted="false">از لینک (کلیپ‌بورد)</string>
-    <string name="extra_771" formatted="false">اسکن کد QR</string>
-    <string name="extra_772" formatted="false">آلمان (VLESS)</string>
-    <string name="extra_773" formatted="false">سرور نمونه اضافه شد ✓</string>
-    <string name="extra_774" formatted="false">۱۰۰ پل تأییدشده آماده است</string>
-    <string name="extra_775" formatted="false">عبور از مسدودسازی سختگیرانه DPI</string>
-    <string name="extra_776" formatted="false">وارد کردن سریع TOP-100 (پل‌های igareck)</string>
-    <string name="extra_777" formatted="false">پل‌های جدید (WebTunnel، obfs4) از مخزن igareck.</string>
-    <string name="extra_778" formatted="false">در حال دانلود ۱۰۰ پل igareck از GitHub…</string>
-    <string name="extra_779" formatted="false">پروتکل‌های پل:</string>
-    <string name="extra_780" formatted="false">خودکار · ۱۰۰</string>
-    <string name="extra_781" formatted="false">راز عبور از فیلترینگ</string>
-    <string name="extra_782" formatted="false">WebTunnel ترافیک را شبیه وب HTTPS عادی می‌کند و obfs4 آن را مبهم می‌سازد تا از DPI عبور کند!</string>
-    <string name="extra_783" formatted="false">استفاده از VPN فقط برای برنامه‌های انتخاب‌شده</string>
-    <string name="extra_784" formatted="false">مرورگر وب (Chrome / Firefox)</string>
-    <string name="extra_785" formatted="false">ظاهر و پوسته‌ها</string>
-    <string name="extra_786" formatted="false">عالی! درس کامل شد.</string>
-    <string name="extra_787" formatted="false">برای رفتن به مرحله بعد «ادامه» را بزنید.</string>
-    <string name="extra_788" formatted="false">روی بخش هایلایت‌شده در صفحه آزمایشی ضربه بزنید</string>
-    <string name="extra_789" formatted="false">دوربین را به سمت کد QR ارائه‌دهنده بگیرید. کلاینت اصلی پیکربندی را فوراً روی دستگاه تجزیه می‌کند.</string>
-    <string name="extra_790" formatted="false">پیکربندی نمونه</string>
-    <string name="extra_791" formatted="false">لینک سرور VLESS/Shadowsocks یا اشتراک را کپی کرده، در کادر بچسبانید و افزودن را بزنید.</string>
-    <string name="extra_792" formatted="false">افزودن نمونه</string>
-    <string name="extra_793" formatted="false">انتخاب سریع سرور</string>
-    <string name="extra_794" formatted="false">آلمان (فرانکفورت)</string>
-    <string name="extra_795" formatted="false">هلند (آمستردام)</string>
-    <string name="extra_796" formatted="false">ضربه بزنید</string>
-    <string name="extra_797" formatted="false">سهمیه ترافیک تست سرعت تمام شده است. نمونه‌گیری جدید پس از %s. می‌توانید سقف را در تنظیمات متعادل‌ساز افزایش دهید.</string>
-    <string name="extra_798" formatted="false">حداکثر ۱۰ گره · حداکثر ۶ تست سرعت در هر به‌روزرسانی در محدوده سهمیه ترافیک</string>
-    <string name="extra_799" formatted="false">سرعت اندازه‌گیری نشده</string>
-    <string name="extra_800" formatted="false">«%s»: خطا (%s در دسترس نیست)</string>
-    <string name="extra_801" formatted="false">%d سرور بازیابی شد</string>
-    <string name="extra_802" formatted="false">%d گره پیش‌فرض بازیابی شد</string>
-    <string name="extra_803" formatted="false">سایبرپانک</string>
-    <string name="extra_804" formatted="false">آموزش تعاملی</string>
-    <string name="extra_805" formatted="false">اتصال هنگام باز کردن برنامه</string>
-    <string name="extra_806" formatted="false">شروع خودکار حالت انتخاب‌شده VPN یا Tor هنگام ورود به برنامه</string>
-    <string name="extra_807" formatted="false">حمایت از پروژه</string>
-    <string name="extra_808" formatted="false">کمک مالی داوطلبانه به توسعه SplateVPN کمک می‌کند. از حمایت شما سپاسگزاریم!</string>
-    <string name="extra_809" formatted="false">حمایت از طریق DonationAlerts</string>
-    <string name="extra_810" formatted="false">سرورهای شخصی</string>
-    <string name="extra_811" formatted="false">اشتراک</string>
-    <string name="extra_812" formatted="false">سرورها (%d)</string>
-    <string name="extra_813" formatted="false">افزودن</string>
-    <string name="extra_814" formatted="false">توقف</string>
-    <string name="extra_815" formatted="false">پینگ</string>
-    <string name="extra_816" formatted="false">جستجوی سرور…</string>
-    <string name="extra_817" formatted="false">سرور مطابقی یافت نشد</string>
-    <string name="extra_818" formatted="false">هنوز سروری موجود نیست</string>
-    <string name="extra_819" formatted="false">افزودن سرور یا اشتراک</string>
-    <string name="extra_820" formatted="false">گره‌ها (%d)</string>
-    <string name="extra_821" formatted="false">پینگ اشتراک</string>
-    <string name="extra_822" formatted="false">نمایش بیشتر (%d)</string>
-    <string name="extra_823" formatted="false">حالت رابط کاربری</string>
-    <string name="extra_824" formatted="false">ساده</string>
-    <string name="extra_825" formatted="false">رابط ساده: دکمه اتصال، انتخاب سرور و محافظت پایه.</string>
-    <string name="extra_826" formatted="false">دسترسی کامل: سرورها، قوانین مسیریابی، Tor، متعادل‌ساز، DNS و عیب‌یابی.</string>
+    <string name="extra_680" formatted="false">حداکثر 100 دامنه، هر دامنه در یک خط</string>
+    <string name="extra_681" formatted="false">بدون https:// یا مسیر. دامنه و زیردامنه‌های آن را فقط در مسدودکننده تبلیغات مجاز می‌کند.</string>
+    <string name="extra_682" formatted="false">در صورت خالی بودن به‌طور خودکار ایجاد می‌شود</string>
+    <string name="extra_683" formatted="false">سرور برای این قانون</string>
+    <string name="extra_684" formatted="false">VPN پیش‌فرض (فعال فعلی)</string>
+    <string name="extra_685" formatted="false">حداقل یک شرط قانون را پر کنید (دامنه‌ها، برنامه‌ها، IPها یا پورت‌ها)</string>
+    <string name="extra_686" formatted="false">قانون: %s</string>
+    <string name="extra_687" formatted="false">خطای اعتبارسنجی قانون</string>
+    <string name="extra_688" formatted="false">انتخاب سرور برای قانون</string>
+    <string name="extra_689" formatted="false">جستجوی سرور</string>
+    <string name="extra_690" formatted="false">VPN پیش‌فرض (انتخاب خودکار)</string>
+    <string name="extra_691" formatted="false">استفاده از سرور متصل فعلی</string>
+    <string name="extra_692" formatted="false">فعال</string>
+    <string name="extra_693" formatted="false">گیرنده را خودتان در برگه سیستم انتخاب می‌کنید</string>
+    <string name="extra_694" formatted="false">هر کشوری</string>
+    <string name="extra_695" formatted="false">کشور ترجیحی</string>
+    <string name="extra_696" formatted="false">"همه سرویس‌های انتخاب‌شده باید کار کنند. "</string>
+    <string name="extra_697" formatted="false">" ابتدا کشور ترجیحی امتحان می‌شود و در صورت نبود سرور مناسب، سراغ سایر کشورها می‌رود."</string>
+    <string name="extra_698" formatted="false">بر اساس IP خروجی واقعی بررسی می‌شود، نه نام سرور</string>
+    <string name="extra_699" formatted="false">جستجوی کشور یا کد (DE، BE، GB…)</string>
+    <string name="extra_700" formatted="false">کشور مطابقی یافت نشد</string>
+    <string name="extra_701" formatted="false">اعمال شد. VPN فعال دوباره متصل خواهد شد.</string>
+    <string name="extra_702" formatted="false">حالت زنجیره‌ای</string>
+    <string name="extra_703" formatted="false">Anti-DPI داخلی</string>
+    <string name="extra_704" formatted="false">در حال بررسی %s:%d…</string>
+    <string name="extra_705" formatted="false">SOCKS5 روی %s:%d فعال است</string>
+    <string name="extra_706" formatted="false">پورت %s:%d در دسترس نیست — AntiDPI را روشن کنید</string>
+    <string name="extra_707" formatted="false">از VPN مستثنی شده است</string>
+    <string name="extra_708" formatted="false">برای جلوگیری از حلقه مسیریابی، Igareck AntiDPI / ByeDPI را انتخاب کنید.</string>
+    <string name="extra_709" formatted="false">انتخاب برنامه</string>
+    <string name="extra_710" formatted="false">تغییر برنامه</string>
+    <string name="extra_711" formatted="false">پاک کردن</string>
+    <string name="extra_712" formatted="false">زمانی که تکه‌تکه‌سازی داخلی برای دسترسی به سرورها و SmartDNS کافی نباشد کمک می‌کند (تکه‌تکه‌سازی TLS متوقف می‌شود). برای Hysteria2 و AmneziaWG نادیده گرفته می‌شود.</string>
+    <string name="extra_713" formatted="false">پنهان کردن میزبان، پورت و احراز هویت</string>
+    <string name="extra_714" formatted="false">میزبان، پورت و احراز هویت (%s:%d)</string>
+    <string name="extra_715" formatted="false">میزبان SOCKS5</string>
+    <string name="extra_716" formatted="false">نام کاربری (اختیاری)</string>
+    <string name="extra_717" formatted="false">رمز عبور (اختیاری)</string>
+    <string name="extra_718" formatted="false">ترافیک ابتدا از سرور VPN شما عبور کرده و سپس وارد Tor می‌شود: ارائه‌دهنده اینترنت شما فقط VPN را می‌بیند و سایت‌ها Tor را. با متعادل‌ساز خودکار کار می‌کند؛ از VPN معمولی کندتر است و به سروری نیاز دارد که Tor را مجاز بداند (از پل‌ها استفاده نمی‌شود).</string>
+    <string name="extra_719" formatted="false">انتخاب برنامه پروکسی</string>
+    <string name="extra_720" formatted="false">جستجو (مثلاً AntiDPI)</string>
+    <string name="extra_721" formatted="false">مسیریابی و پروفایل‌های ذخیره‌شده</string>
+    <string name="extra_722" formatted="false">ذخیره تنظیمات فعلی شبکه</string>
+    <string name="extra_723" formatted="false">فایل بارگذاری شد. درون‌ریزی را تأیید کنید.</string>
+    <string name="extra_724" formatted="false">خواندن فایل امکان‌پذیر نبود.</string>
+    <string name="extra_725" formatted="false">اشتراک‌گذاری پیکربندی</string>
+    <string name="extra_726" formatted="false">فایل پیکربندی آماده اشتراک‌گذاری است.</string>
+    <string name="extra_727" formatted="false">آماده‌سازی فایل امکان‌پذیر نبود.</string>
+    <string name="extra_728" formatted="false">انتقال به رایانه / Android / تلویزیون</string>
+    <string name="extra_729" formatted="false">گوشی و رایانه (یا تلویزیون) را به یک شبکه Wi-Fi مشترک متصل کنید. سرورها، اشتراک‌ها، قوانین سایت‌ها، پل‌های Tor و تنظیمات با رمزنگاری AES-256 منتقل می‌شوند.</string>
+    <string name="extra_730" formatted="false">اسکن کد QR از رایانه / دستگاه</string>
+    <string name="extra_731" formatted="false">ارسال (QR)</string>
+    <string name="extra_732" formatted="false">دریافت (QR)</string>
+    <string name="extra_733" formatted="false">این کد QR را با دستگاهی که تنظیمات شما در آن است اسکن کنید یا کد را در رایانه جای‌گذاری نمایید.</string>
+    <string name="extra_734" formatted="false">کد را در رایانه جای‌گذاری کنید یا این کد QR را از گوشی دیگری اسکن نمایید. برای انتقال به رایانه، در رایانه گزینه «دریافت از Android (QR)» را باز کنید و اینجا «اسکن QR» را بزنید.</string>
+    <string name="extra_735" formatted="false">پنهان کردن ورود دستی کد</string>
+    <string name="extra_736" formatted="false">وارد کردن دستی کد</string>
+    <string name="extra_737" formatted="false">این کد QR حاوی یک کلید رمزنگاری یک‌بارمصرف است. آن را فقط به دستگاه خودتان نشان دهید. تنظیمات دریافتی پیش از اعمال به تأیید نیاز دارند.</string>
+    <string name="extra_738" formatted="false">انتقال از طریق فایل</string>
+    <string name="extra_739" formatted="false">پیکربندی خود را برون‌ریزی کرده و از طریق Telegram، Quick Share یا هر برنامه دیگری به اشتراک بگذارید، یا فایلی را از دستگاه دیگر درون‌ریزی کنید.</string>
+    <string name="extra_740" formatted="false">اشتراک‌گذاری فایل</string>
+    <string name="extra_741" formatted="false">درون‌ریزی فایل</string>
+    <string name="extra_742" formatted="false">یک رمز عبور رمزنگاری (حداقل ۸ کاراکتر) وارد کنید یا برای فایل JSON ساده خالی بگذارید.</string>
+    <string name="extra_743" formatted="false">برای رمزنگاری حداقل از ۸ کاراکتر استفاده کنید.</string>
+    <string name="extra_744" formatted="false">فایل رمزنگاری‌شده</string>
+    <string name="extra_745" formatted="false">رمز عبوری را که هنگام برون‌ریزی این فایل استفاده شده وارد کنید.</string>
+    <string name="extra_746" formatted="false">رمز عبور فایل</string>
+    <string name="extra_747" formatted="false">فایل رمزگشایی شد. درون‌ریزی را تأیید کنید.</string>
+    <string name="extra_748" formatted="false">رمز عبور اشتباه است یا فایل آسیب دیده است.</string>
+    <string name="extra_749" formatted="false">باز کردن</string>
+    <string name="extra_750" formatted="false">%s ساعت</string>
+    <string name="extra_751" formatted="false">"به‌روزرسانی خودکار اشتراک‌ها: "</string>
+    <string name="extra_752" formatted="false">"قوانین سایت‌ها: "</string>
+    <string name="extra_753" formatted="false">پیوندها، کلیدها، IPها و نام سرورها پنهان شدند</string>
+    <string name="extra_754" formatted="false">پیش از اشتراک‌گذاری، متن باقی‌مانده را بررسی کنید.</string>
+    <string name="extra_755" formatted="false">اطلاعیه‌ها و تغییرات شخص ثالث</string>
+    <string name="extra_756" formatted="false">اطلاعیه‌ها و تغییرات</string>
+    <string name="extra_757" formatted="false">مجوزهای Anti-DPI</string>
+    <string name="extra_758" formatted="false">اجزا و مجوزها (%d)</string>
+    <string name="extra_759" formatted="false">SplateVPN از کد منبع و راهکارهای پروژه igareck استفاده می‌کند.</string>
+    <string name="extra_760" formatted="false">بدون ضمانت. بازتوزیع تحت شرایط مجوز GPL مجاز است.</string>
+    <string name="extra_761" formatted="false">پروژه اصلی در GitHub</string>
+    <string name="extra_762" formatted="false">مجوزها</string>
+    <string name="extra_763" formatted="false">در حال بارگذاری…</string>
+    <string name="extra_764" formatted="false">باز کردن متن مجوز امکان‌پذیر نبود.</string>
+    <string name="extra_765" formatted="false">ماژول در دسترس نیست</string>
+    <string name="extra_766" formatted="false">روشن · %s</string>
+    <string name="extra_767" formatted="false">شروع خودکار روشن · %s</string>
+    <string name="extra_768" formatted="false">خاموش · %s</string>
+    <string name="extra_769" formatted="false">در حال بررسی…</string>
+    <string name="extra_770" formatted="false">ماژول قطع شده است</string>
+    <string name="extra_771" formatted="false">برای شروع، ماژول را متصل کنید</string>
+    <string name="extra_772" formatted="false">اقدامات بیشتر Anti-DPI</string>
+    <string name="extra_773" formatted="false">یافتن راهکار</string>
+    <string name="extra_774" formatted="false">مدیریت ماژول</string>
+    <string name="extra_775" formatted="false">انتخاب دستی راهکار</string>
+    <string name="extra_776" formatted="false">خاموش کردن Anti-DPI</string>
+    <string name="extra_777" formatted="false">SOCKS5 خارجی</string>
+    <string name="extra_778" formatted="false">درباره Anti-DPI</string>
+    <string name="extra_779" formatted="false">در حال انجام…</string>
+    <string name="extra_780" formatted="false">اتصال ماژول</string>
+    <string name="extra_781" formatted="false">روشن کردن Anti-DPI</string>
+    <string name="extra_782" formatted="false">لغو اسکن</string>
+    <string name="extra_783" formatted="false">تنظیم خودکار</string>
+    <string name="extra_784" formatted="false">پروفایل: %s</string>
+    <string name="extra_785" formatted="false">راهکار TCP</string>
+    <string name="extra_786" formatted="false">راهکارهای در دسترس: %d</string>
+    <string name="extra_787" formatted="false">جستجو بر اساس شماره</string>
+    <string name="extra_788" formatted="false">★ برتر</string>
+    <string name="extra_789" formatted="false">راهکاری یافت نشد</string>
+    <string name="extra_790" formatted="false">ماژول متصل شد</string>
+    <string name="extra_791" formatted="false">روشن کردن</string>
+    <string name="extra_792" formatted="false">قطع اتصال ماژول</string>
+    <string name="extra_793" formatted="false">دستور ADB را در رایانه خود اجرا کنید.</string>
+    <string name="extra_794" formatted="false">گوشی را متصل کرده و اشکال‌زدایی USB را فعال کنید.</string>
+    <string name="extra_795" formatted="false">دستور کپی شد</string>
+    <string name="extra_796" formatted="false">کپی فرمان</string>
+    <string name="extra_797" formatted="false">در حال اتصال…</string>
+    <string name="extra_798" formatted="false">شروع راه‌اندازی USB</string>
+    <string name="extra_799" formatted="false">مهم: «جفت‌سازی دستگاه با کد جفت‌سازی» را باز نکنید</string>
+    <string name="extra_800" formatted="false">پنجرهٔ کد ۶ رقمی را ببندید — آن پورت فقط برای جفت‌سازی است. پورت را از بخش «نشانی IP و پورت» در صفحهٔ اصلی «اشکال‌زدایی بی‌سیم» وارد کنید.</string>
+    <string name="extra_801" formatted="false">پورت اتصال (1024–65535)</string>
+    <string name="extra_802" formatted="false">اتصال با پورت</string>
+    <string name="extra_803" formatted="false">باز کردن «اشکال‌زدایی بی‌سیم»</string>
+    <string name="extra_804" formatted="false">بازنشانی جفت‌سازی</string>
+    <string name="extra_805" formatted="false">اطلاعات پنجرهٔ «جفت‌سازی دستگاه با کد جفت‌سازی» در Android را وارد کنید. تا پایان جفت‌سازی آن را باز نگه دارید.</string>
+    <string name="extra_806" formatted="false">پورت جفت‌سازی به‌طور خودکار پیدا شد: %d</string>
+    <string name="extra_807" formatted="false">کد ۶ رقمی</string>
+    <string name="extra_808" formatted="false">پورت جفت‌سازی</string>
+    <string name="extra_809" formatted="false">اتصال</string>
+    <string name="extra_810" formatted="false">به Wi-Fi متصل شوید. بدون شبکهٔ Wi-Fi فعال، اشکال‌زدایی بی‌سیم Android عبارت «نشانی IP و پورت: ناموجود» را نشان می‌دهد. بدون Wi-Fi از USB استفاده کنید.</string>
+    <string name="extra_811" formatted="false">Android دیگر جفت‌سازی ذخیره‌شده را نمی‌پذیرد. اشکال‌زدایی بی‌سیم را باز کنید و با کد جدید جفت‌سازی کنید.</string>
+    <string name="extra_812" formatted="false">جفت‌سازی ذخیره شده و اشکال‌زدایی بی‌سیم روشن است. روی «اتصال از طریق Wi-Fi» ضربه بزنید.</string>
+    <string name="extra_813" formatted="false">جفت‌سازی ذخیره شده، اما اشکال‌زدایی بی‌سیم اکنون خاموش است. آن را در تنظیمات Android روشن کنید.</string>
+    <string name="extra_814" formatted="false">مطمئن شوید اشکال‌زدایی بی‌سیم روشن است و «نشانی IP و پورت» فعال است، سپس روی «اتصال از طریق Wi-Fi» ضربه بزنید.</string>
+    <string name="extra_815" formatted="false">در تنظیمات Android اشکال‌زدایی بی‌سیم را روشن کنید و سپس جفت‌سازی با کد را انتخاب کنید.</string>
+    <string name="extra_816" formatted="false">پورت ADB پیدا شد: %d</string>
+    <string name="extra_817" formatted="false">اگر در تنظیمات Android عبارت «نشانی IP و پورت: ناموجود» نمایش داده می‌شود، اشکال‌زدایی بی‌سیم را یک بار خاموش و روشن کنید.</string>
+    <string name="extra_818" formatted="false">می‌توانید کد را مستقیماً از داخل اعلان وارد کنید.</string>
+    <string name="extra_819" formatted="false">باز کردن تنظیمات Wi-Fi</string>
+    <string name="extra_820" formatted="false">اتصال از طریق Wi-Fi</string>
+    <string name="extra_821" formatted="false">جفت‌سازی مجدد</string>
+    <string name="extra_822" formatted="false">باز کردن تنظیمات Android</string>
+    <string name="extra_823" formatted="false">تنظیمات اشکال‌زدایی بی‌سیم</string>
+    <string name="extra_824" formatted="false">وارد کردن دستی پورت اتصال</string>
+    <string name="extra_825" formatted="false">کد جدید</string>
+    <string name="extra_826" formatted="false">وارد کردن کد</string>
+    <string name="extra_827" formatted="false">استفاده از USB</string>
+    <string name="extra_828" formatted="false">یادآوری برای استثنا کردن برنامه‌های محلی</string>
+    <string name="extra_829" formatted="false">شبکه و بررسی‌ها</string>
+    <string name="extra_830" formatted="false">اشتراک‌ها، پل‌ها، داده‌های جغرافیایی، فیلترها و WebDAV. بدون بازگشت به اتصال مستقیم.</string>
+    <string name="extra_831" formatted="false">در حال اندازه‌گیری پینگ و جیتر…</string>
+    <string name="extra_832" formatted="false">۴ رشته · در حال اندازه‌گیری سرعت…</string>
+    <string name="extra_833" formatted="false">میلی‌ثانیه · پینگ</string>
+    <string name="extra_834" formatted="false">پینگ</string>
+    <string name="extra_835" formatted="false">جیتر</string>
+    <string name="extra_836" formatted="false">اوج</string>
+    <string name="extra_837" formatted="false">نشانی سرور پنهان است. نمایش برای ۱۵ ثانیه</string>
+    <string name="extra_838" formatted="false">حالت اتصال: %s · پس از قطع به %s تغییر می‌کند</string>
+    <string name="extra_839" formatted="false">پل‌های Tor</string>
+    <string name="extra_840" formatted="false">برای استفاده با Tor، پل‌ها را از اشتراک زیر دریافت کنید.</string>
+    <string name="extra_841" formatted="false">استفاده از پل‌ها</string>
+    <string name="extra_842" formatted="false">تنظیمات پل ذخیره شد</string>
+    <string name="extra_843" formatted="false">پنهان کردن جزئیات</string>
+    <string name="extra_844" formatted="false">گزینه‌های انتقال و پل دستی</string>
+    <string name="extra_845" formatted="false">فهرست پل‌ها خالی است. پل‌ها را از اشتراک دریافت کنید یا استفاده از پل‌ها را خاموش کنید.</string>
+    <string name="extra_846" formatted="false">تغییر وضعیت برگزیده</string>
+    <string name="extra_847" formatted="false">"اکنون فعال: "</string>
+    <string name="extra_848" formatted="false">"در حال آزمایش: "</string>
+    <string name="extra_849" formatted="false">"انتخاب دستی: "</string>
+    <string name="extra_850" formatted="false">"انتخاب خودکار (بعدی در صف): "</string>
+    <string name="extra_851" formatted="false">پل‌های ذخیره‌شده به‌طور خودکار امتحان می‌شوند (برگزیده‌ها در اولویت). حالت خودکار به‌صورت نوبتی از Vanilla، WebTunnel و obfs4 استفاده می‌کند.</string>
+    <string name="extra_852" formatted="false">پورت را گردانندهٔ پل تعیین می‌کند. اگر Vanilla متصل نمی‌شود، پل دیگری، WebTunnel یا obfs4 را امتحان کنید.</string>
+    <string name="extra_853" formatted="false">آزمایش تأخیر</string>
+    <string name="extra_854" formatted="false">در حال بررسی دسترسی‌پذیری و تأخیر پل‌ها…</string>
+    <string name="extra_855" formatted="false">مدار جدید Tor (New Identity)</string>
+    <string name="extra_856" formatted="false">وارد کردن پل‌ها</string>
+    <string name="extra_857" formatted="false">عادی (Vanilla)</string>
+    <string name="extra_858" formatted="false">پل‌ها و رله‌های دستی</string>
+    <string name="extra_859" formatted="false">ارسال خوش‌بینانهٔ داده (OptimisticData)</string>
+    <string name="extra_860" formatted="false">انتخاب خودکار سریع‌ترین پل بر اساس تأخیر</string>
+    <string name="extra_861" formatted="false">SNI / Fronting سفارشی (اختیاری)</string>
+    <string name="extra_862" formatted="false">آزمایش</string>
+    <string name="extra_863" formatted="false">غیرقابل دسترس</string>
+    <string name="extra_864" formatted="false">اشتراک‌های Tor</string>
+    <string name="extra_865" formatted="false">جستجوی پل‌ها</string>
+    <string name="extra_866" formatted="false">آزمایش پل‌ها</string>
+    <string name="extra_867" formatted="false">انتقال، IP، SNI یا اثر انگشت…</string>
+    <string name="extra_868" formatted="false">پل‌های برگزیده</string>
+    <string name="extra_869" formatted="false">پل‌ها: %d · دارای اولویت در انتخاب خودکار</string>
+    <string name="extra_870" formatted="false">آزمایش برگزیده‌ها</string>
+    <string name="extra_871" formatted="false">تازه‌سازی</string>
+    <string name="extra_872" formatted="false">پل‌ها دریافت نشده‌اند</string>
+    <string name="extra_873" formatted="false">پل‌ها: %d</string>
+    <string name="extra_874" formatted="false">آزمایش اشتراک</string>
+    <string name="extra_875" formatted="false">پل‌های دستی</string>
+    <string name="extra_876" formatted="false">آزمایش پل‌های دستی</string>
+    <string name="extra_877" formatted="false">به‌روزرسانی خودکار هر ۱۲ ساعت</string>
+    <string name="extra_878" formatted="false">اشتراک Tor حذف شود؟</string>
+    <string name="extra_879" formatted="false">پل‌هایی که فقط از طریق این اشتراک ارائه شده‌اند نیز حذف خواهند شد.</string>
+    <string name="extra_880" formatted="false">فعال</string>
+    <string name="extra_881" formatted="false">در حال اتصال</string>
+    <string name="extra_882" formatted="false">سنجاق‌شده</string>
+    <string name="extra_883" formatted="false">پلی مطابق جستجوی شما پیدا نشد.</string>
+    <string name="extra_884" formatted="false">در حال اتصال…</string>
+    <string name="extra_885" formatted="false">نمایش بیشتر (%d)</string>
+    <string name="extra_886" formatted="false">افزودن اشتراک یا پل‌های Tor</string>
+    <string name="extra_887" formatted="false">نشانی HTTPS یا خطوط پل</string>
+    <string name="extra_888" formatted="false">به سقف تعداد اشتراک‌ها رسیده‌اید</string>
+    <string name="extra_889" formatted="false">یک نشانی https:// یا خطوط معتبر پل Tor وارد کنید.</string>
+    <string name="extra_890" formatted="false">از کلیپ‌بورد</string>
+    <string name="extra_891" formatted="false">سرورها شناسایی شدند (Base64)</string>
+    <string name="extra_892" formatted="false">گزینه‌های پیشرفته</string>
+    <string name="extra_893" formatted="false">تغییر وضعیت Tor</string>
+    <string name="extra_894" formatted="false">پل‌ها</string>
+    <string name="extra_895" formatted="false">اتصال ماژول Anti-DPI</string>
+    <string name="extra_896" formatted="false">تأخیر Tor</string>
+    <string name="extra_897" formatted="false">فهرست مجاز: فقط فهرست‌های مجاز (موارد شخصی دست‌نخورده)</string>
+    <string name="extra_898" formatted="false">فهرست مسدود: همه اشتراک‌ها فعال (مسدود + مجاز)</string>
+    <string name="extra_899" formatted="false">مسیر مستقیم Tor (بدون پل)</string>
+    <string name="extra_900" formatted="false">"سنجاق‌شده: "</string>
+    <string name="extra_901" formatted="false">انتخاب خودکار · پل‌ها: %d</string>
+    <string name="extra_902" formatted="false">مسیر مستقیم · پیکربندی پل‌ها</string>
+    <string name="extra_903" formatted="false">انتخاب خودکار · سریع‌ترین گره</string>
+    <string name="extra_904" formatted="false">برای تغییر ضربه بزنید</string>
+    <string name="extra_905" formatted="false">حالت Tor</string>
+    <string name="extra_906" formatted="false">مدار جدید Tor</string>
+    <string name="extra_907" formatted="false">پنهان کردن ابزارها</string>
+    <string name="extra_908" formatted="false">ابزارهای اتصال</string>
+    <string name="extra_909" formatted="false">مسدود</string>
+    <string name="extra_910" formatted="false">مجاز</string>
+    <string name="extra_911" formatted="false">قطع شده</string>
+    <string name="extra_912" formatted="false">قطع VPN</string>
+    <string name="extra_913" formatted="false">اتصال VPN</string>
+    <string name="extra_914" formatted="false">در انتظار درخواست‌های شبکه...</string>
+    <string name="extra_915" formatted="false">همه (%d)</string>
+    <string name="extra_916" formatted="false">فعال (%d)</string>
+    <string name="extra_917" formatted="false">تاریخچه (%d)</string>
+    <string name="extra_918" formatted="false">فقط دامنه‌ها: روشن</string>
+    <string name="extra_919" formatted="false">فقط دامنه‌ها (پنهان کردن IP)</string>
+    <string name="extra_920" formatted="false">وضعیت</string>
+    <string name="extra_921" formatted="false">بسته شده</string>
+    <string name="extra_922" formatted="false">پروتکل انتقال</string>
+    <string name="extra_923" formatted="false">برنامه</string>
+    <string name="extra_924" formatted="false">منبع</string>
+    <string name="extra_925" formatted="false">مسیر</string>
+    <string name="extra_926" formatted="false">درخواست‌ها</string>
+    <string name="extra_927" formatted="false">زمان</string>
+    <string name="extra_928" formatted="false">کپی شد: %s</string>
+    <string name="extra_929" formatted="false">کپی آدرس</string>
+    <string name="extra_930" formatted="false">به Direct اضافه شد: %s</string>
+    <string name="extra_931" formatted="false">به Proxy اضافه شد: %s</string>
+    <string name="extra_932" formatted="false">مسدود شد: %s</string>
+    <string name="extra_933" formatted="false">قانون موقت (%s، ۱ ساعت): %s</string>
+    <string name="extra_934" formatted="false">افزودن قانون ناموفق بود</string>
+    <string name="extra_935" formatted="false">Direct ۱ ساعت</string>
+    <string name="extra_936" formatted="false">Proxy ۱ ساعت</string>
+    <string name="extra_937" formatted="false">Block ۱ ساعت</string>
+    <string name="extra_938" formatted="false">%d پل Tor بارگذاری شد (WebTunnel · obfs4 · Vanilla)!</string>
+    <string name="extra_939" formatted="false">دریافت پل‌های Tor ناموفق بود</string>
+    <string name="extra_940" formatted="false">آیا مایل به مشاهده راهنما هستید؟</string>
+    <string name="extra_941" formatted="false">با نحوه اتصال، انتخاب خودکار سریع و مسیریابی برنامه‌ها آشنا شوید. انتخاب خودکار، HTTPS را از طریق سرور بررسی می‌کند و در حالت نظارت، در صورت خطا جایگزین پیدا می‌کند. می‌توانید آن را در صفحه اصلی خاموش کنید.</string>
+    <string name="extra_942" formatted="false">نمایش بده</string>
+    <string name="extra_943" formatted="false">ادامه بدون راهنما</string>
+    <string name="extra_944" formatted="false">راه‌اندازی سریع</string>
+    <string name="extra_945" formatted="false">منطقه و مسیریابی خود را تأیید کنید. راهنمای دقیق رد خواهد شد.</string>
+    <string name="extra_946" formatted="false">حالت هوشمند با عبور مستقیم ترافیک داخلی سرعت را افزایش می‌دهد. ترافیک کامل ۱۰۰٪ داده‌ها را رمزگذاری می‌کند.</string>
+    <string name="extra_947" formatted="false">سرورها و اتصال</string>
+    <string name="extra_948" formatted="false">لینک شناسایی شد و آماده وارد کردن است</string>
+    <string name="extra_949" formatted="false">قالب لینک شناسایی نشد — پیش از ادامه بررسی کنید</string>
+    <string name="extra_950" formatted="false">پل‌های TOP-100 Tor از igareck</string>
+    <string name="extra_951" formatted="false">دور زدن آماده فیلترینگ بدون نیاز به VPS شخصی</string>
+    <string name="extra_952" formatted="false">گره‌های معمولی Tor در مناطق دارای سانسور مسدود هستند. این مجموعه شامل پل‌های تأییدشده WebTunnel (پوشش HTTPS) و obfs4 برای دور زدن بازرسی عمیق بسته (DPI) است.</string>
+    <string name="extra_953" formatted="false">به‌روزرسانی پل‌های TOP-100</string>
+    <string name="extra_954" formatted="false">دانلود پل‌های TOP-100 Tor</string>
+    <string name="extra_955" formatted="false">در حال دریافت و اعتبارسنجی پل‌ها از GitHub…</string>
+    <string name="extra_956" formatted="false">حالت پیش‌فرض: Tor</string>
+    <string name="extra_957" formatted="false">اتصال مستقیم از طریق Tor بلافاصله پس از راه‌اندازی</string>
+    <string name="extra_958" formatted="false">دور زدن برنامه‌های روسی (ضد شناسایی)</string>
+    <string name="extra_959" formatted="false">دور زدن برنامه‌های چینی (CN)</string>
+    <string name="extra_960" formatted="false">دور زدن برنامه‌های ایرانی (IR)</string>
+    <string name="extra_961" formatted="false">Gosuslugi، MAX، Ozon، WB، Yandex، بانک‌ها و غیره</string>
+    <string name="extra_962" formatted="false">WeChat، Alipay، Taobao، JD، Douyin، بانک‌ها و غیره</string>
+    <string name="extra_963" formatted="false">اسنپ، دیجی‌کالا، دیوار، روبیکا، ایتا، بانک‌ها و غیره</string>
+    <string name="extra_964" formatted="false">در حال اسکن برنامه‌های محلی نصب‌شده… لطفاً تا پایان اسکن صبر کنید.</string>
+    <string name="extra_965" formatted="false">%s — موردی در دستگاه شناسایی نشد.</string>
+    <string name="extra_966" formatted="false">%s — یافت شد: %d. این برنامه‌ها مستقیماً در سطح سیستم‌عامل VPN را دور می‌زنند.</string>
+    <string name="extra_967" formatted="false">دور زدن برنامه‌های محلی فعال شد (%d)</string>
+    <string name="extra_968" formatted="false">دور زدن برنامه‌های محلی (%d)</string>
+    <string name="extra_969" formatted="false">برنامه</string>
+    <string name="extra_970" formatted="false">زبان</string>
+    <string name="extra_971" formatted="false">منطقه</string>
+    <string name="extra_972" formatted="false">مسیریابی</string>
+    <string name="extra_973" formatted="false">لینک VPN</string>
+    <string name="extra_974" formatted="false">آماده وارد کردن</string>
+    <string name="extra_975" formatted="false">پشتیبان</string>
+    <string name="extra_976" formatted="false">فایل پشتیبان انتخاب شد</string>
+    <string name="extra_977" formatted="false">%d پل TOP-100</string>
+    <string name="extra_978" formatted="false">حالت راه‌اندازی</string>
+    <string name="extra_979" formatted="false">برنامه‌ها</string>
+    <string name="extra_980" formatted="false">پس از راه‌اندازی، می‌توانید پیکربندی‌ها را از طریق کد QR از گوشی خود منتقل کنید.</string>
+    <string name="extra_981" formatted="false">در حال اسکن…</string>
+    <string name="extra_982" formatted="false">بدون دور زدن %s ادامه می‌دهید؟</string>
+    <string name="extra_983" formatted="false">%d برنامه محلی در این دستگاه یافت شد (بانک‌ها، خدمات دولتی، فروشگاه‌ها و غیره). بدون دور زدن VPN، ممکن است VPN را شناسایی کنند، ورود را مسدود کنند یا بارگذاری نشوند.\n\nاکنون به استثناها اضافه شوند؟</string>
+    <string name="extra_984" formatted="false">افزودن به استثناها (%d)</string>
+    <string name="extra_985" formatted="false">ادامه بدون استثنا</string>
+    <string name="extra_986" formatted="false">پایان و اتصال</string>
+    <string name="extra_987" formatted="false">رد کردن</string>
+    <string name="extra_988" formatted="false">آموزش تعاملی</string>
+    <string name="extra_989" formatted="false">نسخه آزمایشی امن · تنظیمات تغییر نمی‌کنند</string>
+    <string name="extra_990" formatted="false">تمرین</string>
+    <string name="extra_991" formatted="false">حالت دمو</string>
+    <string name="extra_992" formatted="false">آلمان</string>
+    <string name="extra_993" formatted="false">هلند</string>
+    <string name="extra_994" formatted="false">تأخیر</string>
+    <string name="extra_995" formatted="false">سرعت</string>
+    <string name="extra_996" formatted="false">افزودن سرور (+)</string>
+    <string name="extra_997" formatted="false">از لینک (حافظه موقت)</string>
+    <string name="extra_998" formatted="false">اسکن کد QR</string>
+    <string name="extra_999" formatted="false">آلمان (VLESS)</string>
+    <string name="extra_1000" formatted="false">سرور نمونه اضافه شد ✓</string>
+    <string name="extra_1001" formatted="false">۱۰۰ پل تأییدشده آماده است</string>
+    <string name="extra_1002" formatted="false">دور زدن مسدودسازی سخت‌گیرانه DPI در روسیه</string>
+    <string name="extra_1003" formatted="false">وارد کردن سریع TOP-100 (پل‌های igareck)</string>
+    <string name="extra_1004" formatted="false">پل‌های تازه برای روسیه (WebTunnel، obfs4) از مخزن igareck.</string>
+    <string name="extra_1005" formatted="false">در حال دانلود ۱۰۰ پل igareck از GitHub…</string>
+    <string name="extra_1006" formatted="false">پروتکل‌های انتقال پل:</string>
+    <string name="extra_1007" formatted="false">خودکار · ۱۰۰</string>
+    <string name="extra_1008" formatted="false">راز دور زدن سانسور</string>
+    <string name="extra_1009" formatted="false">WebTunnel ترافیک را به‌شکل ترافیک عادی وب HTTPS پنهان می‌کند و obfs4 آن را مبهم می‌سازد. در نتیجه DPI اجازه عبور اتصال را می‌دهد!</string>
+    <string name="extra_1010" formatted="false">استفاده از VPN فقط برای برنامه‌های انتخاب‌شده</string>
+    <string name="extra_1011" formatted="false">مرورگر وب (Chrome / Firefox)</string>
+    <string name="extra_1012" formatted="false">ظاهر و پوسته‌ها</string>
+    <string name="extra_1013" formatted="false">عالی بود! درس کامل شد.</string>
+    <string name="extra_1014" formatted="false">برای رفتن به مرحله بعد، روی «ادامه» بزنید.</string>
+    <string name="extra_1015" formatted="false">روی کنترل مشخص‌شده در صفحه آزمایشی بزنید</string>
+    <string name="extra_1016" formatted="false">دوربین را به سمت کد QR ارائه‌دهنده بگیرید. کلاینت واقعی پیکربندی را فوراً روی دستگاه تجزیه می‌کند.</string>
+    <string name="extra_1017" formatted="false">پیکربندی نمونه</string>
+    <string name="extra_1018" formatted="false">لینک سرور VLESS/Shadowsocks یا لینک اشتراک را کپی کنید، در کادر جای‌گذاری نمایید و روی افزودن بزنید.</string>
+    <string name="extra_1019" formatted="false">افزودن نمونه</string>
+    <string name="extra_1020" formatted="false">انتخاب سریع سرور</string>
+    <string name="extra_1021" formatted="false">آلمان (فرانکفورت)</string>
+    <string name="extra_1022" formatted="false">هلند (آمستردام)</string>
+    <string name="extra_1023" formatted="false">بزنید</string>
+    <string name="extra_1024" formatted="false">Gosuslugi، MAX، Ozon، Wildberries، Yandex، بانک‌ها و غیره</string>
+    <string name="extra_1025" formatted="false">WeChat، Alipay، Taobao، JD، Douyin، Baidu، بانک‌ها و غیره</string>
+    <string name="extra_1026" formatted="false">اسنپ، دیجی‌کالا، دیوار، روبیکا، ایتا، بله، بانک‌ها و غیره</string>
+    <string name="extra_1027" formatted="false">%s — هیچ برنامه محلی منطبقی نصب نشده است.</string>
+    <string name="extra_1028" formatted="false">%s — موارد یافت‌شده در دستگاه: %d. ترافیک آن‌ها در سطح سیستم‌عامل مستقیماً از خارج VPN عبور داده می‌شود.</string>
+    <string name="extra_1029" formatted="false">هر %d برنامه محلی شناسایی‌شده از قبل در فهرست استثناها قرار دارند</string>
+    <string name="extra_1030" formatted="false">تغییر به حالت استثناها</string>
+    <string name="extra_1031" formatted="false">افزودن به استثناها (%d)</string>
+    <string name="extra_1032" formatted="false">اعمال و اتصال مجدد</string>
+    <string name="extra_1033" formatted="false">سهمیه ترافیک تست سرعت به پایان رسید. نمونه‌گیری جدید پس از %s انجام می‌شود. می‌توانید این سقف را در تنظیمات متعادل‌کننده افزایش دهید.</string>
+    <string name="extra_1034" formatted="false">حداکثر ۱۰ گره · حداکثر ۶ نمونه‌گیری Mbps در هر بار تازه‌سازی در محدوده سهمیه ترافیک</string>
+    <string name="extra_1035" formatted="false">سرور تأییدشده اخیری وجود ندارد. روی «تازه‌سازی فهرست» بزنید.</string>
+    <string name="extra_1036" formatted="false">"IP خروجی: "</string>
+    <string name="extra_1037" formatted="false">کشور IP خروجی نامشخص است</string>
+    <string name="extra_1038" formatted="false">سرور شخصی</string>
+    <string name="extra_1039" formatted="false">اشتراک بدون نام</string>
+    <string name="extra_1040" formatted="false">پینگ سالم · بدون اندازه‌گیری Mbps</string>
+    <string name="extra_1041" formatted="false">Mbps اندازه‌گیری نشده</string>
+    <string name="extra_1042" formatted="false">«%s»: خطا (%s در دسترس نیست)</string>
+    <string name="extra_1043" formatted="false">پرش به سرور فعال</string>
+    <string name="extra_1044" formatted="false">انتخاب برای حذف</string>
+    <string name="extra_1045" formatted="false">غیرفعال کردن سرور</string>
+    <string name="extra_1046" formatted="false">فعال کردن سرور</string>
+    <string name="extra_1047" formatted="false">پینگ</string>
+    <string name="extra_1048" formatted="false">حذف از برگزیده‌ها</string>
+    <string name="extra_1049" formatted="false">برگزیده</string>
+    <string name="extra_1050" formatted="false">حذف از علاقه‌مندی‌ها</string>
+    <string name="extra_1051" formatted="false">افزودن به علاقه‌مندی‌ها</string>
+    <string name="extra_1052" formatted="false">پوشه‌های انتخاب‌شده: %d</string>
+    <string name="extra_1053" formatted="false">پاک کردن همه</string>
+    <string name="extra_1054" formatted="false">غیرفعال کردن</string>
+    <string name="extra_1055" formatted="false">فعال کردن</string>
+    <string name="extra_1056" formatted="false">پوشه‌های انتخاب‌شده حذف شوند؟</string>
+    <string name="extra_1057" formatted="false">%d پوشه و سرورهای داخل آن‌ها حذف خواهند شد.</string>
+    <string name="extra_1058" formatted="false">حذف شد: %s</string>
+    <string name="extra_1059" formatted="false">واگرد</string>
+    <string name="extra_1060" formatted="false">انتخاب پوشه‌ها</string>
+    <string name="extra_1061" formatted="false">فقط در دسترس‌ها (%d)</string>
+    <string name="extra_1062" formatted="false">%d گره پیش‌فرض بازیابی شد</string>
+    <string name="extra_1063" formatted="false">سرور حذف شود؟</string>
+    <string name="extra_1064" formatted="false">سرورهای انتخاب‌شده حذف شوند؟</string>
+    <string name="extra_1065" formatted="false">%d سرور شخصی حذف خواهند شد. این کار قابل بازگشت نیست.</string>
+    <string name="extra_1066" formatted="false">سرورهای حذف‌شده: %d</string>
+    <string name="extra_1067" formatted="false">مصرف‌شده: %s · نامحدود</string>
+    <string name="extra_1068" formatted="false">انتخاب‌شده: %d از %d</string>
+    <string name="extra_1069" formatted="false">کانال Telegram به نشانی @splatevpn</string>
+    <string name="extra_1070" formatted="false">اخبار، نسخه‌های جدید، راهنماها و پشتیبانی</string>
+    <string name="extra_1071" formatted="false">سایبرپانک</string>
+    <string name="extra_1072" formatted="false">تور تعاملی</string>
+    <string name="extra_1073" formatted="false">اتصال هنگام باز کردن برنامه</string>
+    <string name="extra_1074" formatted="false">شروع حالت انتخاب‌شده VPN یا Tor هنگام ورود به برنامه</string>
+    <string name="extra_1075" formatted="false">تعداد رشته‌های هم‌زمان بررسی پینگ: %d</string>
+    <string name="extra_1076" formatted="false">تعداد رشته کمتر (۲ تا ۴) از محدودسازی ISP/DPI جلوگیری می‌کند؛ تعداد بیشتر (۸ تا ۱۶) فهرست‌های بزرگ را سریع‌تر بررسی می‌کند.</string>
+    <string name="extra_1077" formatted="false">تک‌جریان (Stream-One)</string>
+    <string name="extra_1078" formatted="false">جریان مجزا (Stream-Up)</string>
+    <string name="extra_1079" formatted="false">بسته‌محور (Packet-Up)</string>
+    <string name="extra_1080" formatted="false">stream-one: یک جریان HTTP واحد برای هر اتصال.</string>
+    <string name="extra_1081" formatted="false">stream-up: جریان‌های جداگانه برای آپلود و دانلود.</string>
+    <string name="extra_1082" formatted="false">packet-up: آپلود بسته‌بندی‌شده برای پروکسی‌ها/CDNهای سخت‌گیرانه.</string>
+    <string name="extra_1083" formatted="false">auto: Xray بهترین حالت انتقال XHTTP را به‌طور خودکار انتخاب می‌کند.</string>
+    <string name="extra_1084" formatted="false">تا زمانی که SOCKS5 AntiDPI (%s:%d) فعال است، به‌طور موقت متوقف شده است. پس از خاموش شدن AntiDPI، تنظیمات شما به‌طور خودکار از سر گرفته می‌شود.</string>
+    <string name="extra_1085" formatted="false">خودکار (اولویت با هات‌اسپات)</string>
+    <string name="extra_1086" formatted="false">%s (اکنون در دسترس نیست)</string>
+    <string name="extra_1087" formatted="false">کپی رمز عبور</string>
+    <string name="extra_1088" formatted="false">پروکسی فعال</string>
+    <string name="extra_1089" formatted="false">"فعال · "</string>
+    <string name="extra_1090" formatted="false">"پس از اتصال VPN · "</string>
+    <string name="extra_1091" formatted="false">نشانی جدید شناسایی شد (%s)؛ پروکسی به‌طور خودکار دوباره متصل می‌شود.</string>
+    <string name="extra_1092" formatted="false">رابط شبکه پیدا شد (%s)، اما پروکسی هنوز متصل نشده است. روی «اعمال» بزنید.</string>
+    <string name="extra_1093" formatted="false">در تنظیمات Wi-Fi آیفون یا دستگاه دیگر (ⓘ)، از IP هم‌شبکه با روتر (Router) و پورت HTTP %d استفاده کنید.</string>
+    <string name="extra_1094" formatted="false">کانال رسمی: اعلان نسخه‌های جدید، راهنماها و بازخورد.</string>
+    <string name="extra_1095" formatted="false">باز کردن @splatevpn در Telegram</string>
+    <string name="extra_1096" formatted="false">حمایت از پروژه</string>
+    <string name="extra_1097" formatted="false">کمک مالی داوطلبانه به توسعه SplateVPN کمک می‌کند. از حمایت شما سپاسگزاریم!</string>
+    <string name="extra_1098" formatted="false">حمایت از طریق DonationAlerts</string>
+    <string name="extra_1099" formatted="false">پشتیبان‌گیری خودکار روزانه (نگهداری ۷ روز گذشته)</string>
+    <string name="extra_1100" formatted="false">%d سرور · %d اشتراک</string>
+    <string name="extra_1101" formatted="false">بازیابی</string>
+    <string name="extra_1102" formatted="false">سرورهای شخصی</string>
+    <string name="extra_1103" formatted="false">اشتراک</string>
+    <string name="extra_1104" formatted="false">سرورها (%d)</string>
+    <string name="extra_1105" formatted="false">افزودن</string>
+    <string name="extra_1106" formatted="false">توقف</string>
+    <string name="extra_1107" formatted="false">جستجوی سرور…</string>
+    <string name="extra_1108" formatted="false">سرور مطابقی یافت نشد</string>
+    <string name="extra_1109" formatted="false">هنوز سروری در دسترس نیست</string>
+    <string name="extra_1110" formatted="false">افزودن سرور یا اشتراک</string>
+    <string name="extra_1111" formatted="false">گره‌ها (%d) · فعال</string>
+    <string name="extra_1112" formatted="false">گره‌ها (%d)</string>
+    <string name="extra_1113" formatted="false">اقدامات</string>
+    <string name="extra_1114" formatted="false">%d سرور حذف خواهند شد.</string>
+    <string name="extra_1115" formatted="false">قوانین: %d. هنگام وارد کردن به‌طور خودکار فعال می‌شوند و در زمان استفاده از سرورهای این اشتراک اعمال می‌گردند. هر زمان بخواهید می‌توانید آن‌ها را خاموش کنید.</string>
+    <string name="extra_1116" formatted="false">قوانین: %d</string>
+    <string name="extra_1117" formatted="false">کلیدهای جهت‌دار برای جابه‌جایی، OK برای انتخاب، بازگشت برای خروج.</string>
+    <string name="extra_1118" formatted="false">گزارش‌ها و عیب‌یابی</string>
+    <string name="extra_1119" formatted="false">بازگشت به فهرست سرورها</string>
+    <string name="extra_1120" formatted="false">در حال تست پینگ…</string>
+    <string name="extra_1121" formatted="false">تست پینگ</string>
+    <string name="extra_1122" formatted="false">هنوز سروری وجود ندارد. سرورها و تنظیمات را از گوشی خود در بخش «انتقال تنظیمات» دریافت کنید یا یک اشتراک اضافه نمایید.</string>
+    <string name="extra_1123" formatted="false">باز کردن تنظیمات انتقال</string>
+    <string name="extra_1124" formatted="false">گوشی و تلویزیون را به یک شبکه Wi-Fi یا اترنت متصل کنید. نیازی به دوربین تلویزیون نیست — کافی است کد QR را روی تلویزیون نمایش دهید و با گوشی اسکن کنید.</string>
+    <string name="extra_1125" formatted="false">آپلود</string>
+    <string name="extra_1126" formatted="false">IP خارجی</string>
+    <string name="extra_1127" formatted="false">حالت رابط کاربری</string>
+    <string name="extra_1128" formatted="false">ساده</string>
+    <string name="extra_1129" formatted="false">حرفه‌ای</string>
+    <string name="extra_1130" formatted="false">رابط کاربری ساده: دکمه اتصال، انتخابگر سرور و حفاظت پایه.</string>
+    <string name="extra_1131" formatted="false">دسترسی کامل: سرورها، قوانین مسیریابی، Tor، متعادل‌کننده، DNS و عیب‌یابی.</string>
+    <string name="extra_1132" formatted="false">باز کردن نسخه در GitHub</string>
+    <string name="extra_1133" formatted="false">اخبار نسخه‌ها در Telegram @splatevpn</string>
+    <string name="extra_1134" formatted="false">دانلود فایل به‌روزرسانی ناقص است.</string>
+    <string name="extra_1135" formatted="false">فایل دانلودشده با فایل نسخه مطابقت ندارد.</string>
+    <string name="extra_1136" formatted="false">Android نتوانست فایل APK به‌روزرسانی را بخواند.</string>
+    <string name="extra_1137" formatted="false">این APK مربوط به برنامه یا نسخه دیگری است.</string>
+    <string name="extra_1138" formatted="false">امضای APK با برنامه نصب‌شده مطابقت ندارد.</string>
+    <string name="extra_1139" formatted="false">DNS، HTTPS و دسترس‌پذیری ChatGPT، Gemini، Claude، Copilot و Perplexity را بررسی می‌کند و بهترین ارائه‌دهنده را بر اساس نتایج کلی انتخاب می‌نماید.</string>
+    <string name="extra_1140" formatted="false">در حال تأیید بهترین گزینه</string>
+    <string name="extra_1141" formatted="false">بررسی خودکار در این مسیر SmartDNS فعالی پیدا نکرد. «SmartDNS از طریق VPN»، Anti-DPI را امتحان کنید یا ارائه‌دهنده را به‌صورت دستی انتخاب نمایید. جزئیات در زیر آمده است.</string>
+    <string name="extra_1142" formatted="false">%s اعمال شد · در دسترس: %d/%d</string>
+    <string name="extra_1143" formatted="false">تنظیمات اصلی</string>
+    <string name="extra_1144" formatted="false">شبکه و مسیریابی</string>
+    <string name="extra_1145" formatted="false">ابزارها و داده‌ها</string>
+    <string name="extra_1146" formatted="false">سیستم</string>
+    <string name="extra_1147" formatted="false">اتصال خودکار، اشتراک‌ها و مجوزها</string>
+    <string name="extra_1148" formatted="false">انتخاب برنامه‌های متصل به VPN</string>
+    <string name="extra_1149" formatted="false">اعلان‌ها</string>
+    <string name="extra_1150" formatted="false">موارد قابل نمایش هنگام اتصال</string>
+    <string name="extra_1151" formatted="false">حریم خصوصی</string>
+    <string name="extra_1152" formatted="false">قفل و تغییر ظاهر برنامه</string>
+    <string name="extra_1153" formatted="false">توزیع بار</string>
+    <string name="extra_1154" formatted="false">انتخاب سرور و اتصال پشتیبان</string>
+    <string name="extra_1155" formatted="false">پوسته، پس‌زمینه، جلوه‌ها و زبان</string>
+    <string name="extra_1156" formatted="false">قطع اضطراری، IPv6، ردیاب‌ها و فیلتر تبلیغات</string>
+    <string name="extra_1157" formatted="false">مسیریابی، DNS عمومی، حالت پینگ و تعداد درخواست‌های هم‌زمان</string>
+    <string name="extra_1158" formatted="false">قوانین و مسیریابی</string>
+    <string name="extra_1159" formatted="false">خروجی‌های متعدد، WARP-out، منطق و/یا، دامنه، IP و نمایه‌ها</string>
+    <string name="extra_1160" formatted="false">تور و پل‌ها</string>
+    <string name="extra_1161" formatted="false">پل‌ها، اشتراک‌های GitHub و انتخاب گره</string>
+    <string name="extra_1162" formatted="false">پراکسی و اشتراک VPN</string>
+    <string name="extra_1163" formatted="false">TGWS، MTProto، AntiDPI، VPN + Tor، PAC و شبکه محلی</string>
+    <string name="extra_1164" formatted="false">ورود از پیوند ابری، خروجی گرفتن و بازیابی</string>
+    <string name="extra_1165" formatted="false">انتقال و همگام‌سازی</string>
+    <string name="extra_1166" formatted="false">پشتیبان ابری، Android TV، کد QR وای‌فای و WebDAV</string>
+    <string name="extra_1167" formatted="false">گزارش رویدادها، خطاها و بررسی شبکه</string>
+    <string name="extra_1168" formatted="false">XHTTP، FakeDNS/FakeIP، QUIC، تنظیمات قطعه‌بندی و Mux</string>
+    <string name="extra_1169" formatted="false">نسخه هسته، کانال تلگرام و به‌روزرسانی‌ها</string>
+    <string name="extra_1170" formatted="false">مشکلات اتصال</string>
+    <string name="extra_1171" formatted="false">پشتیبان‌گیری و انتقال</string>
+    <string name="extra_1172" formatted="false">محافظت</string>
+    <string name="extra_1173" formatted="false">هنگام باز کردن برنامه و راه‌اندازی مجدد دستگاه</string>
+    <string name="extra_1174" formatted="false">اتصال پس از راه‌اندازی مجدد</string>
+    <string name="extra_1175" formatted="false">زمان اتصال و نحوه انتخاب سرور</string>
+    <string name="extra_1176" formatted="false">انتخاب دستی سرور</string>
+    <string name="extra_1177" formatted="false">انتخاب خودکار و آماده‌به‌کار</string>
+    <string name="extra_1178" formatted="false">انتخاب خودکار سرور</string>
+    <string name="extra_1179" formatted="false">مسدودسازی تبلیغات فعال است</string>
+    <string name="extra_1180" formatted="false">مسدودسازی تبلیغات غیرفعال است</string>
+    <string name="extra_1181" formatted="false">اشتراک VPN فعال است</string>
+    <string name="extra_1182" formatted="false">ذخیره تنظیمات یا انتقال به دستگاه دیگر</string>
+    <string name="extra_1183" formatted="false">بررسی اتصال و یافتن مشکل</string>
+    <string name="extra_1184" formatted="false">اتصال هنگام باز کردن برنامه و پس از راه‌اندازی مجدد مستقل هستند. برای اتصال دستی هر دو را خاموش کنید.</string>
+    <string name="extra_1185" formatted="false">آماده‌به‌کار بودن سرور جایگزین می‌تواند تعویض سرور را سریع‌تر کند. بررسی سرورهای پشتیبان اینترنت و باتری مصرف می‌کند.</string>
+    <string name="extra_1186" formatted="false">اگر فیلتر باعث اختلال در سایتی شد، آن را به استثناها اضافه کنید. با فعال کردن مسدودسازی اتصال بدون VPN در اندروید، هنگام قطع VPN دسترسی به اینترنت متوقف می‌شود.</string>
+    <string name="extra_1187" formatted="false">DNS نشانی سایت را پیدا می‌کند. اگر پس از تغییر، سایت‌ها باز نشدند، DNS قبلی را برگردانید. پینگ زمان پاسخ سرور است.</string>
+    <string name="extra_1188" formatted="false">MTU اندازه بسته را محدود می‌کند. Mux چند جریان را در یک اتصال ادغام می‌کند. هر بار یک گزینه را تغییر دهید و اتصال را بررسی کنید. برخی تغییرات به اتصال مجدد نیاز دارند.</string>
+    <string name="extra_1189" formatted="false">قوانین مشخص می‌کنند کدام سایت‌ها از VPN استفاده کنند. با چند خروجی می‌توانید برای سایت‌های مختلف سرورهای جداگانه تعیین کنید.</string>
+    <string name="extra_1190" formatted="false">اگر فقط یک برنامه مشکل دارد بخش برنامه‌ها را بررسی کنید. اگر همه سایت‌ها مشکل دارند، شبکه را بررسی و سرور دیگری امتحان کنید. برای قطع مکرر محدودیت باتری SplateVPN را بررسی کنید.</string>
+    <string name="extra_1191" formatted="false">پیش از تغییر ظاهر، روش ورود به برنامه را به خاطر بسپارید. رمز را در جای امن نگه دارید.</string>
+    <string name="extra_1192" formatted="false">نسخه پشتیبان ممکن است حاوی کلیدهای دسترسی به سرور باشد. آن را در جای امن نگه دارید و پیش از بازیابی، ادغام یا جایگزینی داده‌ها را بررسی کنید.</string>
+    <string name="extra_1193" formatted="false">اگر اتصال مستقیم به تور ممکن نیست از پل استفاده کنید. پل‌ها را فقط از منابع مطمئن بگیرید.</string>
+    <string name="extra_1194" formatted="false">با اشتراک، دستگاه‌های دیگر می‌توانند از اتصال شما استفاده کنند. فقط در شبکه مطمئن استفاده کنید و محافظت با رمز را بررسی کنید.</string>
+    <string name="extra_1195" formatted="false">این گزینه‌ها برای سرویس‌های انتخابی هستند. DNS عمومی در بخش شبکه و DNS است.</string>
+    <string name="extra_1196" formatted="false">اندروید نیز اعلان‌ها را کنترل می‌کند. اگر هشداری دریافت نمی‌کنید مجوزهای برنامه را بررسی کنید.</string>
+    <string name="extra_1197" formatted="false">اگر رابط کند است، محوشدگی و پویانمایی را خاموش کنید. پوسته حفظ می‌شود.</string>
+    <string name="extra_1198" formatted="false">از کجا شروع کنیم</string>
+    <string name="extra_1199" formatted="false">روش کار</string>
+    <string name="extra_1200" formatted="false">هنگام باز کردن برنامه VPN یا تور انتخاب‌شده را راه‌اندازی کنید.</string>
+    <string name="extra_1201" formatted="false">انتخاب خودکار سرور</string>
+    <string name="extra_1202" formatted="false">برنامه سرور مناسب را از فهرست انتخاب می‌کند.</string>
+    <string name="extra_1203" formatted="false">مسدود کردن تبلیغات</string>
+    <string name="extra_1204" formatted="false">بخشی از تبلیغات برنامه‌ها و سایت‌ها را مسدود می‌کند.</string>
+    <string name="extra_1205" formatted="false">کلیدهای تغییریافته</string>
+    <string name="extra_1206" formatted="false">بازگرداندن مقادیر قبلی</string>
+    <string name="extra_1207" formatted="false">تغییرات این نشست</string>
+    <string name="extra_1208" formatted="false">خاموش کردن</string>
+    <string name="extra_1209" formatted="false">تنظیمات روزمره. با تغییر حالت، تنظیمات شما حفظ می‌شوند.</string>
+    <string name="extra_1210" formatted="false">همه تنظیمات، شامل مسیریابی، DNS و تور.</string>
+    <string name="extra_1211" formatted="false">این بخش به حالت حرفه‌ای نیاز دارد. تنظیمات شما حفظ می‌شود.</string>
+    <string name="extra_1212" formatted="false">باز کردن در حالت حرفه‌ای</string>
+    <string name="extra_1213" formatted="false">نمایش کمتر</string>
+    <string name="extra_1214" formatted="false">گزینه‌های بیشتر</string>
+    <string name="extra_1215" formatted="false">موارد دلخواه</string>
+    <string name="extra_1216" formatted="false">اتصال پس از راه‌اندازی مجدد</string>
+    <string name="extra_1217" formatted="false">برنامه هنگام روشن شدن دستگاه برای اتصال تلاش می‌کند.</string>
+    <string name="extra_1218" formatted="false">مسدود کردن اتصال‌های IPv6</string>
+    <string name="extra_1219" formatted="false">سایت‌هایی که فقط IPv6 دارند ممکن است باز نشوند.</string>
+    <string name="extra_1220" formatted="false">انتقال به تلفن یا Android TV</string>
+    <string name="extra_1221" formatted="false">فعال در حالت حرفه‌ای</string>
 </resources>

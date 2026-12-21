@@ -25,6 +25,34 @@ class VpnStatusRecoveryTest {
         manager.setState(VpnState.DISCONNECTED)
         assertNull(manager.errorMessage.value)
         assertEquals(0L, manager.sessionRxBytes.value)
+        assertEquals(-1L, manager.tunnelRttMsValue)
+        assertEquals(-1L, manager.rttMs.value)
+    }
+
+    @Test fun torAndVpnLatencyStaySeparateAndHandoverRejectsOldTorSamples() {
+        val manager = manager()
+        manager.setTorTrafficActive(true)
+        manager.setState(VpnState.CONNECTED)
+        val oldSession = manager.sessionToken
+        manager.updateRttIfCurrent(oldSession, 35)
+        assertEquals(-1L, manager.connectionRttMs)
+        assertTrue(manager.updateTorRttIfCurrent(oldSession, 480))
+        assertEquals(480L, manager.torRttMs.value)
+        assertEquals(480L, manager.connectionRttMs)
+
+        manager.invalidateNetworkChecks()
+        assertFalse(manager.updateTorRttIfCurrent(oldSession, 900))
+        assertEquals(-1L, manager.connectionRttMs)
+        assertTrue(manager.updateTorRttIfCurrent(manager.sessionToken, 350))
+        assertEquals(350L, manager.connectionRttMs)
+
+        manager.setState(VpnState.RECONNECTING)
+        assertEquals(-1L, manager.torRttMs.value)
+        manager.setState(VpnState.DISCONNECTED)
+        manager.setState(VpnState.CONNECTED)
+        manager.updateRttIfCurrent(manager.sessionToken, 42)
+        assertFalse(manager.updateTorRttIfCurrent(manager.sessionToken, 350))
+        assertEquals(42L, manager.connectionRttMs)
     }
 
     @Test fun lateIpResponseCannotRestoreDetailsAfterDisconnect() = runBlocking {

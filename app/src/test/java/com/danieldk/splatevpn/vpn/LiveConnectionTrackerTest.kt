@@ -102,4 +102,29 @@ class LiveConnectionTrackerTest {
         assertFalse(ipv6.isDomain)
         assertEquals(443, ipv6.port)
     }
+
+    @Test
+    fun dnsAnswerMapsTunIpConnectionToDomainAndKeepsExactAppAttribution() {
+        assertTrue(tracker.recordLine("2026/12/02 10:52:00 [Info] app/dns: got answer: browserleaks.com. type A -> [104.22.44.75 104.22.45.75]"))
+        tracker.recordFlowApp("104.22.44.75", 443, "com.brave.browser_nightly", "Brave - Nightly")
+        assertTrue(tracker.recordLine("127.0.0.1:54321 accepted tcp:104.22.44.75:443 [socks-in -> proxy]"))
+        publish()
+        val conn = tracker.connections.value.single()
+        assertEquals("browserleaks.com", conn.destination)
+        assertTrue(conn.isDomain)
+        assertEquals("Brave - Nightly", conn.appName)
+        assertEquals("com.brave.browser_nightly", conn.appPackage)
+    }
+
+    @Test
+    fun internalProbeDomainIsAttributedToSplateVpnInsteadOfOtherPort443App() {
+        tracker.recordFlowApp("104.22.44.75", 443, "com.brave.browser_nightly", "Brave - Nightly")
+        assertTrue(tracker.recordLine("127.0.0.1:54322 accepted tcp:cp.cloudflare.com:443 [socks-in -> proxy]"))
+        publish()
+        val conn = tracker.connections.value.single()
+        assertEquals("cp.cloudflare.com", conn.destination)
+        assertTrue(conn.isDomain)
+        assertEquals("Splate VPN", conn.appName)
+        assertEquals("com.danieldk.splatevpn", conn.appPackage)
+    }
 }

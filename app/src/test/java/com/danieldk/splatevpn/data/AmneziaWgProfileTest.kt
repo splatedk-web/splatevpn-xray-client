@@ -53,6 +53,9 @@ PersistentKeepalive = 25
         assertEquals(p, LinkParser.parse(LinkParser.toShareLink(n))?.amneziaWg)
         assertFalse(n.toString().contains(key))
         assertTrue(n.usesUdpTransport)
+        val second = n.copy(amneziaWg = p.copy(mtu = if (p.mtu == 1350) 1400 else 1350))
+        assertNotEquals(ServerCleanupEngine.canonicalEndpointKey(n), ServerCleanupEngine.canonicalEndpointKey(second))
+        assertFalse(ServerCleanupEngine.canonicalEndpointKey(n).contains(key))
         assertEquals("::1" to 51820, AmneziaWg.endpoint(p.endpoint))
     }
     @Test fun rejectUnsupportedOrDangerousConfigWithoutDroppingParameters() {
@@ -104,5 +107,145 @@ PersistentKeepalive = 25
         val uapi = AmneziaWg.uapi(node.amneziaWg!!, "[::1]:51820")
         assertTrue(uapi.contains("s4=8\n")); assertTrue(uapi.contains("h1=100001-100010\n")); assertTrue(uapi.contains("i1=<b 0x1234>\n"))
         assertFalse(uapi.contains(key))
+    }
+
+    private fun qCompressVpnLink(json: String, withQtHeader: Boolean = true): String {
+        val raw = json.toByteArray(Charsets.UTF_8)
+        val deflater = java.util.zip.Deflater()
+        val compressed = try {
+            deflater.setInput(raw)
+            deflater.finish()
+            val out = java.io.ByteArrayOutputStream()
+            if (withQtHeader) {
+                out.write((raw.size ushr 24) and 0xFF)
+                out.write((raw.size ushr 16) and 0xFF)
+                out.write((raw.size ushr 8) and 0xFF)
+                out.write(raw.size and 0xFF)
+            }
+            val buf = ByteArray(4096)
+            while (!deflater.finished()) {
+                val n = deflater.deflate(buf)
+                if (n > 0) out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        } finally {
+            deflater.end()
+        }
+        return "vpn://" + Base64.getUrlEncoder().withoutPadding().encodeToString(compressed)
+    }
+
+    @Test fun selfHostedAmneziaQCompressVpnLinkParsesContainerAndName() {
+        val innerLastConfig = com.google.gson.JsonObject().apply {
+            addProperty("config", conf)
+            addProperty("hostName", "::1")
+            addProperty("port", 51820)
+        }.toString()
+        val payload = com.google.gson.JsonObject().apply {
+            addProperty("defaultContainer", "amnezia-awg")
+            addProperty("description", "Self-Hosted AWG")
+            add("containers", com.google.gson.JsonArray().apply {
+                add(com.google.gson.JsonObject().apply {
+                    addProperty("container", "amnezia-awg")
+                    add("awg", com.google.gson.JsonObject().apply {
+                        addProperty("last_config", innerLastConfig)
+                    })
+                })
+            })
+        }.toString()
+
+        val expected = AmneziaWg.parse(conf)
+        val qtLink = qCompressVpnLink(payload, withQtHeader = true)
+        val node = LinkParser.parseBatch(qtLink).single()
+        assertEquals(expected, node.amneziaWg)
+        assertEquals("Self-Hosted AWG", node.name)
+        assertEquals("CustomTag", LinkParser.parse("$qtLink#CustomTag")?.name)
+
+        val rawZlibLink = qCompressVpnLink(payload, withQtHeader = false)
+        assertEquals(expected, LinkParser.parse(rawZlibLink)?.amneziaWg)
+    }
+
+    @Test fun amneziaPremiumApiKeyThrowsSpecificUnsupportedError() {
+        val apiPayload = """{
+            "name": "Amnezia Premium",
+            "config_version": 2,
+            "api_config": { "service_type": "amnezia-premium", "service_protocol": "awg", "user_country_code": "ru" },
+            "auth_data": { "api_key": "test-synthetic-api-key" }
+        }"""
+        val link = qCompressVpnLink(apiPayload, withQtHeader = true)
+        assertTrue(AmneziaWg.looksLike(link))
+        assertTrue(runCatching { AmneziaWg.parse(link) }.exceptionOrNull() is AmneziaApiKeyUnsupportedException)
+        assertTrue(runCatching { AmneziaWg.checkNotUnsupportedApiKey(link) }.exceptionOrNull() is AmneziaApiKeyUnsupportedException)
+        assertTrue(LinkParser.parseBatch(link).isEmpty())
+    }
+
+    @Test fun oversizedZlibVpnPayloadIsRejectedSafely() {
+        val huge = "A".repeat(300 * 1024)
+        val link = qCompressVpnLink(huge, withQtHeader = true)
+        assertTrue(runCatching { AmneziaWg.parse(link) }.isFailure)
+        assertNull(LinkParser.parse(link))
+    }
+
+    @Test fun awg3ConfWithLeadingCommentsAndKeepaliveRangeParsesAndGeneratesUapi() {
+        val awg3Conf = """
+            # Generated on: 2026-12-09 08:17:29
+            # VPN Key: vpn://synthetic-placeholder
+            # Keenetic: interface Wireguard0 wireguard asc 5 10 80 566 911 1 2 3 4
+
+            [Interface]
+            Address = 100.112.222.204/32
+            DNS = 100.64.0.1, 8.8.4.4
+            PrivateKey = $key
+            Jc = 5
+            Jmin = 10
+            Jmax = 80
+            S1 = 566
+            S2 = 911
+            S3 = 421
+            S4 = 12
+            H1 = 1
+            H2 = 2
+            H3 = 3
+            H4 = 4
+            HeaderProtectionKey = $key
+            RekeyAfterTime = 100-120
+            RekeyTimeout = 3-8
+            RejectAfterTime = 150-180
+            KeepaliveTimeout = 7-13
+            MaxHandshakeAttempts = 15-20
+            ContentPaddingAddition = 10-100
+            I1 = <b 0x000300082112a442><r 12><b 0x0019000411000000>
+            [Peer]
+            PublicKey = $key
+            PresharedKey = $key
+            AllowedIPs = 0.0.0.0/0, ::/0
+            Endpoint = 192.0.2.1:9612
+            PersistentKeepalive = 25-35
+        """.trimIndent()
+
+        assertTrue(AmneziaWg.looksLike(awg3Conf))
+        val profile = AmneziaWg.parse(awg3Conf)
+        assertEquals(25, profile.keepalive)
+        assertEquals("25-35", profile.keepaliveRange)
+        assertEquals(profile, profile.validated())
+        assertEquals(profile, AmneziaWg.parse(AmneziaWg.share(profile)))
+
+        val node = LinkParser.parseBatch(awg3Conf).single()
+        assertEquals(profile, node.amneziaWg)
+
+        val uapi = AmneziaWg.uapi(profile, "192.0.2.1:9612")
+        assertTrue(uapi.contains("persistent_keepalive_interval=25-35\n"))
+        assertTrue(uapi.contains("header_protection_key="))
+        assertTrue(uapi.contains("max_handshake_attempts=15-20\n"))
+        assertTrue(uapi.contains("content_padding_addition=10-100\n"))
+
+        val equalRange = AmneziaWg.parse(awg3Conf.replace("PersistentKeepalive = 25-35", "PersistentKeepalive = 25-25"))
+        assertEquals(25, equalRange.keepalive)
+        assertNull(equalRange.keepaliveRange)
+
+        for (badKeepalive in listOf("35-25", "abc", "65536", "10-70000", "25-")) {
+            assertTrue(runCatching {
+                AmneziaWg.parse(awg3Conf.replace("PersistentKeepalive = 25-35", "PersistentKeepalive = $badKeepalive"))
+            }.isFailure)
+        }
     }
 }

@@ -4,8 +4,8 @@ import java.util.Locale
 
 data class AiDnsChoice(val providerKey: String, val tlsFragment: Boolean)
 
-internal fun aiDnsCandidates(viaVpn: Boolean): List<AiDnsChoice> = SmartDnsProviders.all.flatMap {
-    if (viaVpn) listOf(AiDnsChoice(it.key, false)) else listOf(AiDnsChoice(it.key, false), AiDnsChoice(it.key, true))
+internal fun aiDnsCandidates(viaVpn: Boolean, skipFragment: Boolean = viaVpn): List<AiDnsChoice> = SmartDnsProviders.all.flatMap {
+    if (viaVpn || skipFragment) listOf(AiDnsChoice(it.key, false)) else listOf(AiDnsChoice(it.key, false), AiDnsChoice(it.key, true))
 }
 enum class AiDnsOutcome { ACCESSIBLE, LIMITED, GEO_BLOCKED, FAILED }
 enum class AiDnsDetail { DNS_HTTP, DNS_CONNECTION, DNS_TIMEOUT, DNS_INVALID, DNS_CONTENT, CONNECTION, CONNECTION_TIMEOUT, TLS_FAILURE, HTTP_REPLY, JS_LOADED, JS_LIMITED, JS_GEO, JS_TIMEOUT, JS_UNAVAILABLE, JS_FAILED }
@@ -57,12 +57,14 @@ internal fun classifyAiDnsServiceResponse(service: String, code: Int, body: Stri
     val visible = normalizeAiPageText(body.replace(Regex("<script\\b[^>]*>.*?</script>|<style\\b[^>]*>.*?</style>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " "))
     val brands = when (service) {
-        "Gemini" -> listOf("gemini", "джемини")
-        "ChatGPT" -> listOf("chatgpt", "chat gpt")
-        "Claude" -> listOf("claude", "клод")
+        "Gemini" -> listOf("gemini", "джемини", "google ai")
+        "ChatGPT" -> listOf("chatgpt", "chat gpt", "openai")
+        "Claude" -> listOf("claude", "anthropic", "клод")
+        "Copilot" -> listOf("copilot", "microsoft")
+        "Perplexity" -> listOf("perplexity")
         else -> emptyList()
     }
-    return if (brands.any { it in visible }) AiDnsOutcome.ACCESSIBLE else AiDnsOutcome.LIMITED
+    return if (brands.isEmpty() || brands.any { it in visible }) AiDnsOutcome.ACCESSIBLE else AiDnsOutcome.LIMITED
 }
 
 internal fun normalizeAiPageText(value: String): String = value.replace(Regex("<[^>]+>"), " ")
@@ -88,8 +90,11 @@ internal fun classifyAiDnsRendered(text: String, location: String): AiDnsOutcome
 }
 
 internal val aiDnsRanking = compareByDescending<AiDnsCandidateResult> { it.accessible }
-    .thenBy { it.geoBlocked }.thenByDescending { it.limited }
-    .thenBy { it.choice.tlsFragment }.thenBy { it.medianMs }
+    .thenBy { it.geoBlocked }
+    .thenByDescending { it.limited }
+    .thenBy { it.targets.count { t -> t.outcome == AiDnsOutcome.FAILED } }
+    .thenBy { it.choice.tlsFragment }
+    .thenBy { it.medianMs }
 
 /** A redirect/challenge needs a browser check; it is not evidence that DNS failed. */
 internal fun AiDnsTargetResult.canVerifyInBrowser() = outcome == AiDnsOutcome.ACCESSIBLE ||
@@ -99,17 +104,24 @@ internal fun AiDnsTargetResult.isTransientFailure() = outcome == AiDnsOutcome.FA
     AiDnsDetail.DNS_CONNECTION, AiDnsDetail.DNS_TIMEOUT, AiDnsDetail.CONNECTION,
     AiDnsDetail.CONNECTION_TIMEOUT, AiDnsDetail.TLS_FAILURE, AiDnsDetail.JS_TIMEOUT, AiDnsDetail.JS_FAILED)
 
-/** Never apply a fast challenge page or an unconfirmed one-off success. */
+/**
+ * Selects and confirms the best overall AI SmartDNS candidate.
+ * When [requiredService] is null, ranks by total accessible AI services, fewest geo-blocks,
+ * and lowest latency. When [allowLimitedFallback] is true and no candidate achieves direct
+ * ACCESSIBLE (e.g. Cloudflare/sign-in gates on all targets), falls back to the best reachable
+ * non-geoblocked candidate whose DNS + HTTPS replies are confirmed.
+ */
 internal suspend fun confirmBestAiDns(
     results: List<AiDnsCandidateResult>,
     requiredService: String? = null,
+    allowLimitedFallback: Boolean = false,
     verify: suspend (AiDnsChoice) -> AiDnsCandidateResult
 ): AiDnsCandidateResult? {
-    val eligible = results.filter { candidate ->
+    val primaryEligible = results.filter { candidate ->
         if (requiredService == null) candidate.accessible > 0
         else candidate.targets.any { it.service == requiredService && it.canVerifyInBrowser() }
     }
-    for (candidate in eligible.sortedWith(aiDnsRanking)) {
+    for (candidate in primaryEligible.sortedWith(aiDnsRanking)) {
         var confirmed = verify(candidate.choice)
         // A one-off transport/browser failure must not discard a working finalist.
         // Never retry an explicit geo block, challenge, invalid DNS or unsupported WebView.
@@ -120,9 +132,39 @@ internal suspend fun confirmBestAiDns(
         val requiredConfirmed = requiredService == null || confirmed.targets.any {
             it.service == requiredService && it.outcome == AiDnsOutcome.ACCESSIBLE
         }
-        if (requiredConfirmed && confirmed.choice == candidate.choice && candidate.targets.filter { it.outcome == AiDnsOutcome.ACCESSIBLE }.all { initial ->
+        val initialAccessible = candidate.targets.filter { it.outcome == AiDnsOutcome.ACCESSIBLE }
+        val keptAccessible = if (requiredService != null || initialAccessible.size <= 1) {
+            initialAccessible.all { initial ->
                 confirmed.targets.any { it.service == initial.service && it.outcome == AiDnsOutcome.ACCESSIBLE }
-            } && confirmed.geoBlocked <= candidate.geoBlocked) return confirmed
+            }
+        } else {
+            // For multi-service best-overall selection, confirm that the majority of accessible services stay accessible
+            // (so a transient Cloudflare challenge on 1 of 4 services does not discard a great provider).
+            val keptCount = initialAccessible.count { initial ->
+                confirmed.targets.any { it.service == initial.service && it.outcome == AiDnsOutcome.ACCESSIBLE }
+            }
+            keptCount > 0 && keptCount >= initialAccessible.size - 1 &&
+                initialAccessible.all { initial ->
+                    confirmed.targets.any { it.service == initial.service && it.outcome in setOf(AiDnsOutcome.ACCESSIBLE, AiDnsOutcome.LIMITED) }
+                }
+        }
+        if (requiredConfirmed && confirmed.choice == candidate.choice && keptAccessible && confirmed.geoBlocked <= candidate.geoBlocked) {
+            return confirmed
+        }
+    }
+    if (requiredService == null && allowLimitedFallback) {
+        val limitedEligible = results.filter { candidate ->
+            candidate.accessible == 0 && candidate.geoBlocked == 0 &&
+                candidate.targets.any { it.outcome == AiDnsOutcome.LIMITED && it.detail == AiDnsDetail.HTTP_REPLY }
+        }
+        for (candidate in limitedEligible.sortedWith(aiDnsRanking).take(3)) {
+            val confirmed = verify(candidate.choice)
+            if (confirmed.choice == candidate.choice && confirmed.geoBlocked == 0 &&
+                (confirmed.accessible > 0 || confirmed.limited > 0)
+            ) {
+                return confirmed
+            }
+        }
     }
     return null
 }

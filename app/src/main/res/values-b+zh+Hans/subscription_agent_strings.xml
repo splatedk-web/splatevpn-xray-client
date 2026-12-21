@@ -2,4 +2,8 @@
     <string name="subscription_agent_title">订阅客户端：%1$s</string>
     <string name="subscription_agent_auto">自动</string>
     <string name="subscription_agent_hint">更改发送给此订阅提供方的 User-Agent。HWID 单独控制。</string>
+    <string name="subscription_agent_auto_resolved">自动选择（上次）：%1$s</string>
+    <string name="subscription_agent_auto_default">默认（自动）：%1$s</string>
+    <string name="subscription_agent_auto_default_fallback">默认（自动）：%1$s（备选：%2$s）</string>
+    <string name="subscription_agent_header_preview">User-Agent：%1$s</string>
 </resources>

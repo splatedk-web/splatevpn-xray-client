@@ -82,4 +82,22 @@ class TorRoutingPolicyTest {
             uuid = "00000000-0000-0000-0000-000000000001", security = "tls")
         assertThrows(IllegalArgumentException::class.java) { apply(generator.generateConfig(vless)) }
     }
+
+    @Test fun routesDnsToTorDnsPortAndSupportsIpv6WhenEnabled() {
+        val json = TorRoutingPolicy.apply(
+            generator.generateConfig(tor),
+            torDnsPort = 5353,
+            allowIpv6 = true
+        )
+        val config = JsonParser.parseString(json).asJsonObject
+        val dns = config.getAsJsonObject("dns")
+        val servers = dns.getAsJsonArray("servers")
+        assertEquals("fakedns", servers[0].asString)
+        val torDns = servers[1].asJsonObject
+        assertEquals("127.0.0.1", torDns["address"].asString)
+        assertEquals(5353, torDns["port"].asInt)
+        assertEquals("UseIP", dns["queryStrategy"].asString)
+        val fakePools = config.getAsJsonArray("fakedns").map { it.asJsonObject["ipPool"].asString }
+        assertEquals(listOf("198.18.0.0/15", "fc00::/18"), fakePools)
+    }
 }

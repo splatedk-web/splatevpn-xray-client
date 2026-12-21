@@ -15,7 +15,11 @@ class AiDnsResolverRoutingTest {
         val probe = JsonParser.parseString(generator.generateAiDnsProbeConfig("dns_ai", true, 25001)).asJsonObject
         assertEquals("provider-probe", route(probe, "dns.dns-ai.ru"))
         val outbound = probe.getAsJsonArray("outbounds").first { it.asJsonObject["tag"].asString == "provider-probe" }.asJsonObject
-        assertEquals("tlshello", outbound.getAsJsonObject("settings").getAsJsonObject("fragment")["packets"].asString)
+        val fragmentMask = outbound.getAsJsonObject("streamSettings")
+            .getAsJsonObject("finalmask")
+            .getAsJsonArray("tcp")[0].asJsonObject
+        assertEquals("fragment", fragmentMask["type"].asString)
+        assertEquals("tlshello", fragmentMask.getAsJsonObject("settings")["packets"].asString)
         val main = JsonParser.parseString(generator.generateConfig(node, bypassAi = true, aiRoutingMode = "dns_ai", aiDnsProvider = "dns_ai", aiTlsFragment = true)).asJsonObject
         assertEquals("ai-direct", route(main, "dns.dns-ai.ru"))
     }

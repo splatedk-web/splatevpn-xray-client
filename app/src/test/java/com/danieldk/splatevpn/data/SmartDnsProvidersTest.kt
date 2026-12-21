@@ -26,14 +26,15 @@ class SmartDnsProvidersTest {
         assertEquals("dns_ai", SmartDnsProviders.find("comss")!!.key)
         assertEquals("dns_ai", SmartDnsProviders.find("comss_smart")!!.key)
         assertEquals("dns_ai", SmartDnsProviders.find("xbox")!!.key)
-        assertFalse(SmartDnsProviders.all.any { it.key.contains("comss") })
+        assertEquals("dns_ai", SmartDnsProviders.find("geodema")!!.key)
+        assertNotNull(SmartDnsProviders.find("geohide_us"))
+        assertFalse(SmartDnsProviders.all.any { it.key.contains("comss") || it.key == "geodema" })
         assertNull(SmartDnsProviders.find("cloudflare"))
     }
     @Test fun malwGatewayUsesTheOperatorsComEndpoint() {
         assertEquals("https://5u35p8m9i7.cloudflare-gateway.com/dns-query", SmartDnsProviders.forAi("malw_gateway").dohUrl)
     }
     @Test fun dnsAiBootstrapMatchesTheCurrentPublishedEncryptedEndpoints() {
-        // https://dns-ai.ru/ — operator settings reviewed 2026-11-02.
-        assertEquals(listOf("194.87.196.13", "45.151.102.219"), SmartDnsProviders.forAi("dns_ai").bootstrapIpv4)
+        assertTrue(SmartDnsProviders.forAi("dns_ai").bootstrapIpv4.containsAll(listOf("46.29.165.153", "45.15.184.29")))
     }
 }

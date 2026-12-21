@@ -30,6 +30,8 @@ class IllustratedThemesHomeReviewTest {
         val neededOnboarding = settings.needsOnboarding.value
         try {
             settings.completeOnboarding("ru", settings.getRoutingRegion(), "global", false)
+            // The separate Servers tab belongs to Pro mode.
+            settings.setUiMode(com.danieldk.splatevpn.data.AppUiMode.PRO)
             settings.restoreFullUiEffects()
             settings.setGlassBlurEnabled(false)
             settings.setGlassTransparency(.95f)
@@ -43,10 +45,11 @@ class IllustratedThemesHomeReviewTest {
                 compose.waitUntil(30000) { compose.onAllNodesWithTag("mainTab:HOME").fetchSemanticsNodes().isNotEmpty() }
                 compose.mainClock.autoAdvance = false
                 val requested = InstrumentationRegistry.getArguments().getString("reviewThemes")?.split(",")
-                listOf("cyberpunk", "winter", "winter_light", "ocean").filter { requested == null || it in requested }.forEach { theme ->
+                listOf("cyberpunk", "snow_leopard", "winter", "winter_light", "ocean").filter { requested == null || it in requested }.forEach { theme ->
                     compose.runOnIdle { settings.setAppTheme(theme) }
                     val artworkTag = when (theme) {
                         "cyberpunk" -> "themeLayerScene"
+                        "snow_leopard" -> "snowLeopardLayerScene"
                         "ocean" -> "themeLayerScene"
                         "winter" -> "winterLayerScene:dark"
                         else -> "winterLayerScene:light"

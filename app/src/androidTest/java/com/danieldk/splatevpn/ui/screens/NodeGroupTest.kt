@@ -81,4 +81,104 @@ class NodeGroupTest {
         compose.onNodeWithText("Website").assertIsDisplayed()
         compose.onNodeWithText("Support").assertIsDisplayed()
     }
+
+    @Test fun expandedSubscriptionExposesUnifiedManagementControlsAndDisabledQuickEnable() {
+        val enabled = mutableStateOf(false)
+        val autoUpdate = mutableStateOf(true)
+        var refreshes = 0
+        var edits = 0
+        var shares = 0
+        var deletes = 0
+        val sub = SubscriptionEntity(
+            id = "sub-unified",
+            name = "My Provider",
+            url = "https://example.com/sub",
+            enabled = false,
+            autoUpdate = true,
+            nodeCount = 12,
+            totalBytes = 20L * 1024 * 1024 * 1024,
+            downloadBytes = 5L * 1024 * 1024 * 1024,
+            expireTimestamp = 1893456000L
+        )
+        val collapsed = mutableStateOf(true)
+        compose.setContent {
+            SplateVPNTheme(languageSetting = "ru") {
+                Column {
+                    SubscriptionGroupHeader(
+                        group = ServerGroup(sub.id, sub.name, false, false, sub.id, emptyList()),
+                        isCollapsed = collapsed.value,
+                        isEnabled = enabled.value,
+                        isPinging = false,
+                        pingEnabled = true,
+                        onPing = {},
+                        onToggleCollapse = { collapsed.value = !collapsed.value },
+                        onToggleEnabled = { enabled.value = it },
+                        onToggleAutoUpdate = { autoUpdate.value = it },
+                        subscription = sub.copy(enabled = enabled.value, autoUpdate = autoUpdate.value),
+                        onDetails = { edits++ },
+                        onRefresh = { refreshes++ },
+                        onShare = { shares++ },
+                        onDelete = { deletes++ }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("folderEnable:sub-unified").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(enabled.value) }
+        compose.onNodeWithText("My Provider").performClick()
+        compose.onNodeWithTag("folderActions:sub-unified").assertIsDisplayed()
+        compose.onNodeWithTag("subActionRefresh:sub-unified").performClick()
+        compose.onNodeWithTag("subActionAuto:sub-unified").performClick()
+        compose.onNodeWithTag("subActionEdit:sub-unified").performClick()
+        compose.onNodeWithTag("subActionQr:sub-unified").performScrollTo().performClick()
+        compose.onNodeWithTag("subActionDelete:sub-unified").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, refreshes)
+            assertFalse(autoUpdate.value)
+            assertEquals(1, edits)
+            assertEquals(1, shares)
+            assertEquals(1, deletes)
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        File(context.cacheDir, "node-group-unified-expanded.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun filteredEmptySubscriptionShowsZeroOfTotalCountAndKeepsPingAction() {
+        var pingStarts = 0
+        val sub = SubscriptionEntity(
+            id = "preset_black_vless",
+            name = "Черный список (Black VLESS)",
+            url = "https://example.com/black.txt",
+            enabled = true,
+            nodeCount = 1131
+        )
+        compose.setContent {
+            SplateVPNTheme(languageSetting = "ru") {
+                SubscriptionGroupHeader(
+                    group = ServerGroup(
+                        id = sub.id,
+                        title = sub.name,
+                        isPreset = true,
+                        isPersonal = false,
+                        subId = sub.id,
+                        servers = emptyList(),
+                        totalNodeCount = 1131
+                    ),
+                    isCollapsed = false,
+                    isEnabled = true,
+                    isPinging = false,
+                    pingEnabled = true,
+                    onPing = { pingStarts++ },
+                    onToggleCollapse = {},
+                    subscription = sub
+                )
+            }
+        }
+        compose.onNodeWithText("Узлы (0/1131)", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("folderRefresh:${sub.id}").assertDoesNotExist()
+        compose.onNodeWithTag("folderPing:${sub.id}").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, pingStarts) }
+    }
 }

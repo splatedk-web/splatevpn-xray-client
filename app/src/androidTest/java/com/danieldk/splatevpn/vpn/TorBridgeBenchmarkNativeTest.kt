@@ -11,16 +11,72 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.SocketException
 import java.util.UUID
 
 class TorBridgeBenchmarkNativeTest {
+    @Test fun subscriptionDownloadsSurviveTorSpeedProbeCleanup() = verifySubscriptionDownloads(stopDispatcher = false)
+
+    @Test fun existingSubscriptionsRecoverFromTerminatedDispatcher() = verifySubscriptionDownloads(stopDispatcher = true)
+
+    private fun verifySubscriptionDownloads(stopDispatcher: Boolean) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val transport = SubscriptionTransport()
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val listener = ServerSocket(0, 16, loopback)
+        val source = launch(Dispatchers.IO) {
+            while (isActive) {
+                val connection = try {
+                    listener.accept()
+                } catch (error: SocketException) {
+                    if (listener.isClosed) break else throw error
+                }
+                connection.use { socket ->
+                    socket.soTimeout = 3000
+                    val reader = socket.getInputStream().bufferedReader()
+                    while (!reader.readLine().isNullOrEmpty()) { }
+                    val body = "socks5://127.0.0.1:8080#fixture"
+                    socket.getOutputStream().write(
+                        "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()
+                    )
+                }
+            }
+        }
+        suspend fun fetch(index: Int) = transport.fetch("http://127.0.0.1:${listener.localPort}/$index", "test")
+        try {
+            assertTrue(fetch(0).isSuccessful)
+            val original = com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient
+            if (stopDispatcher) {
+                original.dispatcher.executorService.shutdown()
+            } else {
+                val closedPort = ServerSocket(0, 1, loopback).use { it.localPort }
+                val benchmark = TorBridgeBenchmark(context, TorBridgeProbeRepository())
+                benchmark.confirmConnection(TorSettings(), "test", "127.0.0.1:$closedPort", closedPort, { true })
+                assertFalse(original.dispatcher.executorService.isShutdown)
+            }
+
+            val results = withTimeout(15_000) {
+                (1..10).map { index -> async { fetch(index) } }.awaitAll()
+            }
+            assertEquals(10, results.count { it.isSuccessful && it.content.endsWith("#fixture") })
+            val recovered = com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient
+            assertFalse(recovered.dispatcher.executorService.isShutdown)
+            assertSame(original.connectionPool, recovered.connectionPool)
+            if (stopDispatcher) assertNotSame(original.dispatcher, recovered.dispatcher)
+        } finally {
+            listener.close()
+            source.cancelAndJoin()
+        }
+    }
+
     @Test fun cancellingParallelBridgeMeasurementsStopsEveryTorChild() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = File(app.cacheDir, "tor-benchmark-test-${UUID.randomUUID()}").apply { mkdirs() }
+        val directory = File(app.cacheDir, "tb-${UUID.randomUUID().toString().take(8)}").apply { mkdirs() }
         val context = object : ContextWrapper(app) {
             override fun getNoBackupFilesDir() = File(directory, "private").apply { mkdirs() }
-            override fun getCacheDir() = File(directory, "cache").apply { mkdirs() }
+            override fun getCacheDir() = directory
         }
         val listeners = List(3) { ServerSocket(0) }
         val probes = TorBridgeProbeRepository()
@@ -58,10 +114,10 @@ class TorBridgeBenchmarkNativeTest {
     @Test fun livePublicBridgeSpeedsWhenExplicitlyRequested() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("run_live_tor_speed") == "true")
         val app = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = File(app.cacheDir, "tor-live-speed-${UUID.randomUUID()}").apply { mkdirs() }
+        val directory = File(app.cacheDir, "tl-${UUID.randomUUID().toString().take(8)}").apply { mkdirs() }
         val context = object : ContextWrapper(app) {
             override fun getNoBackupFilesDir() = File(directory, "private").apply { mkdirs() }
-            override fun getCacheDir() = File(directory, "cache").apply { mkdirs() }
+            override fun getCacheDir() = directory
         }
         try {
             val document = SubscriptionTransport().fetch(TOR_TOP100_SUBSCRIPTION, "SplateVPN/TorDiagnostic")
@@ -95,5 +151,48 @@ class TorBridgeBenchmarkNativeTest {
                 withContext(NonCancellable) { runtime.stop() }
             }
         } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun speedModeStillBenchmarksEvenWhenPreviousLatencyBridgeIsCached() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "ts-${UUID.randomUUID().toString().take(8)}"
+        val directory = File(app.cacheDir, name).apply { mkdirs() }
+        val context = object : ContextWrapper(app) {
+            override fun getNoBackupFilesDir() = File(directory, "private").apply { mkdirs() }
+            override fun getCacheDir() = directory
+            override fun getSharedPreferences(key: String, mode: Int) = app.getSharedPreferences("$name-$key", mode)
+        }
+        val listeners = List(2) { ServerSocket(0) }
+        val bridges = listeners.mapIndexed { index, server ->
+            "127.0.0.1:${server.localPort} " + ("%040x".format(index + 1))
+        }
+        val probes = TorBridgeProbeRepository()
+        val benchmark = TorBridgeBenchmark(context, probes)
+        val runtime = TorRuntime(context, torBridgeProbeRepository = probes, torBridgeBenchmark = benchmark)
+        val netKey = NetworkAccessPolicy.physicalNetworkKey(context)?.toString() ?: "none"
+        context.getSharedPreferences("tor_bridge_preference", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString("successful_bridge_hash", TorBridgeSelection.fingerprint(bridges.first()))
+            .putString("successful_bridge_network", netKey)
+            .putLong("successful_bridge_at", System.currentTimeMillis())
+            .commit()
+        val settings = TorSettings(useBridges = true, bridgeSelectionMetric = "speed", bridges = bridges)
+        val benchmarkStarted = async(Dispatchers.Default) {
+            withTimeout(10_000) {
+                while (!benchmark.state.value.running) delay(20)
+                true
+            }
+        }
+        val start = launch(Dispatchers.IO) { runCatching { runtime.start(settings) } }
+        try {
+            assertTrue("Speed mode must not skip benchmarking just because a prior bridge exists", benchmarkStarted.await())
+        } finally {
+            benchmarkStarted.cancelAndJoin()
+            start.cancelAndJoin()
+            withContext(NonCancellable) { runtime.stop() }
+            listeners.forEach { it.close() }
+            directory.deleteRecursively()
+            app.deleteSharedPreferences("$name-tor_bridge_preference")
+        }
     }
 }

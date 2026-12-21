@@ -5,4 +5,14 @@
     <string name="server_stop_checks">توقف بررسی</string>
     <string name="server_check_servers">بررسی گره‌ها</string>
     <string name="server_folder_options">گزینه‌های پوشه</string>
+    <string name="server_sub_empty_hint">هنوز گره‌ای در این اشتراک نیست</string>
+    <string name="server_sub_filtered_empty_hint">%d گره با فیلتر فعال پنهان شده‌اند</string>
+    <string name="server_sub_disabled_hint">اشتراک غیرفعال است. برای استفاده از گره‌ها آن را فعال کنید.</string>
+    <string name="server_sub_auto_short">خودکار</string>
+    <string name="server_sub_manual_short">دستی</string>
+    <string name="server_sub_enable_short">فعال</string>
+    <string name="server_sub_disable_short">غیرفعال</string>
+    <string name="server_filter_reset_short">بازنشانی</string>
+    <string name="server_filter_alive_only">فقط فعال‌ها</string>
+    <string name="server_active_filter_banner">فیلتر: %1$s · %2$d/%3$d</string>
 </resources>

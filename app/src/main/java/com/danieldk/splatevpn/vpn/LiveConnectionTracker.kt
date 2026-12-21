@@ -3,6 +3,7 @@ package com.danieldk.splatevpn.vpn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +20,16 @@ class LiveConnectionTracker @Inject constructor() {
     private val maxConnections = 400
     private val activeWindowMs = 45_000L
 
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val scope = CoroutineScope(
+        Dispatchers.Default + SupervisorJob() + kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+            if (throwable !is kotlinx.coroutines.CancellationException) {
+                android.util.Log.w("LiveConnections", "Uncaught connection tracker failure", throwable)
+            }
+        }
+    )
     private val lock = Any()
     private val hasPendingUpdates = AtomicBoolean(false)
+    private val publishWakeup = Channel<Unit>(Channel.CONFLATED)
 
     // Map of unique endpoints: key = "$network:$cleanDest:$port"
     private val endpointMap = LinkedHashMap<String, LiveConnection>()
@@ -70,37 +78,153 @@ class LiveConnectionTracker @Inject constructor() {
     // 127.0.0.1:54321 accepted tcp:api.telegram.org:443 [proxy]
     // 2026/10/04 16:40:00 127.0.0.1:54321 rejected udp:adservice.google.com:53 [socks-in -> block]
     private val accessLogPattern = Regex(
-        """(?:^\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}\s+)?(\S+)\s+(accepted|rejected)\s+([a-zA-Z0-9]+):(.+):(\d+)\s+\[([^\]]+)\]"""
+        """(?:^\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?(\S+)\s+(accepted|rejected)\s+([a-zA-Z0-9]+):(.+):(\d+)\s+\[([^\]]+)\]"""
+    )
+
+    // Matches Xray dnsLog lines:
+    // 2026/12/02 10:52:00 [Info] app/dns: got answer: browserleaks.com. type A -> [104.22.44.75 104.22.45.75]
+    // 2026/12/02 10:52:00 [Info] app/dns: cache HIT browserleaks.com. -> [104.22.44.75]
+    private val dnsAnswerPattern = Regex(
+        """(?:got answer:|cache HIT)\s+([A-Za-z0-9._-]+)\.?\s+.*?->\s+\[([^\]]+)\]"""
     )
 
     private val ipv4Pattern = Regex("""^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$""")
+    private val ipSplitPattern = Regex("[\\s,]+")
+
+    val hasObservers: Boolean
+        get() = _connections.subscriptionCount.value > 0
+
+    private val internalProbeDomains = setOf(
+        "cp.cloudflare.com",
+        "www.gstatic.com",
+        "speed.cloudflare.com",
+        "cachefly.cachefly.net",
+        "api.ip.sb",
+        "ipwho.is",
+        "ipinfo.io",
+        "check.torproject.org"
+    )
 
     init {
-        // Batched publisher: avoids Compose recomposition storms while keeping active/history status fresh.
+        scope.launch {
+            _connections.subscriptionCount.collect { count ->
+                if (count > 0) {
+                    hasPendingUpdates.set(true)
+                    publishWakeup.trySend(Unit)
+                }
+            }
+        }
+        // Event-driven batched publisher: sleeps with 0 wakeups when paused, unobserved, or no active connections remain.
         scope.launch {
             var refreshTickCounter = 0
             while (isActive) {
+                val observed = _connections.subscriptionCount.value > 0
+                if (!observed) {
+                    refreshTickCounter = 0
+                    publishWakeup.receive()
+                    continue
+                }
                 val hasPending = hasPendingUpdates.compareAndSet(true, false)
-                val hasConnections = synchronized(lock) { endpointMap.isNotEmpty() }
-                val shouldRefreshActivity = refreshTickCounter >= 10 && hasConnections && !_isPaused.value
+                val hasActive = synchronized(lock) { endpointMap.values.any { it.isActive } }
+                val shouldRefreshActivity = refreshTickCounter >= 10 && hasActive && !_isPaused.value
                 if (hasPending || shouldRefreshActivity) {
                     refreshTickCounter = 0
                     publishSnapshot()
                 }
-                val isIdle = !hasConnections && !hasPendingUpdates.get()
-                delay(if (isIdle) 1000L else 350L)
-                refreshTickCounter++
+                val stillActive = synchronized(lock) { endpointMap.values.any { it.isActive } }
+                if ((_isPaused.value || !stillActive) && !hasPendingUpdates.get()) {
+                    refreshTickCounter = 0
+                    publishWakeup.receive()
+                } else {
+                    delay(350L)
+                    refreshTickCounter++
+                }
             }
         }
     }
+
+    private data class FlowAppAttribution(
+        val packageName: String,
+        val appName: String,
+        val seenAt: Long
+    )
+
+    private data class CachedDomain(
+        val domain: String,
+        val seenAt: Long
+    )
+
+    private val flowAppByEndpoint = java.util.concurrent.ConcurrentHashMap<String, FlowAppAttribution>()
+    private val domainByIp = java.util.concurrent.ConcurrentHashMap<String, CachedDomain>()
+    private val dnsCacheTtlMs = 10 * 60_000L
+
+    fun recordFlowApp(remoteAddress: String, remotePort: Int, packageName: String, appName: String) {
+        if (packageName.isBlank() || remotePort <= 0) return
+        val now = System.currentTimeMillis()
+        val entry = FlowAppAttribution(packageName, appName.ifBlank { packageName }, now)
+        val cleanRemote = remoteAddress.trim().removeSurrounding("[", "]")
+        if (cleanRemote.isNotEmpty()) {
+            flowAppByEndpoint["$cleanRemote:$remotePort"] = entry
+            if (flowAppByEndpoint.size > 512) {
+                val cutoff = now - 30_000L
+                flowAppByEndpoint.entries.removeIf { it.value.seenAt < cutoff }
+                if (flowAppByEndpoint.size > 512) {
+                    val toDrop = flowAppByEndpoint.size - 384
+                    flowAppByEndpoint.entries.sortedBy { it.value.seenAt }.take(toDrop).forEach { flowAppByEndpoint.remove(it.key) }
+                }
+            }
+        }
+    }
+
+    private fun recordDnsLine(trimmed: String): Boolean {
+        if (!trimmed.contains("got answer:") && !trimmed.contains("cache HIT")) return false
+        val match = dnsAnswerPattern.find(trimmed) ?: return false
+        val domain = match.groupValues[1].trim().lowercase().removeSuffix(".")
+        if (domain.isEmpty() || ipv4Pattern.matches(domain) || domain.contains(":")) return true
+        val rawIps = match.groupValues[2]
+        val now = System.currentTimeMillis()
+        val cached = CachedDomain(domain, now)
+        rawIps.split(ipSplitPattern).forEach { token ->
+            val ip = token.trim().removeSurrounding("[", "]")
+            if (ip.isNotEmpty() && (ipv4Pattern.matches(ip) || ip.contains(":"))) {
+                domainByIp[ip] = cached
+            }
+        }
+        if (domainByIp.size > 1024) {
+            val cutoff = now - dnsCacheTtlMs
+            domainByIp.entries.removeIf { it.value.seenAt < cutoff }
+            if (domainByIp.size > 1024) {
+                val toDrop = domainByIp.size - 768
+                domainByIp.entries.sortedBy { it.value.seenAt }.take(toDrop).forEach { domainByIp.remove(it.key) }
+            }
+        }
+        return true
+    }
+
+    private fun lookupFlowApp(rawDest: String, port: Int, rawIsDomain: Boolean, now: Long): FlowAppAttribution? {
+        if (!rawIsDomain) {
+            return flowAppByEndpoint["$rawDest:$port"]?.takeIf { now - it.seenAt in 0..15_000L }
+        }
+        if (rawDest.lowercase() in internalProbeDomains) {
+            return FlowAppAttribution("com.danieldk.splatevpn", "Splate VPN", now)
+        }
+        return null
+    }
+
+    @Volatile internal var onRoute: ((Long, String, String) -> Unit)? = null
+
+    internal fun trafficHost(ip: String): String = domainByIp[ip]?.takeIf {
+        System.currentTimeMillis() - it.seenAt in 0..dnsCacheTtlMs
+    }?.domain ?: ip
 
     fun setActiveServerName(name: String) {
         activeServerName = name.trim()
     }
 
     fun recordLine(line: String): Boolean {
-        if (!line.contains("accepted") && !line.contains("rejected")) return false
         val trimmed = line.trim()
+        if (recordDnsLine(trimmed)) return true
+        if (!trimmed.contains("accepted") && !trimmed.contains("rejected")) return false
         val match = accessLogPattern.find(trimmed) ?: return false
 
         val source = match.groupValues[1]
@@ -141,13 +265,21 @@ class LiveConnectionTracker @Inject constructor() {
             else -> OutboundRuleType.OTHER
         }
 
-        val isDomain = !ipv4Pattern.matches(cleanDest) && !cleanDest.contains(":")
+        val rawIsDomain = !ipv4Pattern.matches(cleanDest) && !cleanDest.contains(":")
+        val now = System.currentTimeMillis()
+        val flowApp = lookupFlowApp(cleanDest, port, rawIsDomain, now)
+        val resolvedDest = if (!rawIsDomain) {
+            domainByIp[cleanDest]?.takeIf { now - it.seenAt in 0..dnsCacheTtlMs }?.domain ?: cleanDest
+        } else {
+            cleanDest
+        }
+        val isDomain = rawIsDomain || resolvedDest != cleanDest
         val status = if (action == "rejected") ConnectionStatus.REJECTED else ConnectionStatus.ACCEPTED
         val protocolHint = inferProtocolHint(network, port, ruleType)
         val routedServer = if (ruleType == OutboundRuleType.PROXY) activeServerName else ""
 
-        val endpointKey = "$network:$cleanDest:$port"
-        val now = System.currentTimeMillis()
+        onRoute?.invoke(now, "$network $resolvedDest:$port", outboundTag.ifBlank { ruleType.label() })
+        val endpointKey = "$network:$resolvedDest:$port"
 
         synchronized(lock) {
             totalRequestsCount += 1
@@ -165,7 +297,9 @@ class LiveConnectionTracker @Inject constructor() {
                         hitCount = existing.hitCount + 1,
                         isActive = true,
                         protocolHint = protocolHint,
-                        serverName = routedServer.ifBlank { existing.serverName }
+                        serverName = routedServer.ifBlank { existing.serverName },
+                        appPackage = flowApp?.packageName ?: existing.appPackage,
+                        appName = flowApp?.appName ?: existing.appName
                     )
                     // Move to latest in LRU order
                     endpointMap.remove(endpointKey)
@@ -185,7 +319,7 @@ class LiveConnectionTracker @Inject constructor() {
                         source = source,
                         status = status,
                         network = network,
-                        destination = cleanDest,
+                        destination = resolvedDest,
                         port = port,
                         inboundTag = inboundTag,
                         outboundTag = outboundTag,
@@ -194,11 +328,14 @@ class LiveConnectionTracker @Inject constructor() {
                         hitCount = 1,
                         isActive = true,
                         protocolHint = protocolHint,
-                        serverName = routedServer
+                        serverName = routedServer,
+                        appPackage = flowApp?.packageName.orEmpty(),
+                        appName = flowApp?.appName.orEmpty()
                     )
                     endpointMap[endpointKey] = newConnection
                 }
                 hasPendingUpdates.set(true)
+                publishWakeup.trySend(Unit)
             }
         }
 
@@ -264,6 +401,8 @@ class LiveConnectionTracker @Inject constructor() {
     }
 
     fun clear() {
+        flowAppByEndpoint.clear()
+        domainByIp.clear()
         synchronized(lock) {
             endpointMap.clear()
             totalRequestsCount = 0
@@ -284,7 +423,10 @@ class LiveConnectionTracker @Inject constructor() {
     fun setPaused(paused: Boolean) {
         synchronized(lock) {
             _isPaused.value = paused
-            if (!paused) hasPendingUpdates.set(true)
+            if (!paused) {
+                hasPendingUpdates.set(true)
+                publishWakeup.trySend(Unit)
+            }
         }
     }
 

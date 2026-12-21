@@ -43,10 +43,12 @@ internal class TorBridgeSpeedHistory(private val clock: () -> Long = { System.na
         val allowed = settings.bridges.distinct().filter {
             settings.bridgeTransport == "auto" || torBridgeTransport(it) == settings.bridgeTransport
         }
+        val favoritesSet = (settings.favoriteBridges as List<String>?).orEmpty().toHashSet()
         val leader = allowed.filter { (delays[it] ?: 1L) > 0 && it in speeds }.maxByOrNull { speeds.getValue(it) }
         val remaining = allowed.filter { it != leader }.sortedWith(
-            compareBy<String> { attempts[it] ?: Long.MIN_VALUE }
-                .thenBy { delays[it]?.let { delay -> delay <= 0 } == true }
+            compareBy<String> { delays[it]?.let { delay -> delay <= 0 } == true }
+                .thenBy { attempts[it] ?: Long.MIN_VALUE }
+                .thenBy { it !in favoritesSet }
                 .thenBy { delays[it]?.takeIf { delay -> delay > 0 } ?: Long.MAX_VALUE })
         // Interleave transports without repeatedly discarding slower, unmeasured bridges.
         val groups = remaining.groupBy(::torBridgeTransport).values.map { it.iterator() }
@@ -54,7 +56,7 @@ internal class TorBridgeSpeedHistory(private val clock: () -> Long = { System.na
             leader?.let(::add)
             while (groups.any { it.hasNext() }) groups.forEach { if (it.hasNext()) add(it.next()) }
         }
-        return ordered.take(3)
+        return ordered.take(5)
     }
 
     @Synchronized fun started(settings: TorSettings, network: String, bridge: String) {

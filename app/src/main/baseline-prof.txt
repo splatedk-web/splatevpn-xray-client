@@ -1,0 +1,12 @@
+HSPLcom/danieldk/splatevpn/SplateApplication;->onCreate()V
+HSPLcom/danieldk/splatevpn/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/danieldk/splatevpn/MainActivity;->onStart()V
+HSPLcom/danieldk/splatevpn/MainActivity;->onResume()V
+HSPLcom/danieldk/splatevpn/ui/MainViewModel;-><init>(Landroid/content/Context;Lcom/danieldk/splatevpn/data/ServerRepository;Lcom/danieldk/splatevpn/data/SubscriptionRepository;Lcom/danieldk/splatevpn/data/SettingsManager;Lcom/danieldk/splatevpn/vpn/VpnStatusManager;Lcom/danieldk/splatevpn/data/SpeedtestManager;Lcom/danieldk/splatevpn/data/AppLogManager;Lcom/danieldk/splatevpn/data/UpdateManager;Lcom/danieldk/splatevpn/data/BackupManager;Lcom/danieldk/splatevpn/data/WebDavSyncManager;Lcom/danieldk/splatevpn/data/CloudBackupManager;Lcom/danieldk/splatevpn/data/AutoBackupManager;Lcom/danieldk/splatevpn/data/DeviceTransferManager;Lcom/danieldk/splatevpn/data/GeoDataRepository;Lcom/danieldk/splatevpn/data/AdFilterRepository;Lcom/danieldk/splatevpn/data/IgareckController;Lcom/danieldk/splatevpn/vpn/LiveConnectionTracker;Lcom/danieldk/splatevpn/data/ServerProbeRepository;Lcom/danieldk/splatevpn/data/CandidatePerformanceRepository;Lcom/danieldk/splatevpn/data/ServerSelectionCoordinator;Lcom/danieldk/splatevpn/vpn/TgWsProxyEngine;Lcom/danieldk/splatevpn/vpn/MtProtoProxyEngine;Lcom/danieldk/splatevpn/vpn/LanRemoteControlServer;Lcom/danieldk/splatevpn/data/TorRepository;Lcom/danieldk/splatevpn/data/TorBridgeProbeRepository;Lcom/danieldk/splatevpn/data/AnonymousReportStore;)V
+HSPLcom/danieldk/splatevpn/vpn/SplateVpnService;->onStartCommand(Landroid/content/Intent;II)I
+HSPLcom/danieldk/splatevpn/vpn/XrayConfigGenerator;->generate(Lcom/danieldk/splatevpn/vpn/xray/XrayConfigRequest;)Lcom/danieldk/splatevpn/vpn/xray/GeneratedXrayConfig;
+HSPLcom/danieldk/splatevpn/vpn/TgWsProxyEngine;->start(ILcom/danieldk/splatevpn/vpn/TgWsTransportMode;Ljava/lang/String;Ljava/lang/String;I)Z
+HSPLcom/danieldk/splatevpn/data/LinkParser;->parse(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/danieldk/splatevpn/data/ServerNode;
+HSPLcom/danieldk/splatevpn/ui/screens/HomeScreenKt;->HomeScreen(Lcom/danieldk/splatevpn/ui/MainViewModel;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+HSPLcom/danieldk/splatevpn/ui/screens/ServersScreenKt;->ServersScreen(Lcom/danieldk/splatevpn/ui/MainViewModel;Landroidx/compose/runtime/Composer;I)V
+HSPLcom/danieldk/splatevpn/ui/screens/SettingsScreenKt;->SettingsScreen(Lcom/danieldk/splatevpn/ui/MainViewModel;Landroidx/compose/runtime/Composer;I)V

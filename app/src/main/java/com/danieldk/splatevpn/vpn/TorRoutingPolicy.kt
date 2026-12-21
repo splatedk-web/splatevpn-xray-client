@@ -6,7 +6,11 @@ import com.google.gson.JsonParser
 
 /** Tor has no UDP relay. Resolve names inside the tunnel and never inherit direct routes. */
 internal object TorRoutingPolicy {
-    fun apply(configJson: String): String {
+    fun apply(
+        configJson: String,
+        torDnsPort: Int? = null,
+        allowIpv6: Boolean = false
+    ): String {
         val config = JsonParser.parseString(configJson).asJsonObject
         val outbounds = config.getAsJsonArray("outbounds")
         val proxy = outbounds.first { it.asJsonObject.get("tag")?.asString == "proxy" }.asJsonObject
@@ -15,16 +19,34 @@ internal object TorRoutingPolicy {
         proxy.remove("mux")
         config.add("outbounds", JsonArray().apply {
             add(proxy)
-            add(JsonObject().apply { addProperty("tag", "dns-out"); addProperty("protocol", "dns") })
+            add(JsonObject().apply {
+                addProperty("tag", "dns-out")
+                addProperty("protocol", "dns")
+                add("settings", buildDnsOutboundSettings())
+            })
             add(JsonObject().apply { addProperty("tag", "block"); addProperty("protocol", "blackhole") })
         })
         config.getAsJsonObject("dns").apply {
-            add("servers", JsonArray().apply { add("fakedns"); add("https://1.1.1.1/dns-query") })
-            addProperty("queryStrategy", "UseIPv4")
+            val servers = JsonArray().apply {
+                add("fakedns")
+                if (torDnsPort != null && torDnsPort in 1..65535) {
+                    add(JsonObject().apply {
+                        addProperty("address", "127.0.0.1")
+                        addProperty("port", torDnsPort)
+                    })
+                } else {
+                    add("https://1.1.1.1/dns-query")
+                }
+            }
+            add("servers", servers)
+            addProperty("queryStrategy", if (allowIpv6) "UseIP" else "UseIPv4")
         }
         // FakeDNS preserves hostnames, including .onion, until the SOCKS request reaches Tor.
         config.add("fakedns", JsonArray().apply {
             add(JsonObject().apply { addProperty("ipPool", "198.18.0.0/15"); addProperty("poolSize", 65535) })
+            if (allowIpv6) {
+                add(JsonObject().apply { addProperty("ipPool", "fc00::/18"); addProperty("poolSize", 65535) })
+            }
         })
         config.getAsJsonArray("inbounds").forEach { element ->
             element.asJsonObject.add("sniffing", JsonObject().apply {

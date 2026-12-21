@@ -30,6 +30,17 @@ class BackupValidationTest {
         assertTrue(SubscriptionUpdatePolicy.isDue(source, "12h", 1720000000000))
     }
 
+    @Test fun subscriptionsWithMissingOrNullUrlAreRejected() {
+        for (entry in listOf(
+            """{"id":"sub-1","name":"MissingUrl"}""",
+            """{"id":"sub-2","name":"NullUrl","url":null}"""
+        )) {
+            val backup = com.google.gson.JsonParser.parseString(document()).asJsonObject
+            backup.getAsJsonArray("subscriptions").add(com.google.gson.JsonParser.parseString(entry))
+            rejects(backup.toString())
+        }
+    }
+
     @Test fun unrelatedJsonAndNullCollectionsAreRejected() {
         rejects("{}")
         rejects(document().replace("\"servers\":[]", "\"servers\":null"))
@@ -59,6 +70,25 @@ class BackupValidationTest {
         assertEquals(encoded, BackupValidation.decode(document(mapOf("subscription_hwid_v1" to encoded))).settings["subscription_hwid_v1"])
         for (invalid in listOf("[]", "{\"raw-private-url\":true}", "{\"$key\":\"true\"}", "{\"$key\":1}", "{\"$key\":null}")) {
             rejects(document(mapOf("subscription_hwid_v1" to invalid)))
+        }
+    }
+
+    @Test fun hwidDeviceProfileBackupValidatesEntriesAndRejectsMalformedPayloads() {
+        val key = "a".repeat(64)
+        val encoded = """{"$key":{"hwid":"550e8400-e29b-41d4-a716-446655440000","os":"iOS","osVer":"18.2","model":"iPhone 15 Pro"}}"""
+        assertEquals(
+            encoded,
+            BackupValidation.decode(document(mapOf("subscription_hwid_profiles_v1" to encoded)))
+                .settings["subscription_hwid_profiles_v1"]
+        )
+        for (invalid in listOf(
+            "[]",
+            """{"raw-url":{"os":"iOS"}}""",
+            """{"$key":{"hwid":"ab"}}""",
+            """{"$key":{"model":"Модель"}}""",
+            """{"$key":{"extra":"field"}}"""
+        )) {
+            rejects(document(mapOf("subscription_hwid_profiles_v1" to invalid)))
         }
     }
 
@@ -134,5 +164,27 @@ class BackupValidationTest {
         rejects(gson.toJson(backup.copy(subscriptions = listOf(sub.copy(importedRulesJson = "[]")))))
         val invalid = sub.copy(importedRulesJson = rules.replace("direct", "arbitrary"))
         rejects(gson.toJson(backup.copy(subscriptions = listOf(invalid))))
+    }
+
+    @Test fun balancerPreferencesRoundTripAndRejectMalformedValues() {
+        val valid = mapOf(
+            "balancer_mode" to "FAILOVER",
+            "balancer_health_seconds" to 10.0,
+            "balancer_failures" to 3.0,
+            "balancer_optimization_minutes" to 15.0,
+            "balancer_cooldown_seconds" to 120.0,
+            "balancer_improvement_percent" to 40.0,
+            "balancer_metric" to "DOWNLOAD",
+            "balancer_goal" to "YOUTUBE",
+            "balancer_warm_standby" to true,
+            "balancer_speed_budget_mib" to 64.0
+        )
+        assertEquals(valid, BackupValidation.decode(document(valid)).settings)
+        rejects(document(valid + ("balancer_mode" to "TURBO")))
+        rejects(document(valid + ("balancer_health_seconds" to 1.0)))
+        rejects(document(valid + ("balancer_failures" to 10.0)))
+        rejects(document(valid + ("balancer_optimization_minutes" to 1.0)))
+        rejects(document(valid + ("balancer_cooldown_seconds" to 10.0)))
+        rejects(document(valid + ("balancer_improvement_percent" to 95.0)))
     }
 }

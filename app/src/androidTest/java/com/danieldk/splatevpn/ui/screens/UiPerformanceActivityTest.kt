@@ -45,6 +45,7 @@ class UiPerformanceActivityTest {
             // Avoid subscription requests while exercising appearance on this emulator.
             settings.setAutoUpdateInterval("off")
             settings.completeOnboarding("en", settings.getRoutingRegion(), "global", false)
+            settings.setUiMode(com.danieldk.splatevpn.data.AppUiMode.PRO)
             settings.setAppTheme("dark")
             settings.setLightUiMode()
             activity = ActivityScenario.launch(MainActivity::class.java)
@@ -111,9 +112,9 @@ class UiPerformanceActivityTest {
         // Retapping Settings opens its catalog even when recreation restored a subsection.
         compose.onNodeWithTag("mainTab:SETTINGS").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasTestTag("settingsCategory:CONNECTION")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag("settingsSearchField")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("settingsList").performScrollToKey("category:APPEARANCE")
+        compose.onNodeWithTag("settingsList").performScrollToKey("category:PRIVACY")
         clickAboveDock("settingsCategory:APPEARANCE")
         // Appearance restores its scroll position after recreation, so its page title can
         // legitimately be outside the lazy viewport. Wait for its actual controls instead.

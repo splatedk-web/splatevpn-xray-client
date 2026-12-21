@@ -23,8 +23,25 @@ data class TorSettings(
     val bridgeSelectionMetric: String = "latency",
     val bridgeSubscriptions: List<TorBridgeSubscription> = emptyList(),
     val manualBridgeEntries: List<String>? = null,
-    val defaultBridgeSubscriptionInitialized: Boolean = false
+    val favoriteBridges: List<String> = emptyList(),
+    val defaultBridgeSubscriptionInitialized: Boolean = false,
+    val directOnly: Boolean = false,
+    val confluxEnabled: Boolean = true,
+    val confluxUx: String = "throughput",
+    val learnCircuitBuildTimeout: Boolean = true,
+    val enforceDistinctSubnets: Boolean = true,
+    val isolateDestAddr: Boolean = true,
+    val allowIpv6: Boolean = false,
+    val dormantClientTimeoutMinutes: Int = 10,
+    val snowflakeBrokerUrl: String = "",
+    val snowflakeFrontDomains: String = "",
+    val snowflakeAmpCacheUrl: String = "",
+    val snowflakeIceServers: String = "",
+    val snowflakeMaxPeers: Int = 0
 )
+
+internal fun TorSettings.withAutomaticBridges(): TorSettings =
+    copy(useBridges = !directOnly && bridges.isNotEmpty())
 
 data class TorBridgeSubscription(val url: String, val bridges: List<String>)
 
@@ -50,14 +67,29 @@ internal fun TorSettings.withBridgeSources(
 ): TorSettings {
     val combined = (manual + sources.flatMap { it.bridges }).distinct()
     val transport = bridgeTransport.takeIf { type -> type == "auto" || combined.any { torBridgeTransport(it) == type } } ?: "auto"
+    val currentFavorites = (favoriteBridges as List<String>?).orEmpty()
     return copy(
         bridges = combined,
         bridgeSubscriptions = sources,
         manualBridgeEntries = manual.distinct(),
+        favoriteBridges = currentFavorites.filter { it in combined }.distinct(),
         useBridges = useBridges && combined.isNotEmpty(),
         selectedBridge = selectedBridge.takeIf { it in combined }.orEmpty(),
         bridgeTransport = transport
     )
+}
+
+internal fun TorSettings.sourceLabelForBridge(bridge: String, isRu: Boolean): String? {
+    for (sub in bridgeSubscriptions) {
+        if (bridge in sub.bridges) {
+            return if (sub.url == TOR_TOP100_SUBSCRIPTION) "Tor TOP-100"
+            else sub.url.removePrefix("https://").removePrefix("http://").substringBefore('/')
+        }
+    }
+    if (bridge in manualBridges()) {
+        return if (isRu) "Ручные мосты" else "Manual bridges"
+    }
+    return null
 }
 
 enum class TorBridgeMetric(val id: String) {
@@ -95,6 +127,7 @@ fun torBridgeTransport(bridge: String): String = when (bridge.substringBefore(' 
     "webtunnel" -> "webtunnel"
     "obfs4" -> "obfs4"
     "snowflake" -> "snowflake"
+    "meek_lite" -> "meek_lite"
     else -> "vanilla"
 }
 
@@ -113,8 +146,13 @@ internal fun torBridgeProbeOrder(bridges: List<String>, rotation: Int): List<Str
 fun TorSettings.forConnection(): TorSettings {
     if (!useBridges) return this
     val candidates = bridges.filter { bridgeTransport == "auto" || torBridgeTransport(it) == bridgeTransport }
+    val favorites = (favoriteBridges as List<String>?).orEmpty()
+    val transportPriority = listOf("webtunnel", "obfs4", "snowflake", "meek_lite", "vanilla")
     val selected = selectedBridge.takeIf { it in candidates }
-        ?: candidates.firstOrNull { torBridgeTransport(it) == "vanilla" }
+        ?: favorites.firstOrNull { it in candidates }
+        ?: transportPriority.firstNotNullOfOrNull { transport ->
+            candidates.firstOrNull { torBridgeTransport(it) == transport }
+        }
         ?: candidates.firstOrNull()
         ?: throw IllegalStateException("No bridges available for the selected transport")
     return copy(bridges = listOf(selected), selectedBridge = selected)

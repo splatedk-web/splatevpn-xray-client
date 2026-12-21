@@ -1,0 +1,8 @@
+<resources>
+    <string name="subscription_fallback">备用 URL（可选）</string>
+    <string name="subscription_provider_backup">提供商也提供了备用地址</string>
+    <string name="subscription_alerts">订阅</string>
+    <string name="subscription_soon">订阅将在 3 天内到期</string>
+    <string name="subscription_over">订阅已过期</string>
+    <string name="subscription_percent">流量使用已达 %1$d%%</string>
+</resources>

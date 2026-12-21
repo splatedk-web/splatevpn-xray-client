@@ -43,7 +43,9 @@
     <string name="geodata_auto">Update daily on unmetered networks</string>
     <string name="geodata_check">Check and update</string>
     <string name="geodata_rollback">Restore previous databases</string>
-    <string name="geodata_failed">Update failed. The working databases are still available. Try again through a connected VPN.</string>
+    <string name="geodata_failed">Could not change the routing databases. The working version was kept.</string>
+    <string name="geodata_wifi_required">Connect to Wi‑Fi to update the routing databases.</string>
+    <string name="geodata_vpn_required">Connect to the VPN to update the routing databases with your current download settings.</string>
     <string name="geodata_checked">Last check</string>
     <string name="routing_tools_title">Routing tools</string>
     <string name="network_profiles_title">Profiles by network</string>
@@ -81,8 +83,7 @@
     <string name="onboarding_connect">Finish and connect</string>
     <string name="onboarding_backup">Choose a backup file</string>
     <string name="onboarding_backup_selected">Backup selected. It will be merged after confirmation.</string>
-    <string name="source_access_title">Source access and recovery</string>
-    <string name="source_access_vpn">Download subscriptions and geodata through active VPN</string>
+    <string name="source_access_vpn">Subscriptions and databases via VPN</string>
     <string name="source_access_help">Requires an already working VPN server. If VPN is off, these downloads fail rather than switching back to the physical network. Turn this option off when adding your first subscription.</string>
     <string name="source_offline_help">Offline recovery: keep an encrypted backup or configuration QR code on another device. Import it through Servers or Backup and restore. To use a mirror, edit the source URL yourself; the app does not silently replace providers. A TLS error calls for checking the phone date or source certificate.</string>
     <string name="backup_confirm_password">Repeat password for export</string>
@@ -95,6 +96,9 @@
     <string name="github_title">Built in the open</string>
     <string name="github_description">Explore the code, follow releases or suggest an improvement on GitHub.</string>
     <string name="github_open">Open repository</string>
+    <string name="website_title">Official website</string>
+    <string name="website_description">Downloads, release notes, guides and mirrors for SplateVPN.</string>
+    <string name="website_open">Open spl-project.cyou</string>
     <string name="help_details">How it works</string>
     <string name="rules_sites">Website rules</string>
     <string name="backup_encrypt_hint">Protect the exported file with a password.</string>

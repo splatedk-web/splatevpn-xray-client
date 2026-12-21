@@ -22,7 +22,9 @@ class ServersBackNavigationTest {
         assumeFalse(isTelevisionDevice(context))
         val settings = (context.applicationContext as SplateApplication).settingsManager
         val previousList = settings.getServersListPreferences()
+        val previousUiMode = settings.getUiMode()
         settings.completeOnboarding("en", "ru", "global", false)
+        settings.setUiMode(com.danieldk.splatevpn.data.AppUiMode.PRO)
         settings.setInitializedPresetSubscriptions(true)
         settings.setAutoUpdateInterval("off")
         settings.setServersListPreferences(ServersListPreferences())
@@ -39,7 +41,11 @@ class ServersBackNavigationTest {
                 }
                 compose.onNodeWithTag("mainTab:SERVERS").assertIsDisplayed()
                 compose.onNodeWithTag("serversNavigateBack").assertDoesNotExist()
+                compose.waitForIdle()
                 compose.onNodeWithTag("serverCategory:PERSONAL").performClick()
+                compose.waitUntil(5000) {
+                    compose.onAllNodes(hasTestTag("serverCategory:PERSONAL") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithTag("serverCategory:PERSONAL").assertIsSelected()
                 compose.onNodeWithTag("serversNavigateBack").assertDoesNotExist()
                 InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
@@ -54,6 +60,7 @@ class ServersBackNavigationTest {
             }
         } finally {
             settings.setServersListPreferences(previousList)
+            settings.setUiMode(previousUiMode)
         }
     }
 }

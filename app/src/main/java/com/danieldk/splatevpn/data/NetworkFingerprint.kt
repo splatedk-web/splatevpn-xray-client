@@ -18,11 +18,13 @@ import android.telephony.TelephonyManager
  * Использует только ConnectivityManager и WifiManager. Не требует root.
  * Требует разрешения ACCESS_NETWORK_STATE и ACCESS_WIFI_STATE.
  */
-fun Context.currentNetworkFingerprint(): String = runCatching {
+fun Context.currentNetworkFingerprint(
+    physical: android.net.Network? = NetworkAccessPolicy.physicalNetwork(this)
+): String = runCatching {
     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         ?: return@runCatching "none"
 
-    val activeNetwork = cm.activeNetwork ?: return@runCatching "none"
+    val activeNetwork = physical ?: return@runCatching "none"
     val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching "none"
 
     when {

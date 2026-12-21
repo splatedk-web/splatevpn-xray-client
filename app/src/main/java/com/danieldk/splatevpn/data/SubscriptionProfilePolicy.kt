@@ -15,7 +15,13 @@ internal fun isSubscriptionPlaceholder(node: ServerNode): Boolean {
 }
 
 internal fun parseUsableSubscription(content: String, id: String, name: String): List<ServerNode> {
-    val parsed = LinkParser.parseSubscription(content, id, name)
+    return usableNodes(LinkParser.parseSubscription(content, id, name))
+}
+
+internal fun SubscriptionResponse.usableNodesFor(id: String, name: String): List<ServerNode> =
+    usableNodes(LinkParser.parseDecodedSubscription(decodedContent, id, name))
+
+private fun usableNodes(parsed: List<ServerNode>): List<ServerNode> {
     val usable = parsed.filterNot(::isSubscriptionPlaceholder)
     if (parsed.isNotEmpty() && usable.isEmpty()) throw SubscriptionPlaceholderException()
     return usable

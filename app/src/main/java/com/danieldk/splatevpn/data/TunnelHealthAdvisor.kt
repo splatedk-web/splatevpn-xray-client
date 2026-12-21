@@ -72,7 +72,19 @@ class TunnelHealthAdvisor @Inject constructor(
 
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+            if (throwable !is CancellationException) {
+                android.util.Log.w("TunnelHealthAdvisor", "Uncaught diagnostic coroutine failure", throwable)
+            }
+        }
+    )
+    private val timeCheckClient: okhttp3.OkHttpClient by lazy {
+        com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder()
+            .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
+    }
     private val _issue = MutableStateFlow<TunnelHealthIssue?>(null)
     val issue: StateFlow<TunnelHealthIssue?> = _issue.asStateFlow()
 
@@ -92,6 +104,8 @@ class TunnelHealthAdvisor @Inject constructor(
     private val rstErrorTimestamps = mutableListOf<Long>()
     private val mtuErrorTimestamps = mutableListOf<Long>()
     private var silentTxConsecutiveSeconds = 0
+    private var healthyTrafficStreakSeconds = 0
+    private var healthyTrafficBytesSinceIssue = 0L
     private var offlineSamples = 0
     private var routingLoopConsecutiveSeconds = 0
     private var lastTimeCheckTimestamp = 0L
@@ -137,6 +151,27 @@ class TunnelHealthAdvisor @Inject constructor(
                 unverifiedConnectivitySession = null
                 unverifiedConnectivityJob?.cancel()
                 unverifiedConnectivityJob = null
+                healthyTrafficStreakSeconds = 0
+                healthyTrafficBytesSinceIssue = 0L
+                cancelNotification()
+            }
+        }
+    }
+
+    /** Clears transient traffic/connectivity warnings once the same session proves healthy again. */
+    fun clearTransientTunnelFailure(expectedServerId: String, expectedSession: Long) {
+        synchronized(lock) {
+            if (!isCurrentConnection(expectedServerId, expectedSession)) return
+            val currentIssue = _issue.value ?: return
+            if (currentIssue.kind !in setOf(HealthIssueKind.CONNECTIVITY_UNVERIFIED, HealthIssueKind.SILENT_BLACKHOLE)) return
+            if (currentIssue.kind == HealthIssueKind.CONNECTIVITY_UNVERIFIED &&
+                unverifiedConnectivitySession != (expectedServerId to expectedSession)) return
+            if (_issue.compareAndSet(currentIssue, null)) {
+                unverifiedConnectivitySession = null
+                unverifiedConnectivityJob?.cancel()
+                unverifiedConnectivityJob = null
+                healthyTrafficStreakSeconds = 0
+                healthyTrafficBytesSinceIssue = 0L
                 cancelNotification()
             }
         }
@@ -155,8 +190,10 @@ class TunnelHealthAdvisor @Inject constructor(
                     unverifiedConnectivitySession == (server to session) &&
                     _issue.value?.kind == HealthIssueKind.CONNECTIVITY_UNVERIFIED
             }
+            val checkDelays = longArrayOf(8_000L, 15_000L, 30_000L)
+            var attempt = 0
             while (isActive) {
-                delay(30_000)
+                delay(checkDelays[minOf(attempt++, checkDelays.lastIndex)])
                 if (!current()) return@launch
                 if (!settingsManager.areChecksAllowed()) continue
                 val healthy = try { permittedHealthCheck() }
@@ -178,6 +215,10 @@ class TunnelHealthAdvisor @Inject constructor(
         try {
             val server = vpnStatusManager.connectedServerId ?: return false
             val token = vpnStatusManager.sessionToken
+            val chainMode = settingsManager.getChainProxyConfig().mode
+            if (chainMode == ChainProxyMode.IGARECK || chainMode == ChainProxyMode.LOCAL_SOCKS) {
+                return false
+            }
             val active = FragmentationProfile.read(settingsManager)
             fun current() = vpnStatusManager.state.value in setOf(VpnState.CONNECTED, VpnState.RECONNECTING) &&
                 vpnStatusManager.connectedServerId == server && vpnStatusManager.sessionToken == token &&
@@ -206,7 +247,8 @@ class TunnelHealthAdvisor @Inject constructor(
     }
 
     fun applyStandardFragmentation(): Boolean {
-        if (vpnStatusManager.state.value != VpnState.CONNECTED || _issue.value?.kind != HealthIssueKind.TLS_FRAGMENTATION ||
+        if (vpnStatusManager.state.value !in setOf(VpnState.CONNECTED, VpnState.RECONNECTING) ||
+            _issue.value?.kind != HealthIssueKind.TLS_FRAGMENTATION ||
             confirmedFragmentProfile != FragmentationProfile.read(settingsManager)) return false
         settingsManager.setTlsFragmentPreset("standard")
         dismiss()
@@ -222,6 +264,8 @@ class TunnelHealthAdvisor @Inject constructor(
             rstErrorTimestamps.clear()
             mtuErrorTimestamps.clear()
             silentTxConsecutiveSeconds = 0
+            healthyTrafficStreakSeconds = 0
+            healthyTrafficBytesSinceIssue = 0L
             offlineSamples = 0
             routingLoopConsecutiveSeconds = 0
             nextFragmentCheckAt = 0L
@@ -250,9 +294,9 @@ class TunnelHealthAdvisor @Inject constructor(
         }
         scope.launch {
             vpnStatusManager.state.collect { state ->
-                if (state != VpnState.CONNECTED) {
+                if (state !in setOf(VpnState.CONNECTED, VpnState.RECONNECTING)) {
                     onNetworkChanged()
-                } else {
+                } else if (state == VpnState.CONNECTED) {
                     // Trigger Time Desync check once connected
                     triggerTimeDesyncCheck()
                 }
@@ -371,6 +415,7 @@ class TunnelHealthAdvisor @Inject constructor(
 
     private var transportCheckJob: Job? = null
     private var nextTransportCheckAt = 0L
+    @Volatile var onConfirmedTunnelFailure: ((serverId: String, sessionToken: Long) -> Unit)? = null
 
     private fun confirmTunnelFailure() {
         if (!settingsManager.areChecksAllowed()) return
@@ -385,7 +430,7 @@ class TunnelHealthAdvisor @Inject constructor(
                     vpnStatusManager.connectedServerId == server && vpnStatusManager.sessionToken == token && dismissedServerId != server &&
                     settingsManager.areChecksAllowed()
                 if (!current() || (permittedHealthCheck() ?: return@launch)) return@launch
-                delay(1000)
+                delay(800)
                 if (!current() || (permittedHealthCheck() ?: return@launch)) return@launch
                 if (checkDnsFailure() || !current() || checkFragmentationFailure() || !current()) return@launch
                 val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
@@ -396,8 +441,10 @@ class TunnelHealthAdvisor @Inject constructor(
                             it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                     } == true
                 } == true
+                if (!current() || !physicalAlive) return@launch
+                onConfirmedTunnelFailure?.invoke(server, token)
                 synchronized(lock) {
-                    if (!current() || !physicalAlive || hasSpecificIssue()) return@launch
+                    if (!current() || hasSpecificIssue()) return@launch
 
                     setIssue(TunnelHealthIssue(
                         kind = HealthIssueKind.SILENT_BLACKHOLE,
@@ -413,7 +460,7 @@ class TunnelHealthAdvisor @Inject constructor(
 
     private fun inspectMtuErrors(lower: String) {
         val isMtu = "packet too large" in lower || "message too long" in lower
-        if (!isMtu) return
+        if (!isMtu || settingsManager.autoMtuEnabled()) return
 
         val currentMtu = settingsManager.getMtu()
         if (currentMtu <= 1280) return
@@ -458,14 +505,35 @@ class TunnelHealthAdvisor @Inject constructor(
     fun inspectTraffic(rxDelta: Long, txDelta: Long, downBytesPerSec: Long, upBytesPerSec: Long, isPhysicalAlive: Boolean) {
         if (vpnStatusManager.state.value != VpnState.CONNECTED) return
         if (isPhysicalAlive || rxDelta > 0) {
-            offlineSamples = 0
-            if (_issue.value?.kind == HealthIssueKind.NETWORK_UNAVAILABLE) {
-                _issue.value = null
-                cancelNotification()
+            synchronized(lock) {
+                offlineSamples = 0
+                val currentKind = _issue.value?.kind
+                if (currentKind == HealthIssueKind.NETWORK_UNAVAILABLE) {
+                    _issue.value = null
+                    healthyTrafficStreakSeconds = 0
+                    healthyTrafficBytesSinceIssue = 0L
+                    cancelNotification()
+                } else if (currentKind in setOf(HealthIssueKind.CONNECTIVITY_UNVERIFIED, HealthIssueKind.SILENT_BLACKHOLE)) {
+                    if (rxDelta >= 1_024L) {
+                        healthyTrafficStreakSeconds++
+                        healthyTrafficBytesSinceIssue += rxDelta
+                        if (healthyTrafficStreakSeconds >= 3 || healthyTrafficBytesSinceIssue >= 16_384L) {
+                            _issue.value = null
+                            unverifiedConnectivitySession = null
+                            unverifiedConnectivityJob?.cancel()
+                            unverifiedConnectivityJob = null
+                            healthyTrafficStreakSeconds = 0
+                            healthyTrafficBytesSinceIssue = 0L
+                            cancelNotification()
+                        }
+                    } else if (rxDelta == 0L) {
+                        healthyTrafficStreakSeconds = 0
+                    }
+                }
             }
         } else {
-            offlineSamples++
-            if (offlineSamples >= 3 && dismissedServerId != vpnStatusManager.connectedServerId &&
+            val samples = synchronized(lock) { ++offlineSamples }
+            if (samples >= 3 && dismissedServerId != vpnStatusManager.connectedServerId &&
                 _issue.value?.kind !in setOf(HealthIssueKind.NETWORK_UNAVAILABLE, HealthIssueKind.CAPTIVE_PORTAL)) {
                 scanJob?.cancel()
                 transportCheckJob?.cancel()
@@ -481,15 +549,21 @@ class TunnelHealthAdvisor @Inject constructor(
         }
         if (hasSpecificIssue()) return
 
-        // 1. Silent Blackholing: TX sent but 0 RX over 12 seconds
-        if (isPhysicalAlive && txDelta > 15_000L && rxDelta == 0L) {
-            silentTxConsecutiveSeconds++
-            if (silentTxConsecutiveSeconds >= 12) {
+        // 1. Silent Blackholing: TX sent but 0 RX over 8 seconds
+        val shouldConfirmFailure = synchronized(lock) {
+            if (isPhysicalAlive && txDelta > 4_000L && rxDelta == 0L) {
+                silentTxConsecutiveSeconds++
+                if (silentTxConsecutiveSeconds >= 8) {
+                    silentTxConsecutiveSeconds = 0
+                    true
+                } else false
+            } else {
                 silentTxConsecutiveSeconds = 0
-                confirmTunnelFailure()
+                false
             }
-        } else {
-            silentTxConsecutiveSeconds = 0
+        }
+        if (shouldConfirmFailure) {
+            confirmTunnelFailure()
         }
 
         // High bidirectional throughput alone does not establish a routing loop.
@@ -530,10 +604,8 @@ class TunnelHealthAdvisor @Inject constructor(
         timeCheckJob = scope.launch {
             try {
                 val dateStr = NetworkAccessPolicy.withChecks(context) {
-                    val client = okhttp3.OkHttpClient.Builder().callTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
-                        .followRedirects(false).build()
-                    com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(client)
-                        .newCall(okhttp3.Request.Builder().url("https://cp.cloudflare.com/generate_204").head().build())
+                    com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(timeCheckClient)
+                        .newAsyncCall(okhttp3.Request.Builder().url("https://cp.cloudflare.com/generate_204").head().build())
                         .awaitConsumedResponse { it.header("Date") }
                 }
 
@@ -556,11 +628,15 @@ class TunnelHealthAdvisor @Inject constructor(
                         setIssue(issue)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Ignore probe timeouts
             }
         }
     }
+
+    private fun effectiveDns() = vpnStatusManager.temporaryDnsProvider.value ?: settingsManager.getDnsProvider()
 
     private fun startDnsDiagnosis() {
         if (!settingsManager.areChecksAllowed()) return
@@ -572,27 +648,46 @@ class TunnelHealthAdvisor @Inject constructor(
     suspend fun checkDnsFailure(): Boolean = dnsMutex.withLock {
         if (!settingsManager.areChecksAllowed()) return@withLock false
         val snapshot = DnsContext(vpnStatusManager.connectedServerId ?: return@withLock false,
-            vpnStatusManager.sessionToken, settingsManager.getDnsProvider(), settingsManager.getCustomDohUrl(),
+            vpnStatusManager.sessionToken, effectiveDns(), settingsManager.getCustomDohUrl(),
             settingsManager.isFakeDns(), FragmentationProfile.read(settingsManager))
         fun current() = vpnStatusManager.state.value in setOf(VpnState.CONNECTED, VpnState.RECONNECTING) &&
             vpnStatusManager.connectedServerId == snapshot.server && vpnStatusManager.sessionToken == snapshot.token &&
-            settingsManager.getDnsProvider() == snapshot.key && settingsManager.getCustomDohUrl() == snapshot.custom &&
+            effectiveDns() == snapshot.key && settingsManager.getCustomDohUrl() == snapshot.custom &&
             settingsManager.isFakeDns() == snapshot.fakeDns && FragmentationProfile.read(settingsManager) == snapshot.fragment &&
             settingsManager.areChecksAllowed()
         if (!current()) return@withLock false
         val cached = dnsDiagnosisCache
-        if (cached?.context == snapshot && android.os.SystemClock.elapsedRealtime() - cached.checkedAt < 60_000) {
+        if (cached?.context == snapshot && android.os.SystemClock.elapsedRealtime() - cached.checkedAt < (if (cached.issue == null) diagnosisLifetime else 60_000L)) {
             return@withLock cached.issue?.candidate != null
         }
         val endpoints = DnsProviderCatalog.endpoints(snapshot.custom)
         val selected = endpoints.firstOrNull { it.key == snapshot.key } ?: return@withLock false
         // Literal-IP standard endpoints avoid bootstrapping candidates through the failed DNS.
-        val comparison = confirmDnsFailure(selected, DnsProviderCatalog.standard, ::current, ::permittedDnsCheck)
+        val preferred = settingsManager.getDnsProvider()
+        val candidates = when {
+            selected.key != preferred -> DnsProviderCatalog.encrypted.filter { it.key == preferred }
+            settingsManager.isDnsRecoveryEnabled() -> DnsProviderCatalog.encrypted
+            else -> DnsProviderCatalog.standard
+        }
+        val scope = vpnStatusManager.insights.link.value.key to snapshot.server
+        if (raceScope != scope) {
+            raceScope = scope
+            race = DnsRace { vpnStatusManager.insights.resolvers.value[it]?.cost }
+        }
+        var lifetime = 10_000L
+        val comparison = race.compare(selected, candidates, ::current, ::permittedDnsCheck) { endpoint, result ->
+            vpnStatusManager.insights.resolverSample(endpoint.key, result.latencyMs)
+            if (endpoint == selected) {
+                lifetime = ((result.ttlSeconds ?: 2L) * 1000L).coerceIn(0, 30_000)
+                vpnStatusManager.insights.dnsMs.value = result.latencyMs
+            }
+        }
         if (!current()) return@withLock false
         val result = comparison?.let {
             DnsHealthIssue(snapshot.key, selected.label.ifBlank { snapshot.key }, candidate = it.endpoint,
                 candidateLatencyMs = it.latencyMs, isFakeDnsOff = !snapshot.fakeDns)
         }
+        diagnosisLifetime = lifetime
         dnsDiagnosisCache = DnsDiagnosisCache(snapshot, android.os.SystemClock.elapsedRealtime(), result)
         if (result != null && dismissedServerId != snapshot.server) {
             _dnsIssue.value = result
@@ -610,12 +705,22 @@ class TunnelHealthAdvisor @Inject constructor(
     }
 
     private suspend fun permittedHealthCheck(): Boolean? = try {
-        NetworkAccessPolicy.withChecks(context) { vpnStatusManager.performHealthCheck() }
+        NetworkAccessPolicy.withChecks(context) { vpnStatusManager.performHealthCheck(forcePayload = true) }
     } catch (_: WifiRequiredException) { null }
 
-    private suspend fun permittedDnsCheck(endpoint: DnsProviderEndpoint): DnsProviderCheckResult? = try {
-        NetworkAccessPolicy.withChecks(context) { dnsProviderChecker.check(endpoint, viaVpn = true) }
+    private var race = DnsRace()
+    private var raceScope: Pair<String, String>? = null
+    private var diagnosisLifetime = 0L
+    internal suspend fun permittedDnsCheck(endpoint: DnsProviderEndpoint): DnsProviderCheckResult? = try {
+        NetworkAccessPolicy.withChecks(context) { dnsProviderChecker.check(endpoint, viaVpn = true, tunnelRttMs = vpnStatusManager.tunnelRttMsValue) }
     } catch (_: WifiRequiredException) { null }
+
+    internal fun confirmedDnsCandidate(session: Long, selected: String): DnsProviderEndpoint? {
+        val cached = dnsDiagnosisCache ?: return null
+        if (cached.context.token != session || cached.context.key != selected ||
+            android.os.SystemClock.elapsedRealtime() - cached.checkedAt !in 0L..60_000L) return null
+        return cached.issue?.candidate
+    }
 
     private fun setIssue(issue: TunnelHealthIssue) {
         synchronized(lock) {
@@ -624,6 +729,8 @@ class TunnelHealthAdvisor @Inject constructor(
                 unverifiedConnectivityJob?.cancel()
                 unverifiedConnectivityJob = null
             }
+            healthyTrafficStreakSeconds = 0
+            healthyTrafficBytesSinceIssue = 0L
             _issue.value = issue
             val now = android.os.SystemClock.elapsedRealtime()
             if (settingsManager.getNotificationPreferences().allows(issue.kind) && now - lastHealthNotificationAt >= 120_000L) {
@@ -646,8 +753,10 @@ class TunnelHealthAdvisor @Inject constructor(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val disguise = AppDisguiseManager.current(context)
+        val russian = AppDisguiseManager.isRussian(context, settingsManager.getAppLanguage())
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_HEALTH_ALERTS)
-            .setSmallIcon(com.danieldk.splatevpn.R.drawable.ic_qs_vpn)
+            .setSmallIcon(disguise.effectiveNotificationIconRes(stealth = false))
             .setContentTitle(issue.title)
             .setContentText(issue.description)
             .setStyle(NotificationCompat.BigTextStyle().bigText(issue.description))
@@ -656,7 +765,10 @@ class TunnelHealthAdvisor @Inject constructor(
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        if (disguise.isDisguised) {
+            builder.extras.putString("android.substName", disguise.notificationAppName(russian))
+        }
 
         // Primary Action
         if (!issue.primaryActionId.isNullOrBlank() && !issue.primaryActionLabel.isNullOrBlank()) {
@@ -732,6 +844,8 @@ class TunnelHealthAdvisor @Inject constructor(
             unverifiedConnectivitySession = null
             unverifiedConnectivityJob?.cancel()
             unverifiedConnectivityJob = null
+            healthyTrafficStreakSeconds = 0
+            healthyTrafficBytesSinceIssue = 0L
             _issue.value = null
             _dnsIssue.value = null
             cancelNotification()

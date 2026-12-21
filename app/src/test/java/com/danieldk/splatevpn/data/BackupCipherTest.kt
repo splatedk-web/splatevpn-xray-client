@@ -28,4 +28,11 @@ class BackupCipherTest {
         encrypted.addProperty("iterations", Int.MAX_VALUE)
         assertThrows(IllegalArgumentException::class.java) { BackupCipher.decryptIfNeeded(encrypted.toString(), "password123".toCharArray()) }
     }
+    @Test fun detectsEncryptedAndLegacyBackupEnvelopes() {
+        val legacy = """{"app":"SplateVPN"}"""
+        val encoded = BackupCipher.encrypt(legacy, "password123".toCharArray())
+        assertTrue(BackupCipher.isEncrypted(encoded))
+        assertFalse(BackupCipher.isEncrypted(legacy))
+        assertThrows(RuntimeException::class.java) { BackupCipher.isEncrypted("{not-json") }
+    }
 }

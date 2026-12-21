@@ -22,9 +22,9 @@
     <string name="recommended_battery_hint">Помогает Android сохранять работу VPN и Tor при выключенном экране.</string>
     <string name="recommended_background">Работа в фоне и автозапуск</string>
     <string name="recommended_background_restricted">Android сейчас ограничивает работу приложения в фоне.</string>
-    <string name="recommended_background_hint">Ограничения производителя и автозапуск проверьте вручную в настройках приложения.</string>
+    <string name="recommended_background_hint">Разрешите автозапуск и работу в фоне. После принудительной остановки откройте SplateVPN вручную.</string>
     <string name="recommended_vpn">Постоянный VPN</string>
-    <string name="recommended_vpn_hint">По желанию. В Android можно настроить восстановление VPN и блокировку соединений без VPN.</string>
+    <string name="recommended_vpn_hint">Откройте настройки SplateVPN в списке VPN и включите «Постоянный VPN». Блокировка трафика без VPN необязательна.</string>
     <string name="recommended_manage">Настроить</string>
     <string name="recommended_open">Открыть настройки</string>
     <string name="recommended_open_failed">Эта страница настроек недоступна на устройстве.</string>

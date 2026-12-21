@@ -118,11 +118,10 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
     var torDownloadMessage by remember { mutableStateOf<String?>(null) }
     var torDownloadError by remember { mutableStateOf<String?>(null) }
 
-    val global by viewModel.isGlobalAppProxy.collectAsState()
-    val perAppMode by viewModel.perAppMode.collectAsState()
-    val savedPackages by viewModel.perAppPackages.collectAsState()
+    val savedAppRouting by viewModel.appRouting.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val loadingApps by viewModel.isLoadingApps.collectAsState()
+    val hasLoadedApps by viewModel.hasLoadedApps.collectAsState()
     val television = remember(context) { isTelevisionDevice(context) }
     val inputModeManager = LocalInputModeManager.current
     if (television) {
@@ -131,10 +130,30 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
             inputModeManager.requestInputMode(InputMode.Keyboard)
         }
     }
-    var appModeName by rememberSaveable { mutableStateOf(com.danieldk.splatevpn.data.AppRoutingMode.fromSettings(global, perAppMode).name) }
-    var appPackages by rememberSaveable { mutableStateOf(savedPackages.toList()) }
+    var appModeName by rememberSaveable { mutableStateOf(savedAppRouting.mode.name) }
+    var includedApps by rememberSaveable { mutableStateOf(savedAppRouting.included.toList()) }
+    var excludedApps by rememberSaveable { mutableStateOf(savedAppRouting.excluded.toList()) }
+    val appRouting = remember(appModeName, includedApps, excludedApps) {
+        com.danieldk.splatevpn.data.AppRoutingSelection(com.danieldk.splatevpn.data.AppRoutingMode.valueOf(appModeName),
+            includedApps.toSet(), excludedApps.toSet())
+    }
     var appsEdited by rememberSaveable { mutableStateOf(false) }
     var choosingApps by rememberSaveable { mutableStateOf(false) }
+    var showSkipRegionalAppsConfirm by remember { mutableStateOf(false) }
+    val selectedRoutingRegion = remember(region) { RoutingRegion.fromId(region) }
+    val matchedLocalApps = remember(installedApps, selectedRoutingRegion) {
+        if (selectedRoutingRegion == RoutingRegion.INTERNATIONAL) emptyList()
+        else com.danieldk.splatevpn.data.RussianAppsPreset.matchPackagesForRegion(
+            installedApps.map { it.packageName },
+            selectedRoutingRegion
+        )
+    }
+    val localAppsAlreadyExcluded = appsEdited &&
+        appModeName == com.danieldk.splatevpn.data.AppRoutingMode.EXCLUDE.name &&
+        matchedLocalApps.isNotEmpty() &&
+        matchedLocalApps.all { it in excludedApps }
+    val isRegionalAppsScanPending = selectedRoutingRegion != RoutingRegion.INTERNATIONAL &&
+        (loadingApps || !hasLoadedApps)
     val servers by viewModel.allServers.collectAsState()
 
     val backupPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -195,8 +214,7 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                     region,
                     mode,
                     presets,
-                    if (appsEdited) com.danieldk.splatevpn.data.AppRoutingMode.valueOf(appModeName) else null,
-                    appPackages.toSet()
+                    appRouting.takeIf { appsEdited }
                 ) {
                     if (connect && !viewModel.shouldDeferTvSetupConnection()) onConnect()
                 }
@@ -238,19 +256,20 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                     }
                     Box(Modifier.weight(1f)) {
                         AppRoutingContent(
-                            com.danieldk.splatevpn.data.AppRoutingMode.valueOf(appModeName),
-                            appPackages.toSet(),
+                            appRouting,
                             false,
                             installedApps,
                             loadingApps,
                             onRefresh = { viewModel.loadInstalledApps(context, forceReload = true) },
-                            onApply = { chosen, packages ->
-                                appModeName = chosen.name
-                                appPackages = packages.toList()
+                            onApply = { choice ->
+                                appModeName = choice.mode.name
+                                includedApps = choice.included.toList()
+                                excludedApps = choice.excluded.toList()
                                 appsEdited = true
                                 choosingApps = false
                                 tick()
-                            }
+                            },
+                            routingRegion = region
                         )
                     }
                 }
@@ -275,6 +294,9 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = 800.dp)
+                    .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 // Header Step Navigation Strip
@@ -300,7 +322,7 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                 .liquidGlass(
                                     cornerRadius = 12,
                                     accentBorder = if (isCurrent) colors.accentCyan else if (isDone) colors.accentEmerald.copy(alpha = 0.5f) else null,
-                                    backgroundColor = if (isCurrent) colors.accentCyan.copy(alpha = 0.16f) else if (isDone) colors.accentEmerald.copy(alpha = 0.1f) else null,
+                                    tint = if (isCurrent) colors.accentCyan.copy(alpha = 0.16f) else if (isDone) colors.accentEmerald.copy(alpha = 0.1f) else null,
                                     innerSheen = isCurrent
                                 )
                                 .tvFocusOutline(index <= step && !busy)
@@ -519,7 +541,7 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                             .liquidGlass(
                                                 cornerRadius = 10,
                                                 accentBorder = if (serverSourceTab == 0) colors.accentCyan else null,
-                                                backgroundColor = if (serverSourceTab == 0) colors.accentCyan.copy(alpha = 0.16f) else null,
+                                                tint = if (serverSourceTab == 0) colors.accentCyan.copy(alpha = 0.16f) else null,
                                                 innerSheen = serverSourceTab == 0
                                             )
                                             .tvFocusOutline()
@@ -548,7 +570,7 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                             .liquidGlass(
                                                 cornerRadius = 10,
                                                 accentBorder = if (serverSourceTab == 1) colors.accentEmerald else null,
-                                                backgroundColor = if (serverSourceTab == 1) colors.accentEmerald.copy(alpha = 0.16f) else null,
+                                                tint = if (serverSourceTab == 1) colors.accentEmerald.copy(alpha = 0.16f) else null,
                                                 innerSheen = serverSourceTab == 1
                                             )
                                             .tvFocusOutline()
@@ -578,6 +600,18 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                         color = colors.textSecondary,
                                         fontSize = 13.sp
                                     )
+                                    val onboardingClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                                    val trimmedOnboardingLink = link.trim()
+                                    val onboardingLinkRecognized = remember(trimmedOnboardingLink) {
+                                        trimmedOnboardingLink.isEmpty() ||
+                                            com.danieldk.splatevpn.data.AmneziaWg.looksLike(trimmedOnboardingLink) ||
+                                            com.danieldk.splatevpn.data.LinkParser.normalizeSubscriptionUrl(trimmedOnboardingLink) != null ||
+                                            com.danieldk.splatevpn.data.LinkParser.isEncryptedSubscriptionLink(trimmedOnboardingLink) ||
+                                            com.danieldk.splatevpn.data.LinkParser.isBase64Content(trimmedOnboardingLink) ||
+                                            com.danieldk.splatevpn.data.LinkParser.unwrapImportLink(trimmedOnboardingLink) != null ||
+                                            listOf("vless://", "hy2://", "hysteria2://", "vmess://", "ss://", "trojan://", "wireguard://", "socks5://", "socks://")
+                                                .any { prefix -> trimmedOnboardingLink.startsWith(prefix, ignoreCase = true) }
+                                    }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         OutlinedTextField(
                                             value = link,
@@ -587,12 +621,38 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                                 error = false
                                             },
                                             label = { Text(r.getString(R.string.onboarding_server_hint)) },
+                                            isError = trimmedOnboardingLink.isNotEmpty() && !onboardingLinkRecognized,
                                             modifier = Modifier.fillMaxWidth(),
                                             minLines = 2,
                                             maxLines = 4
                                         )
                                     }
+                                    if (trimmedOnboardingLink.isNotEmpty()) {
+                                        Text(
+                                            text = if (onboardingLinkRecognized) {
+                                                strings.localized("Ссылка распознана и готова к импорту", "Link recognized and ready to import")
+                                            } else {
+                                                strings.localized("Формат ссылки не распознан — проверьте перед продолжением", "Link format not recognized — check before continuing")
+                                            },
+                                            color = if (onboardingLinkRecognized) colors.accentEmerald else colors.accentAmber,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.weight(1f)) {
+                                            GlassSettingsAction(
+                                                strings.localized("Вставить", "Paste"),
+                                                onClick = {
+                                                    val pasted = onboardingClipboard.getText()?.text?.trim().orEmpty()
+                                                    if (pasted.isNotEmpty()) {
+                                                        link = pasted
+                                                        backupUri = null
+                                                        error = false
+                                                        tick()
+                                                    }
+                                                }
+                                            )
+                                        }
                                         if (!television) {
                                             Box(Modifier.weight(1f)) {
                                                 GlassSettingsAction(r.getString(R.string.qr_import_title), onClick = qr)
@@ -761,6 +821,12 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                             }
 
                             3 -> {
+                                val selectedRegion = selectedRoutingRegion
+                                LaunchedEffect(selectedRegion) {
+                                    if (selectedRegion != RoutingRegion.INTERNATIONAL) {
+                                        viewModel.loadInstalledApps(context)
+                                    }
+                                }
                                 Text(
                                     text = r.getString(R.string.onboarding_apps),
                                     style = MaterialTheme.typography.titleLarge,
@@ -772,6 +838,97 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                     color = colors.textSecondary,
                                     fontSize = 13.sp
                                 )
+                                if (selectedRegion != RoutingRegion.INTERNATIONAL) {
+                                    val localAlreadyApplied = localAppsAlreadyExcluded
+                                    val localTitle = when (selectedRegion) {
+                                        RoutingRegion.RUSSIA -> strings.localized("Исключить РФ-приложения (анти-детект)", "Bypass Russian apps (anti-detect)")
+                                        RoutingRegion.CHINA -> strings.localized("Исключить приложения Китая (CN)", "Bypass Chinese apps (CN)")
+                                        RoutingRegion.IRAN -> strings.localized("Исключить приложения Ирана (IR)", "Bypass Iranian apps (IR)")
+                                        RoutingRegion.INTERNATIONAL -> ""
+                                    }
+                                    val localExamples = when (selectedRegion) {
+                                        RoutingRegion.RUSSIA -> strings.localized("Госуслуги, MAX, Ozon, WB, Яндекс, банки и др.", "Gosuslugi, MAX, Ozon, WB, Yandex, banks, etc.")
+                                        RoutingRegion.CHINA -> strings.localized("WeChat, Alipay, Taobao, JD, Douyin, банки и др.", "WeChat, Alipay, Taobao, JD, Douyin, banks, etc.")
+                                        RoutingRegion.IRAN -> strings.localized("Snapp, Digikala, Divar, Rubika, Eitaa, банки и др.", "Snapp, Digikala, Divar, Rubika, Eitaa, banks, etc.")
+                                        RoutingRegion.INTERNATIONAL -> ""
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .liquidGlass(
+                                                cornerRadius = 16,
+                                                accentBorder = if (localAlreadyApplied) colors.accentEmerald.copy(alpha = 0.55f) else colors.accentAmber.copy(alpha = 0.50f),
+                                                tint = if (localAlreadyApplied) colors.accentEmerald.copy(alpha = 0.08f) else colors.accentAmber.copy(alpha = 0.06f)
+                                            )
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = localTitle,
+                                            color = colors.textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (isRegionalAppsScanPending) {
+                                            LinearProgressIndicator(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = colors.accentAmber,
+                                                trackColor = colors.borderSubtle
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isRegionalAppsScanPending) {
+                                                strings.localized(
+                                                    "Сканирование установленных местных приложений… Дождитесь завершения проверки.",
+                                                    "Scanning installed local apps… Please wait until the scan finishes."
+                                                )
+                                            } else if (matchedLocalApps.isEmpty()) {
+                                                String.format(
+                                                    strings.localized("%s — на устройстве не найдены.", "%s — none detected on device."),
+                                                    localExamples
+                                                )
+                                            } else {
+                                                String.format(
+                                                    strings.localized(
+                                                        "%s — найдено: %d. Они пойдут напрямую без VPN на уровне системы.",
+                                                        "%s — found: %d. They will bypass VPN directly at the OS level."
+                                                    ),
+                                                    localExamples,
+                                                    matchedLocalApps.size
+                                                )
+                                            },
+                                            color = colors.textSecondary,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                        if (!isRegionalAppsScanPending && matchedLocalApps.isNotEmpty()) {
+                                            if (localAlreadyApplied) {
+                                                Text(
+                                                    text = strings.localized("Исключение местных приложений включено (%d)", "Local app bypass enabled (%d)").format(matchedLocalApps.size),
+                                                    color = colors.accentEmerald,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            } else {
+                                                Button(
+                                                    onClick = {
+                                                        appModeName = com.danieldk.splatevpn.data.AppRoutingMode.EXCLUDE.name
+                                                        excludedApps = (appRouting.excluded + matchedLocalApps).toList()
+                                                        appsEdited = true
+                                                        tick()
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth().testTag("onboardingRegionalAppsBypass"),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentAmber, contentColor = colors.onAccent)
+                                                ) {
+                                                    Text(
+                                                        text = strings.localized("Исключить местные приложения (%d)", "Bypass local apps (%d)").format(matchedLocalApps.size),
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 GlassSettingsAction(
                                     label = LocalAppStrings.current.appRoutingTitle,
                                     onClick = {
@@ -782,7 +939,7 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                                 if (appsEdited) {
                                     Text(
                                         text = LocalAppStrings.current.appRouting.title(com.danieldk.splatevpn.data.AppRoutingMode.valueOf(appModeName)) +
-                                            " · ${appPackages.size} " + strings.localized("прил.", "apps"),
+                                            " · ${appRouting.packages().size} " + strings.localized("прил.", "apps"),
                                         color = colors.accentCyan,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -880,21 +1037,123 @@ fun OnboardingScreen(viewModel: MainViewModel, theme: String, onConnect: () -> U
                             Text(r.getString(if (step == 0) R.string.onboarding_skip else R.string.onboarding_back), color = colors.textSecondary)
                         }
 
+                        val nextBlockedByAppScan = step == 3 && isRegionalAppsScanPending
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(start = 12.dp).testTag("onboardingNext")
                         ) {
                             GlassSettingsAction(
-                                label = r.getString(if (quickSetup && step == 1 || step == 6) R.string.onboarding_done else R.string.onboarding_next),
-                                enabled = !busy,
+                                label = when {
+                                    nextBlockedByAppScan -> strings.localized("Сканирование…", "Scanning…")
+                                    quickSetup && step == 1 || step == 6 -> r.getString(R.string.onboarding_done)
+                                    else -> r.getString(R.string.onboarding_next)
+                                },
+                                enabled = !busy && !nextBlockedByAppScan,
                                 onClick = {
                                     tick()
                                     if (step == 0) quickSetup = false
-                                    if (quickSetup && step == 1) finish(false)
-                                    else if (step < 6) step++ else finish(false)
+                                    val shouldConfirmSkipLocalApps = step == 3 &&
+                                        selectedRoutingRegion != RoutingRegion.INTERNATIONAL &&
+                                        matchedLocalApps.isNotEmpty() &&
+                                        !localAppsAlreadyExcluded &&
+                                        appModeName != com.danieldk.splatevpn.data.AppRoutingMode.INCLUDE.name
+                                    if (shouldConfirmSkipLocalApps) {
+                                        showSkipRegionalAppsConfirm = true
+                                    } else if (quickSetup && step == 1) {
+                                        finish(false)
+                                    } else if (step < 6) {
+                                        step++
+                                    } else {
+                                        finish(false)
+                                    }
                                 }
                             )
+                        }
+                    }
+                }
+
+                if (showSkipRegionalAppsConfirm) {
+                    val regionAppsNameRu = when (selectedRoutingRegion) {
+                        RoutingRegion.RUSSIA -> "российские приложения"
+                        RoutingRegion.CHINA -> "приложения Китая"
+                        RoutingRegion.IRAN -> "приложения Ирана"
+                        RoutingRegion.INTERNATIONAL -> "местные приложения"
+                    }
+                    val regionAppsNameEn = when (selectedRoutingRegion) {
+                        RoutingRegion.RUSSIA -> "Russian apps"
+                        RoutingRegion.CHINA -> "Chinese apps"
+                        RoutingRegion.IRAN -> "Iranian apps"
+                        RoutingRegion.INTERNATIONAL -> "local apps"
+                    }
+                    com.danieldk.splatevpn.ui.components.ToolDialog(
+                        onDismissRequest = { showSkipRegionalAppsConfirm = false },
+                        maxWidth = 420.dp
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .liquidGlass(cornerRadius = 11, accentBorder = colors.accentAmber.copy(alpha = 0.6f), innerSheen = true),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.WarningAmber, contentDescription = null, tint = colors.accentAmber, modifier = Modifier.size(20.dp))
+                                }
+                                Text(
+                                    text = strings.localized(
+                                        "Не добавлять %s в исключения?",
+                                        "Continue without bypassing %s?"
+                                    ).format(if (strings is com.danieldk.splatevpn.ui.theme.RussianAppStrings) regionAppsNameRu else regionAppsNameEn),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Text(
+                                text = String.format(
+                                    strings.localized(
+                                        "На устройстве найдено %d местных приложений (банки, Госуслуги, маркетплейсы и др.). Без добавления в исключения они могут обнаруживать VPN, блокировать вход или работать нестабильно.\n\nДобавить их в исключения прямо сейчас?",
+                                        "Found %d local apps on this device (banks, government services, marketplaces, etc.). Without bypassing VPN, they may detect VPN, block sign-in, or fail to load.\n\nAdd them to exceptions now?"
+                                    ),
+                                    matchedLocalApps.size
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                lineHeight = 18.sp
+                            )
+                            Button(
+                                onClick = {
+                                    appModeName = com.danieldk.splatevpn.data.AppRoutingMode.EXCLUDE.name
+                                    excludedApps = (appRouting.excluded + matchedLocalApps).toList()
+                                    appsEdited = true
+                                    showSkipRegionalAppsConfirm = false
+                                    tick()
+                                    step = 4
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("onboardingConfirmAddRegionalApps"),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.accentEmerald, contentColor = colors.onAccent)
+                            ) {
+                                Text(
+                                    text = strings.localized("Добавить в исключения (%d)", "Add to exceptions (%d)").format(matchedLocalApps.size),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    showSkipRegionalAppsConfirm = false
+                                    tick()
+                                    step = 4
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("onboardingConfirmSkipRegionalApps")
+                            ) {
+                                Text(strings.localized("Продолжить без исключений", "Continue without exceptions"))
+                            }
                         }
                     }
                 }

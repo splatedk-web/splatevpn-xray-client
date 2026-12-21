@@ -39,6 +39,37 @@ class TvRemoteControlsTest {
     private fun focus(tag: String) = compose.onNodeWithTag(tag)
         .performSemanticsAction(SemanticsActions.RequestFocus) { it() }.assertIsFocused()
 
+    @Test fun lateSettingsTargetGetsFocusOnlyOnFirstPlacement() {
+        var show by mutableStateOf(false)
+        setContent {
+            val initial = com.danieldk.splatevpn.ui.components.rememberTvInitialFocus()
+            Column {
+                TvActionButton("Other", {}, tag = "other")
+                if (show) TvActionButton("Settings", {}, initial, tag = "late")
+            }
+        }
+        focus("other")
+        compose.runOnIdle { show = true }
+        compose.onNodeWithTag("late").assertIsFocused()
+        focus("other")
+        compose.runOnIdle { show = false }
+        compose.waitForIdle()
+        compose.runOnIdle { show = true }
+        compose.onNodeWithTag("other").assertIsFocused()
+    }
+
+    @Test fun reportCanBeReadWithRemote() {
+        setContent {
+            com.danieldk.splatevpn.ui.components.DiagnosticReportPreview("TV diagnostics\n".repeat(90)) {}
+        }
+        compose.onNodeWithTag("reportSave").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("reportBody").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        val range = compose.onNodeWithTag("reportBody").fetchSemanticsNode().config[
+            androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+        compose.runOnIdle { assertTrue(range.value() > 0f) }
+    }
+
     @Test fun remoteCanToggleBalancerAndChangeItsModeWithoutTouch() {
         val enabled = mutableStateOf(false)
         val preferences = mutableStateOf(BalancerPreferences())

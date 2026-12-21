@@ -2,7 +2,83 @@ package com.danieldk.splatevpn.data
 
 import java.io.File
 
+internal data class UpdateDownloadCandidate(
+    val url: String,
+    val expectedSize: Long?,
+    val expectedSha256: String,
+    val connectTimeoutMs: Int = 15000
+)
+
 internal object UpdateFilePolicy {
+    const val PRIMARY_RELEASE_API_URL =
+        "https://spl-project.cyou/api/releases/android/latest"
+    const val FALLBACK_GITHUB_RELEASE_API_URL =
+        "https://api.github.com/repos/splatedk-web/splatevpn-xray-client/releases/latest"
+    val RELEASE_API_URLS: List<String> = listOf(
+        PRIMARY_RELEASE_API_URL,
+        FALLBACK_GITHUB_RELEASE_API_URL
+    )
+    const val PRIMARY_UNIVERSAL_APK_URL =
+        "https://spl-project.cyou/downloads/android/universal/SplateVPN-universal.apk"
+    const val FOREGROUND_RECHECK_UP_TO_DATE_MS = 6L * 60L * 60L * 1000L
+    const val FOREGROUND_RECHECK_RETRY_MS = 15L * 60L * 1000L
+
+    fun shouldRecheckOnForeground(
+        lastCheckedAtMs: Long,
+        lastResult: UpdateCheckResult?,
+        hasAvailableUpdate: Boolean,
+        nowMs: Long
+    ): Boolean {
+        if (hasAvailableUpdate) return false
+        if (lastCheckedAtMs <= 0L) return true
+        val elapsedMs = (nowMs - lastCheckedAtMs).coerceAtLeast(0L)
+        return when (lastResult) {
+            is UpdateCheckResult.Available -> false
+            UpdateCheckResult.UpToDate -> elapsedMs >= FOREGROUND_RECHECK_UP_TO_DATE_MS
+            UpdateCheckResult.Failed, UpdateCheckResult.WifiRequired, null -> elapsedMs >= FOREGROUND_RECHECK_RETRY_MS
+        }
+    }
+
+    fun githubFallbackAssetUrl(tagName: String, assetName: String?, currentDownloadUrl: String): String? {
+        val host = runCatching { java.net.URI(currentDownloadUrl).host }.getOrNull()
+        if (host?.equals("github.com", ignoreCase = true) == true) return null
+        val cleanTag = tagName.trim().takeIf {
+            it.isNotEmpty() && it.none { ch -> ch.isISOControl() || ch in "/\\?#" }
+        } ?: return null
+        val cleanAsset = assetName?.trim()?.takeIf {
+            it.endsWith(".apk", ignoreCase = true) && it.none { ch -> ch.isISOControl() || ch in "/\\?#" }
+        } ?: return null
+        return "https://github.com/splatedk-web/splatevpn-xray-client/releases/download/$cleanTag/$cleanAsset"
+    }
+
+    fun githubFallbackAssetUrls(tagName: String, assetName: String?, currentDownloadUrl: String): List<String> = buildList {
+        val primary = githubFallbackAssetUrl(tagName, assetName, currentDownloadUrl) ?: return@buildList
+        add(primary)
+        val cleanTag = tagName.trim()
+        val cleanVersion = cleanTag.removePrefix("v").removePrefix("V")
+        val cleanAsset = assetName?.trim().orEmpty()
+        if (cleanVersion.isNotEmpty() &&
+            cleanAsset.startsWith("SplateVPN-", ignoreCase = true) &&
+            !cleanAsset.contains("-$cleanVersion-", ignoreCase = true)
+        ) {
+            val suffix = cleanAsset.substring("SplateVPN-".length)
+            val versionedName = "SplateVPN-$cleanVersion-$suffix"
+            githubFallbackAssetUrl(cleanTag, versionedName, currentDownloadUrl)?.let {
+                if (it != primary) add(it)
+            }
+        }
+    }
+
+    fun downloadCandidates(info: UpdateInfo): List<UpdateDownloadCandidate> = buildList {
+        val digest = info.apkSha256?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) } ?: return@buildList
+        val urls = (listOfNotNull(info.downloadUrl, info.fallbackDownloadUrl) + info.extraFallbackDownloadUrls)
+            .filter { it.isNotBlank() }
+            .distinct()
+        for (url in urls) {
+            add(UpdateDownloadCandidate(url, info.apkSize, digest.lowercase()))
+        }
+    }
+
     fun stagedApk(destination: File): File = File(destination.parentFile, ".${destination.name}.download.apk")
 
     fun sha256FromAsset(digest: String?): String? =
@@ -29,6 +105,21 @@ internal object UpdateFilePolicy {
         val file = File(directory, "splatevpn_${version}_$asset")
         require(file.canonicalFile.parentFile == directory.canonicalFile) { "Update file is outside its cache directory" }
         return file
+    }
+
+    fun isTrustedReleaseHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase()?.removeSuffix(".") ?: return false
+        return normalized == "github.com" || normalized == "spl-project.cyou"
+    }
+
+    fun isTrustedDownloadHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase()?.removeSuffix(".") ?: return false
+        return normalized == "spl-project.cyou" ||
+            normalized.endsWith(".spl-project.cyou") ||
+            normalized == "github.com" ||
+            normalized.endsWith(".github.com") ||
+            normalized == "githubusercontent.com" ||
+            normalized.endsWith(".githubusercontent.com")
     }
 
     fun isNewerVersion(current: String, remote: String): Boolean {

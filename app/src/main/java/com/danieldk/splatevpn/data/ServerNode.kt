@@ -1,9 +1,17 @@
 package com.danieldk.splatevpn.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "servers")
+@Entity(
+    tableName = "servers",
+    indices = [
+        Index(value = ["subId"]),
+        Index(value = ["isSelected"]),
+        Index(value = ["isRetained"])
+    ]
+)
 data class ServerNode(
     @PrimaryKey
     val id: String,

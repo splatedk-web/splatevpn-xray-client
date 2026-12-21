@@ -29,6 +29,21 @@ class HealthAdvisorRegressionTest {
         }
     }
 
+    @Test fun sustainedIncomingTrafficClearsUnverifiedConnectivityWarning() = runBlocking {
+        withIsolatedAdvisor { _, status, advisor ->
+            val server = requireNotNull(status.connectedServerId)
+            val session = status.sessionToken
+            advisor.reportUnverifiedConnectivity(server, session)
+            assertEquals(HealthIssueKind.CONNECTIVITY_UNVERIFIED, advisor.issue.value?.kind)
+            advisor.inspectTraffic(rxDelta = 512, txDelta = 1024, downBytesPerSec = 512, upBytesPerSec = 1024, isPhysicalAlive = true)
+            assertEquals(HealthIssueKind.CONNECTIVITY_UNVERIFIED, advisor.issue.value?.kind)
+            repeat(3) {
+                advisor.inspectTraffic(rxDelta = 2048, txDelta = 512, downBytesPerSec = 2048, upBytesPerSec = 512, isPhysicalAlive = true)
+            }
+            assertNull(advisor.issue.value)
+        }
+    }
+
     @Test fun neutralWarningCannotReplaceOrClearASpecificNetworkDiagnosis() = runBlocking {
         withIsolatedAdvisor { _, status, advisor ->
             val server = requireNotNull(status.connectedServerId)

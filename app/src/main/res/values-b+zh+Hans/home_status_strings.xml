@@ -8,13 +8,23 @@
     <string name="connection_tor_limit">已达到 Tor 重连次数上限</string>
     <string name="connection_tor_changed">Tor 配置已更改</string>
     <string name="connection_tor_failed">Tor 重新连接失败</string>
+    <string name="connection_vpn_tor_timeout">Tor 未能及时通过此 VPN 服务器连接。请尝试其他 VPN 服务器。</string>
     <string name="folder_update">更新订阅</string>
     <string name="folder_ping">测试延迟</string>
-    <string name="preset_lte_name">白名单（LTE 已检测）</string>
-    <string name="preset_black_name">黑名单（Black VLESS）</string>
+    <string name="preset_lte_name">hussaroff · 白名单 (LTE)</string>
+    <string name="preset_black_name">Igareck · 黑名单</string>
+    <string name="preset_rkp_wl_name">RKP · 白名单</string>
+    <string name="preset_rkp_bl_name">RKP · 黑名单</string>
     <string name="release_translating">正在翻译更新说明… 可能需要下载语言模型。</string>
     <string name="release_translation_failed">翻译暂不可用，正在显示原文。</string>
     <string name="release_original">显示原文</string>
     <string name="release_translated">显示译文</string>
     <string name="release_machine_translation">自动翻译</string>
+    <string name="connection_igareck_starting">Anti-DPI：正在启动…</string>
+    <string name="connection_igareck_tuning">Anti-DPI：正在选择策略…</string>
+    <string name="connection_igareck_setup">请在首页连接 Anti-DPI</string>
+    <string name="connection_igareck_pending">Anti-DPI：模块仍在连接。</string>
+    <string name="connection_igareck_failed">Anti-DPI：无法启动已保存的策略。</string>
+    <string name="connection_igareck_wifi_required">Anti-DPI 正在等待连接到可信的 Wi-Fi。</string>
+    <string name="connection_igareck_debugging_off">VPN 正在等待 Anti-DPI。请在开发者选项中检查无线调试。</string>
 </resources>

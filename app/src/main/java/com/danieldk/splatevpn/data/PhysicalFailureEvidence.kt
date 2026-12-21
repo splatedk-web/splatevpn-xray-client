@@ -64,7 +64,7 @@ class PhysicalFailureEvidence @Inject constructor(
     private val settings: SettingsManager
 ) {
     private val gate = FailureEvidenceGate()
-    private val base = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+    private val base = com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder().proxy(Proxy.NO_PROXY)
         .connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS)
         .callTimeout(3, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
 
@@ -82,7 +82,7 @@ class PhysicalFailureEvidence @Inject constructor(
                 anyReachable(physicalControlUrls(RoutingRegion.fromId(settings.getRoutingRegion()))) { url ->
                     try {
                         // Certificate-verified HTTPS headers, including 403/405, prove an actual exchange.
-                        client.newCall(Request.Builder().url(url).head().build()).awaitConsumedResponse { true }
+                        client.newAsyncCall(Request.Builder().url(url).head().build()).awaitConsumedResponse { true }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: java.io.IOException) { false }
                 }

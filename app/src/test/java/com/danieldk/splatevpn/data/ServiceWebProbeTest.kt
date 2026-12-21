@@ -1,5 +1,6 @@
 package com.danieldk.splatevpn.data
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,6 +17,25 @@ class ServiceWebProbeTest {
             <script src="https://static.whatsapp.net:8443/app.js"></script>"""
         assertTrue(ServiceWebProbe.scriptUrls(html, base, domains).isEmpty())
         assertTrue(ServiceWebProbe.scriptUrls("""<form id="captcha"><script src="/app.js"></script>""", base, domains).isEmpty())
+    }
+
+    @Test fun whatsappWebUsesDesktopPageAndTriesAnotherTrustedScriptAfterIoError() {
+        val paths = mutableListOf<String>()
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertFalse(request.header("User-Agent").orEmpty().contains("Mobile"))
+            paths += request.url.encodedPath
+            val (type, body) = when (request.url.encodedPath) {
+                "/" -> "text/html" to """<script src="/one"></script><script src="/two"></script>"""
+                "/one" -> throw java.io.IOException("fixture")
+                "/two" -> "application/javascript" to "x".repeat(8192)
+                else -> error("unexpected URL")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").header("Content-Type", type).body(body.toResponseBody()).build()
+        }.build()
+        assertTrue(ServiceWebProbe.check(client, BalancerGoal.WHATSAPP, {}, {}))
+        assertEquals(listOf("/", "/one", "/two"), paths)
     }
 
     @Test fun applicationRequiresAnActualJavascriptResponse() {

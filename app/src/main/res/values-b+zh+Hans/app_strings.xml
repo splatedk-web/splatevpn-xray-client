@@ -12,7 +12,7 @@
     <string name="app_tabnodes" formatted="false">服务器</string>
     <string name="app_tabrouting" formatted="false">应用</string>
     <string name="app_tabconfig" formatted="false">设置</string>
-    <string name="app_standbyunprotected" formatted="false">待机 • 未保护</string>
+    <string name="app_standbyunprotected" formatted="false">待机</string>
     <string name="app_encryptedsession" formatted="false">已连接 • %s</string>
     <string name="app_resolvinglocation" formatted="false">正在查询位置…</string>
     <string name="app_protectedgateway" formatted="false">安全隧道</string>
@@ -160,9 +160,9 @@
     <string name="app_uicamera" formatted="false">相机</string>
     <string name="app_uiautoimport" formatted="false">自动导入</string>
     <string name="app_uilinkhint" formatted="false">vless://…、vmess://… 或 https://…</string>
-    <string name="app_uipresetharvester" formatted="false">Harvester（可用节点）</string>
-    <string name="app_uipresetcidr" formatted="false">白名单 (CIDR RU)</string>
-    <string name="app_uipresetuniversal" formatted="false">白名单（通用）</string>
+    <string name="app_uipresetharvester" formatted="false">Harvester · 可用节点</string>
+    <string name="app_uipresetcidr" formatted="false">Igareck · 白名单 (CIDR)</string>
+    <string name="app_uipresetuniversal" formatted="false">zieng2 · 白名单</string>
     <string name="app_approutingconnected" formatted="false">VPN 已连接。应用遵循所选路由规则。</string>
     <string name="app_approutingdisconnected" formatted="false">VPN 未连接。请在首页连接以应用路由。</string>
     <string name="app_fieldaddresserror" formatted="false">请输入主机名或 IP，不含协议、路径或空格</string>
@@ -234,13 +234,17 @@
     <string name="app_themeamoled" formatted="false">AMOLED</string>
     <string name="app_themelight" formatted="false">浅色</string>
     <string name="app_themesystem" formatted="false">跟随系统</string>
+    <string name="app_themecyberpunk" formatted="false">赛博朋克</string>
+    <string name="app_themewinterauto" formatted="false">冬日（自动）</string>
     <string name="app_themewinter" formatted="false">冬日深色</string>
     <string name="app_themewinterlight" formatted="false">冬日浅色</string>
+    <string name="app_themenewyear" formatted="false">新年</string>
     <string name="app_themered" formatted="false">红色</string>
     <string name="app_themeaurora" formatted="false">极光</string>
     <string name="app_themeocean" formatted="false">深海</string>
     <string name="app_themesakura" formatted="false">月下樱花</string>
     <string name="app_themepony" formatted="false">小马</string>
+    <string name="app_themesnowleopard" formatted="false">雪豹</string>
     <string name="app_themewinx" formatted="false">Winx · Bloom</string>
     <string name="app_glasstransparencytitle" formatted="false">卡片透明度</string>
     <string name="app_glasstransparencysubtitle" formatted="false">调整卡片与底栏透明度，文字和控件保持清晰。</string>

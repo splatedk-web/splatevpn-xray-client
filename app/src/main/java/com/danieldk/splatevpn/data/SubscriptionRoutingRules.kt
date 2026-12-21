@@ -4,19 +4,22 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.IDN
 import java.net.InetAddress
 
 /** A deliberately bounded projection of remote routing onto the app's three managed outbounds.
  * Unknown conditions are never dropped from a rule. A partially supported set cannot be activated.
- * Remote listeners, DNS, scripts, rule providers, balancers and outbound chains are not imported here.
+ * Remote listeners, DNS, scripts, balancers and outbound chains are not imported here.
  */
 object SubscriptionRoutingRules {
     const val MAX_RULES = 512
     const val MAX_STORED_CHARS = 256 * 1024
+    const val MAX_RULE_PROVIDERS = 16
+    const val MAX_PROVIDER_BYTES = 2 * 1024 * 1024
     private const val MAX_VALUES = 128
     private val actions = setOf("direct", "proxy", "block")
-    private val proxyTypes = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "hysteria2", "hy2", "tuic", "shadowsocksr", "anytls", "ssh")
+    private val proxyTypes = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "hysteria2", "hy2", "tuic", "shadowsocksr", "ssr", "mieru", "naive", "anytls", "ssh")
     // These are categories already required by the app's bundled routing/geodata.
     private val geosites = setOf("category-ru", "tld-ru", "yandex", "vk", "mailru", "cn", "geolocation-cn", "tld-cn", "category-ir",
         "openai", "telegram", "youtube", "google", "discord", "instagram", "twitter", "facebook", "notion", "spotify", "netflix", "category-ads-all")
@@ -25,6 +28,7 @@ object SubscriptionRoutingRules {
 
     data class Parsed(val json: String = "", val skipped: Int = 0)
     data class PreviewRule(val target: String, val conditions: String)
+    data class ClashRuleProvider(val name: String, val url: String, val behavior: String, val format: String)
 
     private class Collector {
         val rules = mutableListOf<JsonObject>()
@@ -42,9 +46,41 @@ object SubscriptionRoutingRules {
         fun result() = Parsed(if (rules.isEmpty()) "" else JsonArray().apply { rules.forEach(::add) }.toString(), skipped.coerceAtMost(10_000))
     }
 
-    fun parse(content: String): Parsed = try {
+    fun extractClashRuleProviders(content: String): List<ClashRuleProvider> {
+        return try {
+            if (content.length > 8 * 1024 * 1024) return emptyList()
+            extractDecodedProviders(LinkParser.decodeSubscriptionContent(content))
+        } catch (_: Exception) { emptyList() }
+    }
+
+    internal fun extractDecodedProviders(decoded: String): List<ClashRuleProvider> {
+        return try {
+            if (!Regex("(?m)^rule-providers\\s*:").containsMatchIn(decoded) || !Regex("(?m)^rules\\s*:").containsMatchIn(decoded)) {
+                return emptyList()
+            }
+            val sections = splitClashSections(decoded)
+            val defs = clashRuleProviderDefs(sections["rule-providers"].orEmpty())
+            if (defs.isEmpty()) return emptyList()
+            val referenced = linkedSetOf<String>()
+            for (line in sections["rules"].orEmpty()) {
+                val text = line.trim()
+                if (!text.startsWith("- ")) continue
+                val ruleText = runCatching { scalar(text.substring(2)) }.getOrNull() ?: continue
+                val parts = ruleText.split(',').map { it.trim() }
+                if (parts.size in 3..4 && parts[0].equals("RULE-SET", ignoreCase = true)) {
+                    referenced += parts[1]
+                }
+            }
+            referenced.mapNotNull { defs[it] }.take(MAX_RULE_PROVIDERS)
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun parse(content: String, ruleProviders: Map<String, String> = emptyMap()): Parsed = try {
         require(content.length <= 8 * 1024 * 1024)
-        val decoded = LinkParser.decodeSubscriptionContent(content)
+        parseDecoded(LinkParser.decodeSubscriptionContent(content), ruleProviders)
+    } catch (_: Exception) { Parsed(skipped = 1) }
+
+    internal fun parseDecoded(decoded: String, ruleProviders: Map<String, String> = emptyMap()): Parsed = try {
         when {
             decoded.startsWith("{") -> parseJson(JsonParser.parseString(decoded).asJsonObject)
             decoded.startsWith("[") -> {
@@ -55,7 +91,7 @@ object SubscriptionRoutingRules {
                 if (parsed.map { it.json }.distinct().size <= 1 && parsed.all { it.skipped == 0 }) parsed.firstOrNull() ?: Parsed()
                 else Parsed(skipped = parsed.sumOf { it.skipped + if (it.json.isNotEmpty()) 1 else 0 }.coerceIn(1, 10_000))
             }
-            Regex("(?m)^rules\\s*:").containsMatchIn(decoded) -> parseClash(decoded)
+            Regex("(?m)^rules\\s*:").containsMatchIn(decoded) -> parseClash(decoded, ruleProviders)
             else -> Parsed()
         }
     } catch (_: Exception) { Parsed(skipped = 1) }
@@ -180,7 +216,22 @@ object SubscriptionRoutingRules {
         return nativeRule(normalized, target)
     }
 
-    private fun parseClash(content: String): Parsed {
+    private fun splitClashSections(content: String): Map<String, MutableList<String>> {
+        val sections = mutableMapOf<String, MutableList<String>>()
+        var section = ""
+        for (line in content.lineSequence()) {
+            val header = Regex("^([A-Za-z][A-Za-z0-9_-]*):\\s*(.*)$").matchEntire(line)
+            if (header != null) {
+                section = header.groupValues[1]
+                sections.getOrPut(section) { mutableListOf() }
+            } else if (section in setOf("rules", "proxies", "proxy-groups", "rule-providers")) {
+                sections.getOrPut(section) { mutableListOf() }.add(line)
+            }
+        }
+        return sections
+    }
+
+    private fun parseClash(content: String, ruleProviders: Map<String, String> = emptyMap()): Parsed {
         val collector = Collector()
         val sections = mutableMapOf<String, MutableList<String>>()
         var section = ""
@@ -190,25 +241,40 @@ object SubscriptionRoutingRules {
                 section = header.groupValues[1]
                 sections.getOrPut(section) { mutableListOf() }
                 if (section == "rules" && header.groupValues[2].let { it.isNotBlank() && !it.startsWith('#') && it != "[]" }) collector.skipped++
-            } else if (section in setOf("rules", "proxies", "proxy-groups")) sections.getOrPut(section) { mutableListOf() }.add(line)
+            } else if (section in setOf("rules", "proxies", "proxy-groups", "rule-providers")) sections.getOrPut(section) { mutableListOf() }.add(line)
         }
         val targets = mutableMapOf("DIRECT" to "direct", "REJECT" to "block", "REJECT-DROP" to "block")
         // Only explicitly listed proxy names are known; dynamic provider names remain unresolved.
-        targets.putAll(clashProxyTargets(sections["proxies"].orEmpty()).filterKeys { it !in targets })
+        val proxyTargets = clashProxyTargets(sections["proxies"].orEmpty())
+        targets.putAll(proxyTargets.filterKeys { it !in targets })
         // Groups consisting solely of known proxy entries have the same route action. Mixed or
         // provider-backed groups are intentionally not guessed from their name.
-        val groups = clashGroups(sections["proxy-groups"].orEmpty())
+        val groups = clashGroups(sections["proxy-groups"].orEmpty(), proxyTargets)
         repeat(groups.size.coerceAtMost(128)) {
             groups.forEach { (name, members) ->
                 val resolved = members.map { member -> targets[member] }
                 if (members.isNotEmpty() && resolved.all { it != null } && resolved.distinct().size == 1 && name !in targets) targets[name] = resolved.first()!!
             }
         }
+        val providerDefs = clashRuleProviderDefs(sections["rule-providers"].orEmpty())
         sections["rules"].orEmpty().forEach { line ->
             val text = line.trim()
-            if (text.isNotEmpty() && !text.startsWith('#')) collector.add {
-                require(text.startsWith("- "))
-                clashRule(scalar(text.substring(2)), targets)
+            if (text.isNotEmpty() && !text.startsWith('#')) {
+                if (!text.startsWith("- ")) {
+                    collector.skipped++
+                    return@forEach
+                }
+                val ruleText = runCatching { scalar(text.substring(2)) }.getOrNull()
+                if (ruleText == null) {
+                    collector.skipped++
+                    return@forEach
+                }
+                val parts = ruleText.split(',').map { it.trim() }
+                if (parts.isNotEmpty() && parts[0].equals("RULE-SET", ignoreCase = true)) {
+                    expandClashRuleSet(parts, targets, providerDefs, ruleProviders, collector)
+                } else {
+                    collector.add { clashRule(ruleText, targets) }
+                }
             }
         }
         // In rule mode mihomo falls back to DIRECT when no rule matched. Show that action
@@ -217,6 +283,213 @@ object SubscriptionRoutingRules {
                 it.size() == 3 && it["network"]?.asString == "tcp,udp"
             }) collector.add { catchAll("direct") }
         return collector.result()
+    }
+
+    private fun clashRuleProviderDefs(lines: List<String>): Map<String, ClashRuleProvider> {
+        val result = linkedMapOf<String, ClashRuleProvider>()
+        var currentName: String? = null
+        var providerIndent = -1
+        val props = mutableMapOf<String, String>()
+        fun finish() {
+            val name = currentName
+            if (!name.isNullOrBlank()) {
+                val type = props["type"]?.lowercase().orEmpty()
+                val behavior = props["behavior"]?.lowercase().orEmpty()
+                val format = props["format"]?.lowercase()?.takeIf { it.isNotBlank() } ?: "yaml"
+                val url = props["url"].orEmpty()
+                if (type == "http" && behavior in setOf("domain", "ipcidr", "classical") &&
+                    format in setOf("yaml", "text") && url.toHttpUrlOrNull()?.isHttps == true
+                ) {
+                    result[name] = ClashRuleProvider(name, url, behavior, format)
+                }
+            }
+            currentName = null
+            props.clear()
+        }
+        val keyValue = Regex("^([^:#]+?)\\s*:\\s*(.*)$")
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.isBlank() || trimmed.startsWith('#')) continue
+            val indent = line.indexOfFirst { !it.isWhitespace() }
+            if (providerIndent < 0 || indent <= providerIndent) {
+                finish()
+                providerIndent = indent
+                val match = keyValue.matchEntire(trimmed) ?: continue
+                val name = runCatching { scalar(match.groupValues[1]) }.getOrNull() ?: continue
+                val rest = match.groupValues[2].trim()
+                currentName = name
+                if (rest.startsWith('{') && rest.endsWith('}')) {
+                    props.putAll(runCatching { inlineMapFields(rest, setOf("type", "behavior", "format", "url")) }.getOrDefault(emptyMap()))
+                    finish()
+                }
+            } else if (currentName != null) {
+                val match = keyValue.matchEntire(trimmed) ?: continue
+                val key = match.groupValues[1].trim().lowercase()
+                if (key in setOf("type", "behavior", "format", "url")) {
+                    runCatching { scalar(match.groupValues[2]) }.getOrNull()?.let { props[key] = it }
+                }
+            }
+        }
+        finish()
+        return result
+    }
+
+    private fun inlineMapFields(raw: String, allowedKeys: Set<String>): Map<String, String> {
+        require(raw.startsWith('{') && raw.endsWith('}'))
+        val text = raw.substring(1, raw.lastIndex)
+        val fields = mutableListOf<String>()
+        var start = 0; var depth = 0; var quote: Char? = null; var escaped = false
+        for ((index, char) in text.withIndex()) {
+            if (quote != null) {
+                if (escaped) escaped = false
+                else if (char == '\\' && quote == '"') escaped = true
+                else if (char == quote) quote = null
+            } else when (char) {
+                '\'', '"' -> quote = char
+                '{', '[' -> depth++
+                '}', ']' -> { depth--; require(depth >= 0) }
+                ',' -> if (depth == 0) { fields += text.substring(start, index); start = index + 1 }
+            }
+        }
+        require(depth == 0 && quote == null)
+        fields += text.substring(start)
+        val result = mutableMapOf<String, String>()
+        fields.forEach { field ->
+            val key = field.substringBefore(':').trim().lowercase()
+            if (key in allowedKeys) {
+                require(key !in result)
+                result[key] = scalar(field.substringAfter(':'))
+            }
+        }
+        return result
+    }
+
+    private fun extractProviderEntries(body: String, format: String): List<String> {
+        val entries = mutableListOf<String>()
+        val hasPayloadHeader = Regex("(?m)^\\s*payload\\s*:").containsMatchIn(body)
+        if (format == "yaml" || hasPayloadHeader) {
+            var inPayload = false
+            for (line in body.lineSequence()) {
+                val trimmed = line.trim()
+                if (trimmed.isBlank() || trimmed.startsWith('#')) continue
+                if (!inPayload) {
+                    val header = Regex("^payload\\s*:\\s*(.*)$").matchEntire(trimmed)
+                    if (header != null) {
+                        inPayload = true
+                        val inline = header.groupValues[1].trim()
+                        if (inline.startsWith('[') && inline.endsWith(']')) {
+                            inline.substring(1, inline.length - 1).split(',')
+                                .mapNotNull { runCatching { scalar(it) }.getOrNull() }
+                                .forEach { entries += it }
+                            break
+                        }
+                    }
+                } else if (trimmed.startsWith("- ")) {
+                    entries += scalar(trimmed.substring(2))
+                } else if (!line.first().isWhitespace()) {
+                    break
+                }
+            }
+        } else {
+            for (line in body.lineSequence()) {
+                val trimmed = line.trim()
+                if (trimmed.isBlank() || trimmed.startsWith('#')) continue
+                entries += scalar(trimmed)
+            }
+        }
+        return entries
+    }
+
+    private fun expandClashRuleSet(
+        parts: List<String>,
+        targets: Map<String, String>,
+        providerDefs: Map<String, ClashRuleProvider>,
+        providerPayloads: Map<String, String>,
+        collector: Collector
+    ) {
+        if (parts.size !in 3..4 || (parts.size == 4 && !parts[3].equals("no-resolve", ignoreCase = true))) {
+            collector.skipped++
+            return
+        }
+        val providerName = parts[1]
+        val action = targets[parts[2]]
+        val def = providerDefs[providerName]
+        val body = providerPayloads[providerName]
+        if (action == null || def == null || body.isNullOrBlank() || body.length > MAX_PROVIDER_BYTES) {
+            collector.skipped++
+            return
+        }
+        val entries = runCatching { extractProviderEntries(body, def.format) }.getOrNull()
+        if (entries.isNullOrEmpty()) {
+            collector.skipped++
+            return
+        }
+        when (def.behavior) {
+            "domain" -> {
+                val domains = mutableListOf<String>()
+                for (entry in entries) {
+                    val normalized = runCatching {
+                        when {
+                            entry.startsWith("+.") -> domain("domain:${entry.substring(2)}")
+                            entry.startsWith(".") -> strictSubdomains(entry.substring(1))
+                            entry.startsWith("*.") -> strictSubdomains(entry.substring(2))
+                            else -> domain("full:$entry")
+                        }
+                    }.getOrNull()
+                    if (normalized == null) { collector.skipped++; return }
+                    domains += normalized
+                }
+                domains.distinct().chunked(MAX_VALUES).forEach { chunk ->
+                    collector.add { base(action).apply { add("domain", array(chunk)) } }
+                }
+            }
+            "ipcidr" -> {
+                val ips = mutableListOf<String>()
+                for (entry in entries) {
+                    val normalized = runCatching { ip(entry) }.getOrNull()
+                    if (normalized == null) { collector.skipped++; return }
+                    ips += normalized
+                }
+                ips.distinct().chunked(MAX_VALUES).forEach { chunk ->
+                    collector.add { base(action).apply { add("ip", array(chunk)) } }
+                }
+            }
+            "classical" -> {
+                val domains = mutableListOf<String>()
+                val ips = mutableListOf<String>()
+                val others = mutableListOf<JsonObject>()
+                for (entry in entries) {
+                    val p = entry.split(',').map { it.trim() }
+                    if (p.size !in 2..3) { collector.skipped++; return }
+                    val kind = p[0].uppercase()
+                    if (p.size == 3 && !(kind in setOf("IP-CIDR", "IP-CIDR6", "GEOIP") && p[2].equals("no-resolve", ignoreCase = true))) {
+                        collector.skipped++; return
+                    }
+                    val ok = runCatching {
+                        when (kind) {
+                            "DOMAIN" -> domains += domain("full:${p[1]}")
+                            "DOMAIN-SUFFIX" -> domains += domain("domain:${p[1]}")
+                            "DOMAIN-KEYWORD" -> domains += domain(p[1])
+                            "GEOSITE" -> domains += domain("geosite:${p[1].lowercase()}")
+                            "IP-CIDR", "IP-CIDR6" -> ips += ip(p[1])
+                            "GEOIP" -> ips += ip("geoip:${p[1].lowercase()}")
+                            "DST-PORT" -> others += base(action).apply { addProperty("port", ports(p[1])) }
+                            "NETWORK" -> others += base(action).apply { addProperty("network", network(listOf(p[1]))) }
+                            else -> error("Unsupported classical matcher: $kind")
+                        }
+                    }.isSuccess
+                    if (!ok) { collector.skipped++; return }
+                }
+                domains.distinct().chunked(MAX_VALUES).forEach { chunk ->
+                    collector.add { base(action).apply { add("domain", array(chunk)) } }
+                }
+                ips.distinct().chunked(MAX_VALUES).forEach { chunk ->
+                    collector.add { base(action).apply { add("ip", array(chunk)) } }
+                }
+                others.forEach { rule -> collector.add { rule } }
+            }
+            else -> collector.skipped++
+        }
     }
 
     private fun clashProxyTargets(lines: List<String>): Map<String, String> {
@@ -278,14 +551,32 @@ object SubscriptionRoutingRules {
         return result
     }
 
-    private fun clashGroups(lines: List<String>): Map<String, List<String>> {
+    private fun clashGroups(lines: List<String>, proxyTargets: Map<String, String>): Map<String, List<String>> {
         val result = linkedMapOf<String, List<String>>()
         var name: String? = null
         var members = mutableListOf<String>()
         var collecting = false
         var valid = true
+        var includeAll = false
+        var excludeType = ""
         var itemIndent = -1
-        fun finish() { name?.let { if (valid) result[it] = members.toList() }; name = null; members = mutableListOf(); collecting = false; valid = true }
+        fun finish() {
+            name?.let { groupName ->
+                if (valid) {
+                    val effectiveMembers = members.toMutableList()
+                    if (includeAll && proxyTargets.isNotEmpty()) {
+                        val excluded = excludeType.lowercase().split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                        val filtered = proxyTargets.filterValues { action ->
+                            !(action == "direct" && "direct" in excluded) &&
+                                !(action == "block" && ("reject" in excluded || "rejectdrop" in excluded))
+                        }
+                        effectiveMembers.addAll(filtered.keys)
+                    }
+                    result[groupName] = effectiveMembers.distinct()
+                }
+            }
+            name = null; members = mutableListOf(); collecting = false; valid = true; includeAll = false; excludeType = ""
+        }
         for (line in lines) {
             val trimmed = line.trim()
             if (trimmed.isBlank() || trimmed.startsWith('#')) continue
@@ -296,6 +587,14 @@ object SubscriptionRoutingRules {
                 when {
                     value.startsWith("name:") -> { name = scalar(value.substringAfter(':')); collecting = false }
                     value.startsWith("use:") -> { valid = false; collecting = false }
+                    value.startsWith("include-all:") || value.startsWith("include-all-proxies:") -> {
+                        includeAll = scalar(value.substringAfter(':')).equals("true", ignoreCase = true)
+                        collecting = false
+                    }
+                    value.startsWith("exclude-type:") -> {
+                        excludeType = scalar(value.substringAfter(':'))
+                        collecting = false
+                    }
                     value.startsWith("proxies:") -> {
                         val raw = value.substringAfter(':').trim()
                         collecting = raw.isEmpty()
@@ -319,13 +618,14 @@ object SubscriptionRoutingRules {
         require(parts.size in 2..4)
         val kind = parts[0].uppercase()
         if (kind == "MATCH") { require(parts.size == 2); return catchAll(targets[parts[1]] ?: error("Unresolved policy")) }
-        // Xray has no per-rule equivalent of Clash's no-resolve/src flags.
-        require(parts.size == 3)
+        val allowNoResolve = kind in setOf("IP-CIDR", "IP-CIDR6", "GEOIP")
+        require(parts.size == 3 || (parts.size == 4 && allowNoResolve && parts[3].equals("no-resolve", ignoreCase = true)))
         val result = base(targets[parts[2]] ?: error("Unresolved policy"))
         when (kind) {
             "DOMAIN" -> result.add("domain", array(listOf(domain("full:${parts[1]}"))))
             "DOMAIN-SUFFIX" -> result.add("domain", array(listOf(domain("domain:${parts[1]}"))))
             "DOMAIN-KEYWORD" -> result.add("domain", array(listOf(domain(parts[1]))))
+            "DOMAIN-REGEX" -> result.add("domain", array(listOf(domain("regexp:${parts[1]}"))))
             "GEOSITE" -> result.add("domain", array(listOf(domain("geosite:${parts[1].lowercase()}"))))
             "IP-CIDR", "IP-CIDR6" -> result.add("ip", array(listOf(ip(parts[1]))))
             "GEOIP" -> result.add("ip", array(listOf(ip("geoip:${parts[1].lowercase()}"))))
@@ -355,9 +655,12 @@ object SubscriptionRoutingRules {
     private fun domain(raw: String): String {
         require(raw.length <= 253 && raw.isNotBlank())
         if (raw.startsWith("geosite:")) return raw.lowercase().also { require(it.substringAfter(':') in geosites) }
-        if (raw.startsWith("regexp:^.+\\.") && raw.endsWith('$')) {
-            val host = raw.removePrefix("regexp:^.+\\.").removeSuffix("$").replace("\\.", ".")
-            return strictSubdomains(host).also { require(it == raw) }
+        if (raw.startsWith("regexp:")) {
+            val pattern = raw.removePrefix("regexp:")
+            require(pattern.isNotBlank() && pattern.length <= 128 && pattern.none { it.isISOControl() })
+            require(!Regex("""\\[1-9]""").containsMatchIn(pattern)) { "Backreferences unsupported" }
+            Regex(pattern)
+            return raw
         }
         val prefix = when { raw.startsWith("domain:") -> "domain:"; raw.startsWith("full:") -> "full:"; else -> "" }
         val value = raw.removePrefix(prefix)
@@ -404,7 +707,10 @@ object SubscriptionRoutingRules {
     private fun scalar(raw: String): String {
         val value = raw.trim()
         require(value.isNotEmpty() && value.length <= 4096)
-        if (value.startsWith('"')) return JsonParser.parseString(value).asString
+        if (value.startsWith('"')) {
+            require(value.endsWith('"') && value.length >= 2)
+            return LinkParser.unescapeYamlDoubleQuoted(value.substring(1, value.length - 1))
+        }
         if (value.startsWith('\'')) { require(value.endsWith('\'') && value.length >= 2); return value.substring(1, value.length - 1).replace("''", "'") }
         require(value.first() !in "{[&*!>|" && '\t' !in value)
         return value.substringBefore(" #").trim().also { require(it.isNotEmpty()) }

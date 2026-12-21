@@ -7,7 +7,9 @@ internal fun lanEndpointLabel(endpoint: LanEndpoint, strings: AppStrings): Strin
     val name = endpoint.interfaceName.lowercase()
     val format = when {
         name.startsWith("rndis") || name.startsWith("usb") || name.startsWith("ncm") -> strings.lanEndpointUsb
-        name.startsWith("ap") || name.contains("softap") || endpoint.ipAddress.startsWith("192.168.43.") || endpoint.ipAddress.startsWith("192.168.50.") -> strings.lanEndpointHotspot
+        endpoint.isHotspot || name.startsWith("ap") || name.startsWith("swlan") ||
+            name.contains("softap") || name.startsWith("tether") ||
+            endpoint.ipAddress.startsWith("192.168.43.") || endpoint.ipAddress.startsWith("192.168.50.") -> strings.lanEndpointHotspot
         name.startsWith("wlan") -> strings.lanEndpointWifi
         name.startsWith("eth") -> "Ethernet (%s)"
         else -> strings.lanEndpointOther

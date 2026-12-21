@@ -9,19 +9,27 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.danieldk.splatevpn.R
 import com.danieldk.splatevpn.ui.theme.LocalAppResources
+import com.danieldk.splatevpn.ui.theme.LocalAppThemeColors
 import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -128,48 +136,106 @@ fun rememberQrImporter(onResult: (String) -> Unit): () -> Unit {
             launchImage()
         }
     }
+    val colors = LocalAppThemeColors.current
     if (choose) AlertDialog(
         onDismissRequest = { choose = false },
-        title = { Text(resources.getString(R.string.qr_import_title)) },
-        text = { Text(resources.getString(R.string.qr_import_help)) },
-        confirmButton = { TextButton(onClick = {
-            choose = false
-            if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-                error = R.string.qr_camera_unavailable
-            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                launchScanner()
-            } else {
-                launching = true
-                permission.launch(Manifest.permission.CAMERA)
+        title = {
+            SplateDialogHeader(
+                title = resources.getString(R.string.qr_import_title),
+                icon = Icons.Default.QrCodeScanner,
+                accent = colors.accentCyan,
+                onClose = { choose = false }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = resources.getString(R.string.qr_import_help),
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                )
+                SplateDialogOptionRow(
+                    title = resources.getString(R.string.qr_camera),
+                    icon = Icons.Default.QrCodeScanner,
+                    accent = colors.accentCyan,
+                    showChevron = true,
+                    onClick = {
+                        choose = false
+                        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+                            error = R.string.qr_camera_unavailable
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            launchScanner()
+                        } else {
+                            launching = true
+                            permission.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                )
+                SplateDialogOptionRow(
+                    title = resources.getString(R.string.qr_image),
+                    icon = Icons.Default.PhotoLibrary,
+                    accent = colors.accentAmber,
+                    showChevron = true,
+                    onClick = {
+                        choose = false
+                        launchImage()
+                    }
+                )
             }
-        }) { Text(resources.getString(R.string.qr_camera)) } },
-        dismissButton = { TextButton(onClick = { launchImage() }) { Text(resources.getString(R.string.qr_image)) } }
+        },
+        confirmButton = {
+            TextButton(onClick = { choose = false }) { Text(resources.getString(android.R.string.cancel)) }
+        }
     )
     if (imageJob != null) AlertDialog(
         onDismissRequest = { imageJob?.cancel() },
-        icon = { CircularProgressIndicator() },
-        text = { Text(resources.getString(R.string.qr_reading)) },
+        icon = { CircularProgressIndicator(color = colors.accentCyan, modifier = Modifier.size(30.dp), strokeWidth = 2.5.dp) },
+        text = { Text(resources.getString(R.string.qr_reading), color = colors.textPrimary) },
         confirmButton = { TextButton(onClick = { imageJob?.cancel() }) { Text(resources.getString(android.R.string.cancel)) } }
     )
     if (candidates.isNotEmpty()) AlertDialog(
         onDismissRequest = { candidates = emptyList() },
-        title = { Text(resources.getString(R.string.qr_choose_payload)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            candidates.forEachIndexed { index, value ->
-                TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    candidates = emptyList()
-                    dispatchResult(value)
-                }) {
-                    Text(resources.getString(R.string.qr_payload_number, index + 1))
+        title = {
+            SplateDialogHeader(
+                title = resources.getString(R.string.qr_choose_payload),
+                icon = Icons.Default.QrCode2,
+                accent = colors.accentCyan,
+                onClose = { candidates = emptyList() }
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                candidates.forEachIndexed { index, value ->
+                    SplateDialogOptionRow(
+                        title = resources.getString(R.string.qr_payload_number, index + 1),
+                        icon = Icons.Default.QrCode2,
+                        accent = colors.accentCyan,
+                        showChevron = true,
+                        onClick = {
+                            candidates = emptyList()
+                            dispatchResult(value)
+                        }
+                    )
                 }
             }
-        } },
+        },
         confirmButton = { TextButton(onClick = { candidates = emptyList() }) { Text(resources.getString(android.R.string.cancel)) } }
     )
     if (error != 0) AlertDialog(
         onDismissRequest = { error = 0 },
-        text = { Text(resources.getString(error)) },
-        confirmButton = { TextButton(onClick = { error = 0; launchImage() }) { Text(resources.getString(R.string.qr_image)) } },
+        title = {
+            SplateDialogHeader(
+                title = resources.getString(R.string.qr_import_title),
+                icon = Icons.Default.WarningAmber,
+                accent = colors.accentCrimson
+            )
+        },
+        text = { Text(resources.getString(error), color = colors.textSecondary, fontSize = 13.sp) },
+        confirmButton = { SplateButton(onClick = { error = 0; launchImage() }) { Text(resources.getString(R.string.qr_image)) } },
         dismissButton = { TextButton(onClick = { error = 0 }) { Text(resources.getString(android.R.string.cancel)) } }
     )
     return { if (!launching && imageJob == null) { error = 0; choose = true } }

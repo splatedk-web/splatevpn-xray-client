@@ -31,16 +31,21 @@ internal fun EgressLocationCard(
         ) {
             Text(countryFlag.ifBlank { "🌐" }, fontSize = 22.sp)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(countryName.ifBlank { if (isDetecting) strings.resolvingLocation else strings.protectedGateway },
-                color = colors.textPrimary, style = MaterialTheme.typography.titleSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("egressCountry"))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (isDetecting && countryName.isBlank()) {
+                GlassShimmerBar(modifier = Modifier.fillMaxWidth(0.55f), height = 14.dp)
+            } else {
+                Text(countryName.ifBlank { strings.protectedGateway },
+                    color = colors.textPrimary, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("egressCountry"))
+            }
             if (address.isNotBlank()) {
                 SpoilerAddress(
                     address,
                     Modifier.widthIn(max = 216.dp).fillMaxWidth(),
                     tag = "egressAddressSpoiler",
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                    contentPadding = PaddingValues(vertical = 1.dp),
+                    minHeight = 20.dp
                 )
             }
         }

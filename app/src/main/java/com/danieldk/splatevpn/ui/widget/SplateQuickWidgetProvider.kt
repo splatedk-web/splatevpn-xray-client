@@ -67,7 +67,8 @@ class SplateQuickWidgetProvider : AppWidgetProvider() {
             } else {
                 VpnState.DISCONNECTED
             }
-            val rttMs = vpnStatusManager?.rttMs?.value ?: -1L
+            val rttMs = vpnStatusManager?.connectionRttMs ?: -1L
+            val countryFlag = vpnStatusManager?.countryFlag?.value.orEmpty()
 
             val views = RemoteViews(context.packageName, R.layout.widget_splate_quick)
             val strings = widgetResources(context)
@@ -78,10 +79,12 @@ class SplateQuickWidgetProvider : AppWidgetProvider() {
                 views.setViewLayoutWidth(R.id.quick_widget_ring, ringSize, android.util.TypedValue.COMPLEX_UNIT_DIP)
                 views.setViewLayoutHeight(R.id.quick_widget_ring, ringSize, android.util.TypedValue.COMPLEX_UNIT_DIP)
             }
-            views.setViewVisibility(R.id.quick_widget_label, if (height >= 80 * fontScale && width >= 64 * fontScale) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.quick_widget_label, if (height >= 58 * fontScale && width >= 54 * fontScale) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.quick_widget_detail,
-                if (height >= 108 * fontScale && width >= 70 && state == VpnState.CONNECTED && rttMs > 0) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.quick_widget_detail, strings.getString(R.string.widget_ping, rttMs.coerceAtLeast(0)))
+                if (height >= 84 * fontScale && width >= 62 && state == VpnState.CONNECTED && rttMs > 0) View.VISIBLE else View.GONE)
+            val pingText = strings.getString(R.string.widget_ping, rttMs.coerceAtLeast(0))
+            val detailText = if (countryFlag.isNotBlank() && countryFlag != "🌐") "$countryFlag $pingText" else pingText
+            views.setTextViewText(R.id.quick_widget_detail, detailText)
 
 
             val labelId = when (state) {
@@ -132,6 +135,18 @@ class SplateQuickWidgetProvider : AppWidgetProvider() {
 
         if (intent.action == ACTION_TOGGLE_VPN) {
             val isConnected = widgetCanStop(context)
+            if (!isConnected) {
+                val prepareIntent = VpnService.prepare(context)
+                if (prepareIntent != null) {
+                    val appIntent = com.danieldk.splatevpn.InternalActivityEntry.intent(context).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra("AUTO_CONNECT", true)
+                    }
+                    context.startActivity(appIntent)
+                    return
+                }
+            }
+
             val widgetManager = AppWidgetManager.getInstance(context)
             val ids = widgetManager.getAppWidgetIds(ComponentName(context, SplateQuickWidgetProvider::class.java))
 
@@ -149,25 +164,21 @@ class SplateQuickWidgetProvider : AppWidgetProvider() {
                 val stopIntent = Intent(context, SplateVpnService::class.java).apply {
                     action = "STOP"
                 }
-                context.startService(stopIntent)
+                try {
+                    context.startService(stopIntent)
+                } catch (error: IllegalStateException) {
+                    android.util.Log.w("SplateQuickWidget", "Stop service skipped while app in background", error)
+                }
             } else {
-                val prepareIntent = VpnService.prepare(context)
-                if (prepareIntent != null) {
-                    val appIntent = com.danieldk.splatevpn.InternalActivityEntry.intent(context).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("AUTO_CONNECT", true)
-                    }
-                    context.startActivity(appIntent)
-                } else {
-                    val startIntent = Intent(context, SplateVpnService::class.java).apply {
-                        action = "START"
-                    }
+                val startIntent = Intent(context, SplateVpnService::class.java).apply {
+                    action = "START"
+                }
+                try {
                     ContextCompat.startForegroundService(context, startIntent)
+                } catch (error: IllegalStateException) {
+                    android.util.Log.w("SplateQuickWidget", "Foreground service start deferred by OS", error)
                 }
             }
-
-            notifyUpdate(context)
-            SplateAppWidgetProvider.notifyUpdate(context)
         }
     }
 }

@@ -30,45 +30,69 @@ class AiDnsAutoSelector @Inject constructor(
     @ApplicationContext private val context: Context,
     private val core: XrayCoreManager,
     private val generator: XrayConfigGenerator,
-    private val logs: AppLogManager
+    private val logs: AppLogManager,
+    private val settings: SettingsManager
 ) {
     private val gate = Mutex()
     private val _state = MutableStateFlow(AiDnsSelectionState())
     val state = _state.asStateFlow()
     private val cm get() = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private val baseClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
+    private val baseClient by lazy { com.danieldk.splatevpn.di.SharedNetworkPools.baseOkHttpClient.newBuilder()
+        .connectTimeout(6, TimeUnit.SECONDS).readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(14, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build() }
 
     companion object {
-        val targets = listOf("Gemini" to "https://gemini.google.com/", "ChatGPT" to "https://chatgpt.com/", "Claude" to "https://claude.ai/")
+        private const val BROWSER_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        val targets = listOf(
+            "ChatGPT" to "https://chatgpt.com/",
+            "Gemini" to "https://gemini.google.com/",
+            "Claude" to "https://claude.ai/",
+            "Copilot" to "https://copilot.microsoft.com/",
+            "Perplexity" to "https://www.perplexity.ai/"
+        )
     }
 
     suspend fun run(viaVpn: Boolean = false, vpnRoute: AiDnsVpnRoute? = null,
         applyChoice: (AiDnsChoice) -> Boolean) = withContext(Dispatchers.IO) {
         if (!gate.tryLock()) return@withContext
-        val candidates = aiDnsCandidates(viaVpn)
+        val skipFragment = viaVpn || settings.getChainProxyConfig().isLocalSocksActive
+        val candidates = aiDnsCandidates(viaVpn, skipFragment = skipFragment)
         _state.value = AiDnsSelectionState(phase = AiDnsSelectionPhase.TESTING, total = candidates.size)
         try {
             if (viaVpn && vpnRoute == null) throw IOException("vpn_route_missing")
             val network = cm.activeNetwork ?: throw IOException("network_missing")
             core.ensureAssetsExtracted()
             val binary = core.getXrayBinary()?.takeIf { it.exists() } ?: throw IOException("core_missing")
-            // Three isolated workers speed up SmartDNS discovery without saturating mobile links.
-            for (batch in candidates.chunked(3)) {
+            // Three isolated workers speed up SmartDNS discovery without saturating mobile links;
+            // a local AntiDPI proxy handles fewer simultaneous desync connections.
+            val workers = if (!viaVpn && settings.getChainProxyConfig().isLocalSocksActive) 2 else 3
+            for (batch in candidates.chunked(workers)) {
                 currentCoroutineContext().ensureActive()
                 requireSameNetwork(network)
                 _state.value = _state.value.copy(current = batch.first())
                 val results = coroutineScope { batch.map { choice -> async {
                     probeCandidate(binary, choice, viaVpn = viaVpn, vpnRoute = vpnRoute)
                 } }.awaitAll() }
+                for (candidate in results) {
+                    val details = candidate.targets.joinToString(", ") { target ->
+                        val status = target.httpCode?.let { " HTTP $it" }.orEmpty()
+                        "${target.service}=${target.outcome}/${target.detail ?: "-"}$status (${target.elapsedMs} ms)"
+                    }
+                    logs.i("SmartDNS", "${candidate.choice.providerKey} viaVpn=$viaVpn fragment=${candidate.choice.tlsFragment}: $details")
+                }
                 _state.value = _state.value.copy(completed = _state.value.completed + results.size, results = _state.value.results + results)
             }
             _state.value = _state.value.copy(phase = AiDnsSelectionPhase.VERIFYING)
-            val winner = confirmBestAiDns(_state.value.results, requiredService = "Gemini") { choice ->
+            val winner = confirmBestAiDns(
+                _state.value.results,
+                requiredService = null,
+                allowLimitedFallback = true
+            ) { choice ->
                 requireSameNetwork(network)
                 _state.value = _state.value.copy(current = choice)
-                probeCandidate(binary, choice, renderGemini = true, viaVpn = viaVpn, vpnRoute = vpnRoute).also { verified ->
+                probeCandidate(binary, choice, renderGemini = false, viaVpn = viaVpn, vpnRoute = vpnRoute).also { verified ->
                     _state.value = _state.value.copy(results = _state.value.results.map { if (it.choice == choice) verified else it })
                 }
             }
@@ -92,7 +116,10 @@ class AiDnsAutoSelector @Inject constructor(
             throw e
         } catch (e: Exception) {
             _state.value = _state.value.copy(phase = AiDnsSelectionPhase.ERROR, current = null,
-                error = if (e.message == "network_changed" || e.message == "network_missing") e.message else "probe_failed")
+                error = when (e.message) {
+                    "network_changed", "network_missing", "vpn_route_missing" -> e.message
+                    else -> "probe_failed"
+                })
         } finally {
             gate.unlock()
         }
@@ -109,8 +136,9 @@ class AiDnsAutoSelector @Inject constructor(
         val network = cm.activeNetwork ?: return@withContext null
         core.ensureAssetsExtracted()
         val binary = core.getXrayBinary()?.takeIf { it.exists() } ?: return@withContext null
-        findAiDnsReplacement(if (viaVpn) choice.copy(tlsFragment = false) else choice,
-            candidates = aiDnsCandidates(viaVpn)) { candidate ->
+        val skipFragment = viaVpn || settings.getChainProxyConfig().isLocalSocksActive
+        findAiDnsReplacement(if (skipFragment) choice.copy(tlsFragment = false) else choice,
+            candidates = aiDnsCandidates(viaVpn, skipFragment = skipFragment)) { candidate ->
             requireSameNetwork(network)
             if (state.value.running) throw IOException("manual_selection")
             probeCandidate(binary, candidate, viaVpn = viaVpn, vpnRoute = vpnRoute).also { requireSameNetwork(network) }
@@ -130,8 +158,16 @@ class AiDnsAutoSelector @Inject constructor(
         var prepared: com.danieldk.splatevpn.vpn.PreparedTransports? = null
         var client: OkHttpClient? = null
         try {
-            val generated = generator.generateAiDnsProbeConfig(choice.providerKey, choice.tlsFragment, port,
-                localAccess, viaVpn = viaVpn, vpnRoute = vpnRoute)
+            val generated = generator.generateAiDnsProbeConfig(
+                providerKey = choice.providerKey,
+                fragment = choice.tlsFragment,
+                socksPort = port,
+                localProxyAccess = localAccess,
+                viaVpn = viaVpn,
+                vpnRoute = vpnRoute,
+                chainFront = if (viaVpn) null else settings.getChainProxyConfig().localSocksOrNull(),
+                routingRegion = settings.getRoutingRegion()
+            )
             val transports = com.danieldk.splatevpn.vpn.PreparedTransports.prepare(context, generated)
             prepared = transports
             file.writeText(transports.json)
@@ -160,17 +196,24 @@ class AiDnsAutoSelector @Inject constructor(
                 false
             } == true
             if (!ready) throw IOException("probe_core_startup")
-            val probeClient = com.danieldk.splatevpn.vpn.LocalProxyAccess.client(baseClient, port, localAccess).newBuilder()
+            val probeClient = com.danieldk.splatevpn.vpn.LocalProxyAccess.socksClient(baseClient, port, localAccess).newBuilder()
                 // Manual selection and the service monitor must not cancel each other's calls.
                 .dispatcher(Dispatcher())
-                .connectionPool(ConnectionPool()).build()
+                .connectionPool(ConnectionPool())
+                .apply {
+                    // An external AntiDPI hop adds handshake delay; widen read/call timeouts so healthy relays do not time out.
+                    if (!viaVpn && settings.getChainProxyConfig().isLocalSocksActive) {
+                        connectTimeout(9, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
+                    }
+                }.build()
             client = probeClient
             val results = targets.map { (name, url) -> async {
                 val first = request(probeClient, choice, name, url)
                 if (first.isTransientFailure()) { delay(300); request(probeClient, choice, name, url) } else first
             } }.awaitAll().toMutableList()
-            if (renderGemini && results[0].canVerifyInBrowser()) {
-                results[0] = verifyGeminiPage(context, port, localAccess)
+            val geminiIndex = targets.indexOfFirst { it.first == "Gemini" }
+            if (renderGemini && geminiIndex >= 0 && results[geminiIndex].canVerifyInBrowser()) {
+                results[geminiIndex] = verifyGeminiPage(context, port, localAccess)
             }
             AiDnsCandidateResult(choice, results)
         } catch (e: CancellationException) { throw e }
@@ -213,13 +256,44 @@ class AiDnsAutoSelector @Inject constructor(
             }
             if (dnsFailure != null) return dnsFailure
             detail = AiDnsDetail.CONNECTION
-            return execute(client, Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) SplateVPN/AiDnsCheck")
-                .header("Cache-Control", "no-cache").build()) { reply ->
-                detail = AiDnsDetail.HTTP_REPLY
-                val body = String(readLimited(reply, 512 * 1024), Charsets.UTF_8)
-                result(classifyAiDnsServiceResponse(name, reply.code, body, reply.header("Location"),
-                    reply.header("cf-mitigated") == "challenge"), detail, reply.code)
+            var currentUrl = url
+            val originHost = java.net.URI(url).host.orEmpty().removePrefix("www.").lowercase()
+            for (hop in 0..2) {
+                val hopResult = execute(
+                    client,
+                    Request.Builder().url(currentUrl)
+                        .header("User-Agent", BROWSER_UA)
+                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                        .header("Accept-Language", "en-US,en;q=0.9")
+                        .header("Cache-Control", "no-cache")
+                        .build()
+                ) { reply ->
+                    detail = AiDnsDetail.HTTP_REPLY
+                    val location = reply.header("Location")
+                    if (reply.code in 300..399 && !location.isNullOrBlank() && hop < 2) {
+                        val redirectOutcome = classifyAiDnsResponse(reply.code, "", location)
+                        if (redirectOutcome == AiDnsOutcome.GEO_BLOCKED) {
+                            return@execute EitherOutcome.Final(result(AiDnsOutcome.GEO_BLOCKED, detail, reply.code))
+                        }
+                        val resolved = runCatching { reply.request.url.resolve(location) }.getOrNull()
+                        val resolvedHost = resolved?.host?.removePrefix("www.")?.lowercase()
+                        if (resolved != null && resolved.isHttps && resolvedHost == originHost) {
+                            return@execute EitherOutcome.NextUrl(resolved.toString())
+                        }
+                    }
+                    val body = String(readLimited(reply, 512 * 1024), Charsets.UTF_8)
+                    val outcome = classifyAiDnsServiceResponse(
+                        name, reply.code, body, location,
+                        reply.header("cf-mitigated") == "challenge"
+                    )
+                    EitherOutcome.Final(result(outcome, detail, reply.code))
+                }
+                when (hopResult) {
+                    is EitherOutcome.Final -> return hopResult.target
+                    is EitherOutcome.NextUrl -> currentUrl = hopResult.url
+                }
             }
+            return result(AiDnsOutcome.LIMITED, AiDnsDetail.HTTP_REPLY)
         } catch (e: CancellationException) { throw e }
         catch (e: IOException) {
             android.util.Log.w("AiDnsProbe", "${choice.providerKey} fragment=${choice.tlsFragment} $name $detail: ${e.javaClass.simpleName}: ${e.message}")
@@ -231,6 +305,11 @@ class AiDnsAutoSelector @Inject constructor(
             }
             return result(AiDnsOutcome.FAILED, failureDetail)
         }
+    }
+
+    private sealed interface EitherOutcome {
+        data class Final(val target: AiDnsTargetResult) : EitherOutcome
+        data class NextUrl(val url: String) : EitherOutcome
     }
 
     private fun readLimited(response: Response, limit: Int): ByteArray {

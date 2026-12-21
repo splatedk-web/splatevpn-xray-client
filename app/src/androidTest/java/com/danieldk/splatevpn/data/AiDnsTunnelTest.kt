@@ -305,7 +305,7 @@ class AiDnsTunnelTest {
         }
         try {
             val settings = SettingsManager(context)
-            assertEquals("dns_ai", settings.getAiRoutingMode())
+            assertEquals("vpn", settings.getAiRoutingMode())
             for (mode in listOf("dns_vpn", "vpn", "dns_ai")) {
                 settings.setAiRoutingMode(mode)
                 assertEquals(mode, settings.aiRoutingModeFlow.value)
@@ -378,23 +378,21 @@ class AiDnsTunnelTest {
                     .asJsonObject.getAsJsonObject("settings").getAsJsonArray("vnext")[0]
                     .asJsonObject.addProperty("address", "127.0.0.1")
                 config.getAsJsonArray("inbounds").single().asJsonObject.addProperty("port", clientPort)
-                // A synthetic SmartDNS answer, to prove the VPN receives the relay IP,
-                // not the AI hostname which would be resolved again at the VPN server.
+                // A synthetic SmartDNS answer lets the fixture distinguish the AI relay
+                // from ordinary domains that the VPN server resolves itself.
                 config.getAsJsonObject("dns").getAsJsonObject("hosts").addProperty("gemini.google.com", "203.0.113.9")
                 config.getAsJsonObject("dns").getAsJsonObject("hosts").addProperty("ordinary.splate-dns.invalid", "203.0.113.10")
                 withCore(binary, context, serverConfig, serverPort) {
                     withCore(binary, context, config.toString(), clientPort) {
                         for ((host, expected) in listOf("gemini.google.com" to "203.0.113.9:443",
-                            "ordinary.splate-dns.invalid" to "203.0.113.10:443", provider.host to "${provider.bootstrapIpv4.first()}:443")) {
+                            "ordinary.splate-dns.invalid" to "ordinary.splate-dns.invalid:443", provider.host to "${provider.host}:443")) {
                             android.util.Log.i("AiTunnelTest", "Testing $transport $host")
                             Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", clientPort))).use { socket ->
                                 socket.soTimeout = 10000
                                 socket.connect(InetSocketAddress.createUnresolved(host, 443), 10000)
                                 socket.getOutputStream().write(marker)
                                 val destination = destinations.poll(10, TimeUnit.SECONDS)
-                                if (host == provider.host) assertTrue("$transport: $destination",
-                                    provider.bootstrapIpv4.any { "$it:443" == destination })
-                                else assertEquals(transport, expected, destination)
+                                assertEquals(transport, expected, destination)
                                 val echo = ByteArray(marker.size)
                                 DataInputStream(socket.getInputStream()).readFully(echo)
                                 assertArrayEquals(transport, marker, echo)

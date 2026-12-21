@@ -3,6 +3,7 @@ package com.danieldk.splatevpn.ui.screens
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,6 +33,114 @@ import java.util.concurrent.TimeUnit
 
 class HomeControlsLocalizationTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun statusToggleHidesBothBadgesWithoutDisablingAntiDpi() {
+        assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        assumeFalse(SplateVpnService.isServiceActive)
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = EntryPointAccessors.fromApplication(app, SplateAppWidgetProvider.WidgetEntryPoint::class.java).settingsManager()
+        val before = settings.preferenceSnapshot()
+        try {
+            settings.completeOnboarding("ru", "international", "global", false)
+            settings.setAutoConnectOnOpen(false)
+            settings.setUiMode(AppUiMode.PRO)
+            settings.setChainProxyConfig(ChainProxyConfig(mode = ChainProxyMode.IGARECK))
+            val custom = settings.getUiCustomization().copy(homeLayout = HomeLayoutPreferences())
+            settings.setUiCustomization(custom)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun verify(visible: Boolean) {
+                    compose.waitUntil(15_000) {
+                        listOf("homeVpnStatus", "homeAntiDpiBadge").all { tag ->
+                            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == visible
+                        }
+                    }
+                    compose.onNodeWithTag("homeServerQuickPick").assertExists()
+                    assertEquals(ChainProxyMode.IGARECK, settings.getChainProxyConfig().mode)
+                }
+                verify(true)
+                for (visible in listOf(false, true)) {
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[MainViewModel::class.java].setUiCustomization(
+                            custom.copy(homeLayout = custom.homeLayout.copy(showSessionTimer = visible)))
+                    }
+                    verify(visible)
+                }
+            }
+        } finally {
+            settings.restorePreferenceSnapshot(before)
+        }
+    }
+
+    @Test fun constructorTogglesBalancerControlsIndependentlyOnHome() {
+        assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        assumeFalse(SplateVpnService.isServiceActive)
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = EntryPointAccessors.fromApplication(app, SplateAppWidgetProvider.WidgetEntryPoint::class.java).settingsManager()
+        val before = settings.preferenceSnapshot()
+        val preferences = BalancerPreferences(
+            metric = BalancerMetric.DOWNLOAD, preferredCountry = "FR",
+            speedBudgetMiB = 128, goals = setOf(BalancerGoal.TELEGRAM)
+        )
+        try {
+            settings.completeOnboarding("en", "international", "global", false)
+            settings.setUiMode(AppUiMode.PRO)
+            settings.setAutoConnectOnOpen(false)
+            settings.setAutoSelectServer(false)
+            settings.setAutoUpdateInterval("off")
+            settings.setBalancerPreferences(preferences)
+            settings.setUiCustomization(settings.getUiCustomization().copy(homeLayout = HomeLayoutPreferences()))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun click(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
+                    .performSemanticsAction(SemanticsActions.OnClick) { it() }
+                fun selectTab(tab: AppTab, homeControl: String = "balancer_goal") {
+                    compose.onNodeWithTag("mainTab:${tab.name}").performClick()
+                    val page = if (tab == AppTab.SETTINGS) "settingsList" else homeControl
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag(page).fetchSemanticsNodes().isNotEmpty() }
+                }
+                fun openConstructor() {
+                    selectTab(AppTab.SETTINGS)
+                    val list = compose.onNodeWithTag("settingsList")
+                    list.performScrollToKey("category:APPEARANCE")
+                    click("settingsCategory:APPEARANCE")
+                    compose.waitUntil(10_000) {
+                        runCatching { list.performScrollToKey("appearance-customization") }.isSuccess
+                    }
+                }
+
+                selectTab(AppTab.HOME)
+                compose.onNodeWithTag("balancer_metric").assertExists()
+                compose.onNodeWithTag("balancer_country").assertExists()
+                compose.onNodeWithTag("balancer_quick_hint").assertTextContains("MTProto", substring = true)
+
+                openConstructor()
+                click("home_block_balancer_metric")
+                selectTab(AppTab.HOME)
+                compose.onNodeWithTag("balancer_metric").assertDoesNotExist()
+                compose.onNodeWithTag("balancer_country").assertExists()
+                compose.onNodeWithTag("balancer_goal").assertExists()
+
+                openConstructor()
+                click("home_block_balancer_country")
+                click("home_block_balancer_metric")
+                click("home_block_balancer_goal")
+                val saved = settings.getUiCustomization().homeLayout
+                assertTrue(saved.showBalancerMetric)
+                assertFalse(saved.showBalancerCountry)
+                assertFalse(saved.showBalancerGoal)
+                scenario.recreate()
+                selectTab(AppTab.HOME, homeControl = "balancer_metric")
+                compose.onNodeWithTag("balancer_metric").assertExists()
+                compose.onNodeWithTag("balancer_country").assertDoesNotExist()
+                compose.onNodeWithTag("balancer_goal").assertDoesNotExist()
+                compose.onNodeWithTag("balancer_quick_hint").assertTextEquals("Up to 128 MiB/h")
+                assertEquals(preferences.metric, settings.getBalancerPreferences().metric)
+                assertEquals(preferences.preferredCountry, settings.getBalancerPreferences().preferredCountry)
+                assertEquals(preferences.goals, settings.getBalancerPreferences().goals)
+            }
+        } finally {
+            settings.restorePreferenceSnapshot(before)
+        }
+    }
 
     @Test fun foldersRefreshAndPingWhileStatusFollowsTheSelectedLanguage() = runBlocking {
         assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
@@ -72,7 +181,6 @@ class HomeControlsLocalizationTest {
         try {
             settings.completeOnboarding("en", settings.getRoutingRegion(), "global", false)
             settings.setInitializedPresetSubscriptions(true)
-            settings.setInitializedSponsorSubscription()
             settings.setAutoUpdateInterval("off")
             settings.setAutoConnectOnOpen(false)
             settings.setAutoSelectServer(false)
@@ -190,6 +298,54 @@ class HomeControlsLocalizationTest {
             if (language != "ru") assertFalse(name.contains("Белый"))
             assertEquals("My custom name", subscriptionDisplayName(
                 com.danieldk.splatevpn.SplateConstants.PRESET_SUB_LTE_ID, "My custom name", strings))
+        }
+    }
+
+    @Test fun updateDialogOffersGitHubForAnUnclassifiedDownloadError() {
+        assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        assumeFalse(SplateVpnService.isServiceActive)
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = EntryPointAccessors.fromApplication(app,
+            SplateAppWidgetProvider.WidgetEntryPoint::class.java).settingsManager()
+        val before = settings.preferenceSnapshot()
+        val neededOnboarding = settings.needsOnboarding.value
+        var updater: UpdateManager? = null
+        try {
+            settings.completeOnboarding("ru", settings.getRoutingRegion(), "global", false)
+            settings.setAutoConnectOnOpen(false)
+            settings.setAutoUpdateInterval("off")
+            settings.setLightUiMode()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val model = ViewModelProvider(activity)[MainViewModel::class.java]
+                    val manager = MainViewModel::class.java.getDeclaredField("updateManager")
+                        .apply { isAccessible = true }.get(model) as UpdateManager
+                    updater = manager
+                    val info = UpdateInfo("9.9.9", "Исправлены ошибки подключения.",
+                        "https://github.com/example/app.apk", "https://github.com/example/releases",
+                        apkFileName = "../app.apk", apkSha256 = "0".repeat(64))
+                    manager.startDownload(info)
+                    assertNull((model.updateDownloadState.value as UpdateDownloadState.Error).apkIssue)
+                    activity.setContent {
+                        com.danieldk.splatevpn.ui.theme.SplateVPNTheme(themeSetting = "dark", languageSetting = "ru") {
+                            UpdateDialog(model, info, {})
+                        }
+                    }
+                }
+                compose.onNodeWithText("Открыть релиз на GitHub").assertIsDisplayed()
+                compose.onNodeWithText("Отмена", useUnmergedTree = true).assertIsDisplayed()
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { layout ->
+                        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                        assertTrue(layout(results))
+                        assertEquals(1, results.single().lineCount)
+                        assertFalse(results.single().isLineEllipsized(0))
+                    }
+                compose.onNodeWithText("Повторить").assertIsDisplayed()
+            }
+        } finally {
+            updater?.resetDownloadState()
+            settings.restorePreferenceSnapshot(before)
+            if (neededOnboarding) settings.showOnboarding()
         }
     }
 

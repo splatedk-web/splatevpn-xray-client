@@ -56,6 +56,7 @@ internal fun DnsProviderChoices(selected: String, customUrl: String, checks: Dns
                                 DnsProviderCheckStatus.FAILED -> r.getString(R.string.dns_check_no_reply_short)
                                 else -> status
                             }
+                            result.aaaa?.let { Text(if (it) "AAAA ✓" else "AAAA ×", color = c.textSecondary) }
                             Text(compact, modifier = Modifier.testTag("dnsResult:$key").semantics { contentDescription = status },
                                 fontSize = 10.sp, textAlign = TextAlign.Center,
                                 color = when (result.status) {

@@ -13,6 +13,18 @@ class NotificationPreferencesTest {
         val p = NotificationPreferences(healthAlerts = false, dnsIssues = true)
         assertTrue(HealthIssueKind.entries.none(p::allows))
     }
+    @Test fun stealthNotificationSuppressesEverySystemHealthAlert() {
+        val p = NotificationPreferences(
+            healthAlerts = true,
+            connectionIssues = true,
+            dnsIssues = true,
+            accessIssues = true,
+            deviceIssues = true,
+            stealthNotification = true
+        )
+        assertTrue(HealthIssueKind.entries.none(p::allows))
+    }
+
     @Test fun categoriesAreIndependentAndRoundTripAllChoices() {
         val p = NotificationPreferences(connectionIssues = false, dnsIssues = true, accessIssues = false, deviceIssues = false, showSpeed = false, showServer = false, showDuration = false)
         assertEquals(listOf(HealthIssueKind.DNS_BLOCKED), HealthIssueKind.entries.filter(p::allows))

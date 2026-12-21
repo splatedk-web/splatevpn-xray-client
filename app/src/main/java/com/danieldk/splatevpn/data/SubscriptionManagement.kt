@@ -8,7 +8,7 @@ fun filterSubscriptions(subscriptions: List<SubscriptionEntity>, query: String):
 }
 
 fun subscriptionsToUpdate(subscriptions: List<SubscriptionEntity>, manual: Boolean): List<SubscriptionEntity> =
-    subscriptions.filter { it.enabled && it.url.isNotBlank() && (manual || it.autoUpdate) }
+    subscriptions.filter { it.url.isNotBlank() && (manual || it.autoUpdate) }
 
 data class SubscriptionUpdateReport(
     val updated: Int,

@@ -16,15 +16,27 @@ import com.danieldk.splatevpn.ui.theme.*
 import com.danieldk.splatevpn.vpn.VpnState
 import com.danieldk.splatevpn.ui.components.hasThemeObject
 import com.danieldk.splatevpn.ui.components.themeLayerArtFor
+import com.danieldk.splatevpn.ui.components.winterArtworkFor
 import kotlin.math.roundToInt
 
 /** RemoteViews share the app palette; cached native drawing keeps periodic traffic updates cheap. */
-internal class WidgetAppearance(context: Context) {
+internal class WidgetAppearance(
+    context: Context,
+    overrideCustomization: com.danieldk.splatevpn.data.UiCustomizationPreferences? = null,
+    overrideThemeKey: String? = null
+) {
     private val resources = context.resources
-    private val themeKey = context.getSharedPreferences("splate_prefs", Context.MODE_PRIVATE).getString("app_theme", "dark") ?: "dark"
+    private val prefs = context.getSharedPreferences("splate_prefs", Context.MODE_PRIVATE)
+    private val themeKey = canonicalThemeKey(overrideThemeKey ?: (prefs.getString("app_theme", "system") ?: "system"))
     private val systemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    private val palette = resolveThemeColors(themeKey, systemDark)
-    private val key = "$themeKey:$systemDark"
+    private val customization = overrideCustomization ?: com.danieldk.splatevpn.data.UiCustomizationPreferences.read(
+        getString = { k, d -> prefs.getString(k, d).orEmpty() },
+        getBoolean = { k, d -> prefs.getBoolean(k, d) },
+        getFloat = { k, d -> prefs.getFloat(k, d) }
+    )
+    private val widgetPrefs = customization.widget
+    internal val palette = applyUiCustomization(resolveThemeColors(themeKey, systemDark), customization)
+    private val key = "$themeKey:$systemDark:${customization.accentPreset.id}:${customization.amoledPureBlack}:${(widgetPrefs.opacity * 100).roundToInt()}:${widgetPrefs.useAccentBorder}"
     private val surface = palette.surface.toArgb()
     private val primary = palette.textPrimary.toArgb()
     private val secondary = palette.textSecondary.toArgb()
@@ -78,6 +90,11 @@ internal class WidgetAppearance(context: Context) {
         views.setTextColor(R.id.quick_widget_label, statusColor(state))
     }
 
+    internal fun previewBackdrop(widthDp: Int, heightDp: Int): Bitmap = backdrop(widthDp, heightDp)
+    internal fun previewAction(state: VpnState): Bitmap = action(state)
+    internal fun previewServers(): Bitmap = servers()
+    internal fun previewShield(state: VpnState): Bitmap = shield(state)
+
     private fun image(suffix: String, w: Int, h: Int, draw: (Canvas, Paint) -> Unit): Bitmap = synchronized(cache) {
         val cacheKey = "$key:$suffix:$w:$h"
         cache.get(cacheKey)?.let { return@synchronized it }
@@ -96,7 +113,10 @@ internal class WidgetAppearance(context: Context) {
             val radius = minOf(48f, height * .3f)
             val bounds = RectF(1f, 1f, width - 1f, height - 1f)
             canvas.clipPath(Path().apply { addRoundRect(bounds, radius, radius, Path.Direction.CW) })
-            paint.shader = LinearGradient(0f, 0f, width, height, palette.surfaceElevated.toArgb(), palette.backgroundDeep.toArgb(), Shader.TileMode.CLAMP)
+            val bgAlpha = (widgetPrefs.opacity * 255f).roundToInt().coerceIn(80, 255)
+            val topBg = ColorUtils.setAlphaComponent(palette.surfaceElevated.toArgb(), bgAlpha)
+            val bottomBg = ColorUtils.setAlphaComponent(palette.backgroundDeep.toArgb(), bgAlpha)
+            paint.shader = LinearGradient(0f, 0f, width, height, topBg, bottomBg, Shader.TileMode.CLAMP)
             canvas.drawRect(bounds, paint)
             paint.shader = RadialGradient(width * .1f, 0f, width.coerceAtLeast(height) * .65f,
                 intArrayOf(ColorUtils.setAlphaComponent(accent, if (palette.isDark) 38 else 18), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
@@ -105,9 +125,22 @@ internal class WidgetAppearance(context: Context) {
             paint.color = ColorUtils.setAlphaComponent(palette.accentSecondary.toArgb(), if (palette.isDark) 30 else 18)
             when {
                 hasThemeObject(palette.backdrop) -> drawThemeArtwork(canvas, paint, width, height)
+                palette.backdrop == BackdropStyle.WINTER -> {
+                    drawWinterArtwork(canvas, paint, width, height)
+                    drawSnowfall(canvas, paint, w, h, width, height, if (palette.isDark) primary else accent, 24)
+                }
+                palette.backdrop == BackdropStyle.SNOW_LEOPARD -> {
+                    drawSnowLeopardCourtyard(canvas, paint, width, height)
+                    drawSnowfall(canvas, paint, w, h, width, height, primary, 20)
+                }
                 palette.backdrop == BackdropStyle.STARS -> repeat(20) { i ->
                     paint.color = ColorUtils.setAlphaComponent(primary, 25 + i % 3 * 12)
                     canvas.drawCircle((i * 79 % w).toFloat(), (i * 47 % h).toFloat(), 1f + i % 2, paint)
+                }
+                palette.backdrop == BackdropStyle.NEW_YEAR -> repeat(22) { i ->
+                    val tint = if (i % 3 == 0) accent else primary
+                    paint.color = ColorUtils.setAlphaComponent(tint, if (i % 3 == 0) 54 else 32 + i % 3 * 12)
+                    canvas.drawCircle((i * 73 % w).toFloat(), (i * 43 % h).toFloat(), 1.2f + i % 3 * 0.7f, paint)
                 }
                 else -> {
                     paint.style = Paint.Style.STROKE; paint.strokeWidth = height * .06f
@@ -132,8 +165,8 @@ internal class WidgetAppearance(context: Context) {
                 canvas.drawBitmap(character, null, RectF(left, top, left + artWidth, top + artHeight), paint)
                 paint.alpha = 255
             }
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f
-            paint.color = palette.borderMedium.toArgb()
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = if (widgetPrefs.useAccentBorder) 3f else 2f
+            paint.color = if (widgetPrefs.useAccentBorder) accent else palette.borderMedium.toArgb()
             canvas.drawRoundRect(bounds, radius, radius, paint)
         }
     }
@@ -180,6 +213,75 @@ internal class WidgetAppearance(context: Context) {
             floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, width, height, paint)
         paint.shader = null
+    }
+
+    private fun drawWinterArtwork(canvas: Canvas, paint: Paint, width: Float, height: Float) {
+        val art = winterArtworkFor(palette.isDark)
+        val env = artwork(art.environment)
+        val forest = artwork(art.forest)
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.isFilterBitmap = true
+        if (env != null) {
+            val scale = maxOf(width / env.width, height / env.height)
+            val dw = env.width * scale
+            val dh = env.height * scale
+            paint.alpha = if (palette.isDark) 115 else 95
+            canvas.drawBitmap(env, null, RectF((width - dw) * 0.5f, (height - dh) * 0.55f, (width + dw) * 0.5f, (height + dh) * 0.55f), paint)
+        }
+        if (forest != null) {
+            val halfW = forest.width / 2
+            val fh = height * 0.98f
+            val fw = fh * (halfW.toFloat() / forest.height.coerceAtLeast(1))
+            paint.alpha = if (palette.isDark) 145 else 125
+            canvas.drawBitmap(
+                forest,
+                Rect(halfW, 0, forest.width, forest.height),
+                RectF(width - fw * 0.88f, height - fh, width + fw * 0.12f, height),
+                paint
+            )
+        }
+        paint.alpha = 255
+        paint.shader = LinearGradient(
+            0f, 0f, width, 0f,
+            intArrayOf(palette.surfaceElevated.toArgb(), ColorUtils.setAlphaComponent(surface, 190), Color.TRANSPARENT),
+            floatArrayOf(0f, .48f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width, height, paint)
+        paint.shader = null
+    }
+
+    private fun drawSnowLeopardCourtyard(canvas: Canvas, paint: Paint, width: Float, height: Float) {
+        val bg = artwork(R.drawable.theme_snow_leopard_bg) ?: return
+        val scale = maxOf(width / bg.width, height / bg.height)
+        val dw = bg.width * scale
+        val dh = bg.height * scale
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.isFilterBitmap = true
+        paint.alpha = 110
+        canvas.drawBitmap(bg, null, RectF((width - dw) * 0.5f, (height - dh) * 0.5f, (width + dw) * 0.5f, (height + dh) * 0.5f), paint)
+        paint.alpha = 255
+        paint.shader = LinearGradient(
+            0f, 0f, width, 0f,
+            intArrayOf(palette.surfaceElevated.toArgb(), ColorUtils.setAlphaComponent(surface, 185), Color.TRANSPARENT),
+            floatArrayOf(0f, .45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width, height, paint)
+        paint.shader = null
+    }
+
+    private fun drawSnowfall(canvas: Canvas, paint: Paint, w: Int, h: Int, width: Float, height: Float, tint: Int, count: Int) {
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        repeat(count) { i ->
+            paint.color = ColorUtils.setAlphaComponent(tint, 28 + (i % 4) * 14)
+            val x = ((i * 73 % w) / w.coerceAtLeast(1).toFloat()) * width
+            val y = ((i * 43 % h) / h.coerceAtLeast(1).toFloat()) * height
+            canvas.drawCircle(x, y, 1.1f + (i % 3) * 0.65f, paint)
+        }
     }
 
     private fun action(state: VpnState) = image("action:$state", 96, 96) { canvas, paint ->
@@ -231,6 +333,8 @@ internal class WidgetAppearance(context: Context) {
         val resource = when (palette.backdrop) {
             BackdropStyle.PONY -> R.drawable.theme_pony_characters
             BackdropStyle.BLOOM -> R.drawable.theme_bloom_character
+            BackdropStyle.SNOW_LEOPARD -> R.drawable.theme_snow_leopard_body
+            BackdropStyle.NEW_YEAR -> R.drawable.theme_new_year_tree
             else -> return null
         }
         return artwork(resource)

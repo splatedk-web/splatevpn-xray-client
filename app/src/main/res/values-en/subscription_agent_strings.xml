@@ -2,4 +2,8 @@
     <string name="subscription_agent_title">Subscription client: %1$s</string>
     <string name="subscription_agent_auto">Automatic</string>
     <string name="subscription_agent_hint">Changes the User-Agent sent to this subscription provider. HWID is controlled separately.</string>
+    <string name="subscription_agent_auto_resolved">Auto-selected (last): %1$s</string>
+    <string name="subscription_agent_auto_default">Default (auto): %1$s</string>
+    <string name="subscription_agent_auto_default_fallback">Default (auto): %1$s (fallback: %2$s)</string>
+    <string name="subscription_agent_header_preview">User-Agent: %1$s</string>
 </resources>

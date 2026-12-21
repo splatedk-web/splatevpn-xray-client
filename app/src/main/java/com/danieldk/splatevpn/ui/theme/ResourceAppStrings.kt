@@ -239,13 +239,17 @@ internal class ResourceAppStrings(internal val resources: Resources) : AppString
     override val themeAmoled: String get() = resources.getString(R.string.app_themeamoled)
     override val themeLight: String get() = resources.getString(R.string.app_themelight)
     override val themeSystem: String get() = resources.getString(R.string.app_themesystem)
+    override val themeCyberpunk: String get() = resources.getString(R.string.app_themecyberpunk)
+    override val themeWinterAuto: String get() = resources.getString(R.string.app_themewinterauto)
     override val themeWinter: String get() = resources.getString(R.string.app_themewinter)
     override val themeWinterLight: String get() = resources.getString(R.string.app_themewinterlight)
+    override val themeNewYear: String get() = resources.getString(R.string.app_themenewyear)
     override val themeRed: String get() = resources.getString(R.string.app_themered)
     override val themeAurora: String get() = resources.getString(R.string.app_themeaurora)
     override val themeOcean: String get() = resources.getString(R.string.app_themeocean)
     override val themeSakura: String get() = resources.getString(R.string.app_themesakura)
     override val themePony: String get() = resources.getString(R.string.app_themepony)
+    override val themeSnowLeopard: String get() = resources.getString(R.string.app_themesnowleopard)
     override val themeWinx: String get() = resources.getString(R.string.app_themewinx)
     override val glassTransparencyTitle: String get() = resources.getString(R.string.app_glasstransparencytitle)
     override val glassTransparencySubtitle: String get() = resources.getString(R.string.app_glasstransparencysubtitle)
@@ -501,6 +505,4 @@ internal class ResourceAppStrings(internal val resources: Resources) : AppString
     override val muxTitle: String get() = resources.getString(R.string.app_muxtitle)
     override val muxSubtitle: String get() = resources.getString(R.string.app_muxsubtitle)
     override val muxConcurrencyLabel: String get() = resources.getString(R.string.app_muxconcurrencylabel)
-
-    // Anti-DPI
 }

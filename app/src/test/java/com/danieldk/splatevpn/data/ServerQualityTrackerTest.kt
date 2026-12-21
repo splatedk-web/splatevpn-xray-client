@@ -4,6 +4,79 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ServerQualityTrackerTest {
+    @Test fun repeatedSpikesMatterMoreThanOneOutlierInStabilityMode() {
+        val tracker = ServerQualityTracker { 1000L }
+        listOf(60L, 900L, 65L, 60L, 65L).forEach { tracker.recordSuccess("single", it) }
+        listOf(60L, 900L, 65L, 800L, 65L).forEach { tracker.recordSuccess("repeat", it) }
+        repeat(5) { tracker.recordSuccess("stable", 95) }
+        val stable = tracker.score("stable", 95, stability = true)
+        val single = tracker.score("single", 65, stability = true)
+        val repeated = tracker.score("repeat", 65, stability = true)
+        assertTrue(stable < single && single < repeated)
+        assertTrue(stabilityImproves(65, 95, repeated, stable, 40, .3f))
+        assertFalse(stabilityImproves(65, 600, repeated, stable, 40, .3f))
+        assertFalse(stabilityImproves(65, 95, Long.MAX_VALUE, stable, 40, .3f))
+    }
+
+    @Test fun repeatedRankingCannotCountOneThroughputSampleTwice() {
+        val quality = ServerQualityTracker { 1000L }
+        quality.recordSpeed("id", 12.0, 10L)
+        quality.recordSpeed("id", 20.0, 11L)
+        val after = quality.scoringEngine.observationOf("id")
+        repeat(10) { quality.recordSpeed("id", 20.0, 11L) }
+        quality.recordSpeed("id", 1.0, 9L)
+        assertEquals(after, quality.scoringEngine.observationOf("id"))
+        quality.forget("id")
+        assertNull(quality.scoringEngine.observationOf("id"))
+    }
+
+    @Test fun historyRetainsReliabilityButNeverInventsNewSamples() {
+        val engine = AdaptiveScoringEngine()
+        engine.restore(PersistedNodeQuality("id", 95.0, 5.0, .64, 12, 2, 1000L))
+        val obs = requireNotNull(engine.observationOf("id"))
+        assertEquals(.64, obs.reliability, 0.0001)
+        assertEquals(12, obs.trials)
+        assertTrue(obs.recentRttsMs.isEmpty())
+        assertEquals(90.0, CandidateObservation(recentRttsMs = listOf(10L, 100L)).jitterMs(), .001)
+    }
+
+    @Test fun retryWithMoreTimeCannotReleasePayloadFailures() {
+        val quality = ServerQualityTracker { 1000L }
+        for (reason in FailureReason.entries) quality.recordFailure(reason.name, reason)
+        quality.releaseRecentQuarantine(1000L)
+        for (reason in FailureReason.entries) assertEquals(reason != FailureReason.TIMEOUT, quality.isQuarantined(reason.name))
+    }
+
+    @Test fun probeBudgetUsesRecentMeasurementsAndRemainsBounded() {
+        var now = 1000L
+        val quality = ServerQualityTracker { now }
+        listOf(60L, 60L, 900L).forEach { quality.recordSuccess("id", it) }
+        fun budget() = balancerRealDelayTimeoutMs(false, recent = quality.recentLatencies("id"))
+        assertEquals(4500, budget())
+        quality.recordSuccess("id", 750)
+        quality.recordSuccess("id", 60)
+        assertTrue(budget() in 4501..6000)
+        assertEquals(6500, balancerRealDelayTimeoutMs(false, true, quality.recentLatencies("id")))
+        now += 300_001
+        assertEquals(4500, budget())
+        quality.recordSuccess("id", 50)
+        assertEquals(listOf(50L), quality.recentLatencies("id"))
+    }
+
+    @Test fun stabilityIsAValidSavedMetric() {
+        NetworkPreferences.validate(mapOf("balancer_metric" to "STABILITY"))
+        assertEquals(BalancerMetric.STABILITY, BalancerPreferences(metric = BalancerMetric.STABILITY).validated().metric)
+    }
+
+    @Test fun changedFingerprintOnTheSameHandleDropsOldObservations() {
+        val tracker = ServerQualityTracker { 1000L }
+        tracker.onNetworkChanged(7L, "wifi_a")
+        tracker.recordSuccess("node", 100)
+        tracker.onNetworkChanged(7L, "wifi_b")
+        assertFalse(tracker.hasFreshSuccess("node"))
+        assertNull(tracker.scoringEngine.observationOf("node"))
+    }
+
     @Test fun exhaustedPoolCanRecheckWithoutWaitingForFiveMinuteQuarantine() {
         var now = 1000L
         val tracker = ServerQualityTracker { now }
@@ -112,5 +185,21 @@ class ServerQualityTrackerTest {
             ServerNode("good", "Good", "vless", "example.com", 443)
         )
         assertEquals(listOf("good"), eligibleBalancerCandidates(nodes, emptySet(), setOf("off"), quality).map { it.id })
+    }
+
+    @Test fun releaseRecentQuarantineUnblocksOnlyNodesFromTheFailedFastStage() {
+        var now = 10_000L
+        val tracker = ServerQualityTracker { now }
+        tracker.recordFailure("old-dead")
+        now += 5_000L
+        val stage1Start = tracker.now()
+        tracker.recordFailure("slow-candidate", FailureReason.TIMEOUT)
+
+        assertTrue(tracker.isQuarantined("old-dead"))
+        assertTrue(tracker.isQuarantined("slow-candidate"))
+
+        tracker.releaseRecentQuarantine(stage1Start)
+        assertTrue("Older quarantine must remain active", tracker.isQuarantined("old-dead"))
+        assertFalse("Stage 1 timeout must be released for Stage 2 slow fallback", tracker.isQuarantined("slow-candidate"))
     }
 }

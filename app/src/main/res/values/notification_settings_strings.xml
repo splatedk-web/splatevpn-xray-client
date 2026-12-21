@@ -22,9 +22,9 @@
     <string name="recommended_battery_hint">Helps Android keep VPN and Tor running when the screen is off.</string>
     <string name="recommended_background">Background activity and autostart</string>
     <string name="recommended_background_restricted">Android currently restricts background activity.</string>
-    <string name="recommended_background_hint">Check manufacturer restrictions and autostart manually in app settings.</string>
+    <string name="recommended_background_hint">Allow background activity and autostart. After a force stop, open SplateVPN manually.</string>
     <string name="recommended_vpn">Always-on VPN</string>
-    <string name="recommended_vpn_hint">Optional. Configure automatic VPN recovery and blocking without VPN in Android.</string>
+    <string name="recommended_vpn_hint">Open SplateVPN settings in the VPN list and enable Always-on VPN. Blocking traffic without VPN is optional.</string>
     <string name="recommended_manage">Manage</string>
     <string name="recommended_open">Open settings</string>
     <string name="recommended_open_failed">This settings page is unavailable on this device.</string>

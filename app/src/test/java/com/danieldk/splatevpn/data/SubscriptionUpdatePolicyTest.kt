@@ -31,9 +31,10 @@ class SubscriptionUpdatePolicyTest {
         assertFalse(SubscriptionUpdatePolicy.isDue(fresh, "3h", now + TimeUnit.MINUTES.toMillis(1)))
     }
 
-    @Test fun bundledSeedIsDueButDisabledAndManualSourcesRemainExcluded() {
+    @Test fun bundledSeedAndDisabledAutoSourcesAreDueWhileManualAndBlankRemainExcluded() {
         assertTrue(SubscriptionUpdatePolicy.isDue(old.copy(lastUpdated = 0), "24h", now))
-        assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(enabled = false), "1h", now))
+        assertTrue(SubscriptionUpdatePolicy.isDue(old.copy(enabled = false), "1h", now))
+        assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(enabled = false, autoUpdate = false), "1h", now))
         assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(autoUpdate = false), "1h", now))
         assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(url = ""), "1h", now))
         assertFalse(SubscriptionUpdatePolicy.isDue(old, "off", now))
@@ -56,5 +57,18 @@ class SubscriptionUpdatePolicyTest {
         assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(lastUpdated = now + 1), "1h", now))
         assertFalse(SubscriptionUpdatePolicy.isDue(old.copy(lastAttemptAt = now + 1,
             lastError = "Network error", lastFailureRetryable = true), "1h", now))
+    }
+
+    @Test fun rkpSubscriptionsRefreshHourlyByDefaultEvenUnderLongerGlobalInterval() {
+        val rkp = SubscriptionEntity(
+            id = com.danieldk.splatevpn.SplateConstants.PRESET_SUB_RKP_WL_ID,
+            name = "РКП · Белый список",
+            url = "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl",
+            lastUpdated = now - TimeUnit.MINUTES.toMillis(60)
+        )
+        assertTrue(SubscriptionUpdatePolicy.isDue(rkp, "24h", now))
+        assertTrue(SubscriptionUpdatePolicy.isDue(rkp.copy(enabled = false), "24h", now))
+        assertFalse(SubscriptionUpdatePolicy.isDue(rkp.copy(lastUpdated = now - TimeUnit.MINUTES.toMillis(59)), "24h", now))
+        assertFalse(SubscriptionUpdatePolicy.isDue(rkp, "off", now))
     }
 }

@@ -36,6 +36,12 @@ class RknHardeningSecurityTest {
         ).asJsonObject
 
         assertFalse("Xray API must never be exposed to local scanners", config.has("api"))
+        assertFalse("Xray stats object must not be enabled without an API consumer", config.has("stats"))
+        assertEquals(
+            "Default VPN MTU must be 1500 to avoid low-MTU tunnel anomalies",
+            1500,
+            com.danieldk.splatevpn.data.NetworkPreferences.captureProfile(emptyMap<String, Any>())["vpn_mtu"]
+        )
         val inbounds = config.getAsJsonArray("inbounds").map { it.asJsonObject }
         assertTrue(inbounds.isNotEmpty())
         inbounds.forEach { inbound ->

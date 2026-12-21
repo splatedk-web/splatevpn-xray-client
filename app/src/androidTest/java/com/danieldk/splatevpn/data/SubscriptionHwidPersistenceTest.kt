@@ -66,12 +66,9 @@ class SubscriptionHwidPersistenceTest {
 
     @Test fun sponsorDefaultAndExplicitChoiceSurviveSettingsRecreation() = fixture { context, _, settings, _ ->
         val sponsor = SplateConstants.PRESET_SUB_SPONSOR_URL
-        val source = sponsor.ifBlank { "https://subscriptions.example/manual" }
-        assertEquals(sponsor.isNotBlank(), settings.isSubscriptionHwidEnabled(source))
-        settings.setSubscriptionHwidEnabled(source, true)
-        assertTrue(SettingsManager(context).isSubscriptionHwidEnabled(source))
-        settings.setSubscriptionHwidEnabled(source, false)
-        assertFalse(SettingsManager(context).isSubscriptionHwidEnabled(source))
+        assertTrue(settings.isSubscriptionHwidEnabled(sponsor))
+        settings.setSubscriptionHwidEnabled(sponsor, false)
+        assertFalse(SettingsManager(context).isSubscriptionHwidEnabled(sponsor))
         settings.setSubscriptionHwidEnabled("https://raw.githubusercontent.com/owner/repo/main/list.txt", true)
         assertFalse(settings.isSubscriptionHwidEnabled("https://raw.githubusercontent.com/owner/repo/main/list.txt"))
         assertEquals(1, settings.getSubscriptionHwidOverrides().size)

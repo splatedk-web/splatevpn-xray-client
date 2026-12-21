@@ -12,7 +12,7 @@
     <string name="app_tabnodes" formatted="false">Servers</string>
     <string name="app_tabrouting" formatted="false">Apps</string>
     <string name="app_tabconfig" formatted="false">Settings</string>
-    <string name="app_standbyunprotected" formatted="false">Standby • unprotected</string>
+    <string name="app_standbyunprotected" formatted="false">Standby</string>
     <string name="app_encryptedsession" formatted="false">Connected • %s</string>
     <string name="app_resolvinglocation" formatted="false">Finding location…</string>
     <string name="app_protectedgateway" formatted="false">Protected tunnel</string>
@@ -160,9 +160,9 @@
     <string name="app_uicamera" formatted="false">Camera</string>
     <string name="app_uiautoimport" formatted="false">Auto-import</string>
     <string name="app_uilinkhint" formatted="false">vless://…, vmess://… or https://…</string>
-    <string name="app_uipresetharvester" formatted="false">Harvester (Working nodes)</string>
-    <string name="app_uipresetcidr" formatted="false">Allowlist (CIDR RU)</string>
-    <string name="app_uipresetuniversal" formatted="false">Allowlist (Universal)</string>
+    <string name="app_uipresetharvester" formatted="false">Harvester · Working nodes</string>
+    <string name="app_uipresetcidr" formatted="false">Igareck · Allowlist (CIDR)</string>
+    <string name="app_uipresetuniversal" formatted="false">zieng2 · Allowlist</string>
     <string name="app_approutingconnected" formatted="false">VPN is connected. Apps follow the selected routing rules.</string>
     <string name="app_approutingdisconnected" formatted="false">VPN is disconnected. Connect on the Home tab to apply routing.</string>
     <string name="app_fieldaddresserror" formatted="false">Enter a hostname or IP without a scheme, path or spaces</string>
@@ -234,13 +234,17 @@
     <string name="app_themeamoled" formatted="false">AMOLED</string>
     <string name="app_themelight" formatted="false">Light</string>
     <string name="app_themesystem" formatted="false">System</string>
+    <string name="app_themecyberpunk" formatted="false">Cyberpunk</string>
+    <string name="app_themewinterauto" formatted="false">Winter (Auto)</string>
     <string name="app_themewinter" formatted="false">Winter dark</string>
     <string name="app_themewinterlight" formatted="false">Winter light</string>
+    <string name="app_themenewyear" formatted="false">New Year</string>
     <string name="app_themered" formatted="false">Red</string>
     <string name="app_themeaurora" formatted="false">Aurora</string>
     <string name="app_themeocean" formatted="false">Ocean Depths</string>
     <string name="app_themesakura" formatted="false">Moonlit Sakura</string>
     <string name="app_themepony" formatted="false">Pony</string>
+    <string name="app_themesnowleopard" formatted="false">Snow Leopard</string>
     <string name="app_themewinx" formatted="false">Winx · Bloom</string>
     <string name="app_glasstransparencytitle" formatted="false">Card transparency</string>
     <string name="app_glasstransparencysubtitle" formatted="false">Card and bottom dock transparency. Text and controls stay sharp.</string>
@@ -299,7 +303,7 @@
     <string name="app_coreprotocols" formatted="false">Protocols</string>
     <string name="app_corefakedns" formatted="false">FakeDNS Pool</string>
     <string name="app_sectiondiagnostics" formatted="false">Diagnostics &amp; debugging</string>
-    <string name="app_diagnosticsdesc" formatted="false">Logs of Xray core execution, VPN events and connection errors.</string>
+    <string name="app_diagnosticsdesc" formatted="false">VPN, Tor and DNS events are stored on this device. Search the log or save a report to a file.</string>
     <string name="app_openlogsbutton" formatted="false">Open logs</string>
     <string name="app_logsdialogtitle" formatted="false">Event log</string>
     <string name="app_copyreport" formatted="false">Copy Report</string>
@@ -392,7 +396,7 @@
     <string name="app_killswitchstepthree" formatted="false">Enable “Block connections without VPN”.</string>
     <string name="app_killswitchconfigure" formatted="false">Set up protection</string>
     <string name="app_killswitchmanage" formatted="false">Manage protection</string>
-    <string name="app_killswitchexcludedapps" formatted="false">Apps excluded from the VPN will lose internet access while blocking is enabled.</string>
+    <string name="app_killswitchexcludedapps" formatted="false">While blocking is active, Android cuts off network access for apps excluded from the VPN and may block direct local connections, such as LocalSend transfers. To allow local transfers, turn off \'Block connections without VPN\' in Android settings. You can leave Always-on VPN on.</string>
     <string name="app_killswitchtitle" formatted="false">Kill Switch</string>
     <string name="app_sectionappupdates" formatted="false">App updates</string>
     <string name="app_sectionquicksettings" formatted="false">Quick settings tile</string>

@@ -23,18 +23,40 @@ internal fun SourcePrivacyCard(viewModel: MainViewModel, compact: Boolean = fals
     val checksWifiOnly by viewModel.checksWifiOnly.collectAsState()
     val preferences by viewModel.balancerPreferences.collectAsState()
     Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, innerSheen = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(strings.localized("Сеть и проверки", "Network and checks"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        SplateCardHeader(
+            icon = Icons.Default.Shield,
+            title = strings.localized("Сеть и проверки", "Network and checks"),
+            subtitle = strings.localized(
+                "Контроль трафика обновлений и фоновых проверок",
+                "Control update downloads and background probes"
+            )
+        )
         SettingsToggleContent(Icons.Default.Shield,
             strings.localized("Загрузка только через VPN", "Downloads through VPN only"),
-            strings.localized("Подписки, мосты, геоданные, фильтры и WebDAV. Без перехода на прямое соединение.", "Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection."),
+            strings.localized("Подписки, мосты, геоданные, фильтры и WebDAV без прямого фолбэка.", "Subscriptions, bridges, geodata, filters and WebDAV without direct fallback."),
             enabled, onChange = viewModel::setSourceDownloadsViaVpn)
         HorizontalDivider(color = colors.borderSubtle.copy(alpha = .6f))
-        SettingsToggleContent(Icons.Default.Wifi,
-            strings.localized("Обновления только по Wi-Fi", "Updates over Wi-Fi only"), "",
-            updatesWifiOnly, onChange = viewModel::setUpdatesWifiOnly)
-        SettingsToggleContent(Icons.Default.NetworkCheck,
-            strings.localized("Пинг и проверки только по Wi-Fi", "Pings and checks over Wi-Fi only"), "",
-            checksWifiOnly, onChange = viewModel::setChecksWifiOnly)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InteractiveOptionTile(
+                icon = Icons.Default.Wifi,
+                label = strings.localized("Обновления по Wi-Fi", "Updates on Wi-Fi"),
+                selected = updatesWifiOnly,
+                accentColor = colors.accentCyan,
+                tag = "updates_wifi_only",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) { viewModel.setUpdatesWifiOnly(!updatesWifiOnly) }
+            InteractiveOptionTile(
+                icon = Icons.Default.NetworkCheck,
+                label = strings.localized("Пинги по Wi-Fi", "Pings on Wi-Fi"),
+                selected = checksWifiOnly,
+                accentColor = colors.accentEmerald,
+                tag = "checks_wifi_only",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) { viewModel.setChecksWifiOnly(!checksWifiOnly) }
+        }
         if (checksWifiOnly || updatesWifiOnly) Text(strings.localized("На мобильной сети эти операции откладываются. Текущее VPN-соединение можно использовать; пропуск проверки не помечает сервер нерабочим.",
             "These operations wait on mobile data. You can still use the current VPN; a skipped check does not mark a server as dead."), color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         if (!compact) {

@@ -21,5 +21,19 @@ class ThemeMigrationTest {
         assertNotEquals(WinterThemeColors.background, WinterLightThemeColors.background)
         assertEquals(BackdropStyle.WINTER, WinterLightThemeColors.backdrop)
         assertTrue("winter_light" in ThemeKeys)
+        assertTrue("winter_auto" in ThemeKeys)
+        assertEquals(WinterThemeColors, resolveThemeColors("winter_auto", true))
+        assertEquals(WinterLightThemeColors, resolveThemeColors("winter_auto", false))
+    }
+
+    @Test fun newYearThemeResolvesWithAliasesAndDedicatedBackdrop() {
+        assertTrue("new_year" in ThemeKeys)
+        assertEquals("new_year", canonicalThemeKey("NEW_YEAR"))
+        assertEquals("new_year", canonicalThemeKey("christmas"))
+        assertEquals("new_year", canonicalThemeKey("xmas"))
+        assertEquals(NewYearThemeColors, resolveThemeColors("new_year", false))
+        assertEquals(NewYearThemeColors, resolveThemeColors("christmas", true))
+        assertTrue(NewYearThemeColors.isDark)
+        assertEquals(BackdropStyle.NEW_YEAR, NewYearThemeColors.backdrop)
     }
 }

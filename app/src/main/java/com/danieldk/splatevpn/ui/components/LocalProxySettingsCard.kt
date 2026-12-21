@@ -4,6 +4,8 @@ import com.danieldk.splatevpn.ui.components.SplateTextButton as TextButton
 import com.danieldk.splatevpn.ui.components.SplateSwitch as Switch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,11 +36,18 @@ internal fun LocalProxySettingsCard(viewModel: MainViewModel) {
     LaunchedEffect(expanded) { if (expanded) {
         viewModel.getLocalProxyCredentials().let { username = it.username; password = it.password }
     } }
-    Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(strings.localized("Локальный прокси · Mixed", "Local proxy · Mixed"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Text(strings.localized("HTTP и SOCKS на одном локальном порту. Защита паролем включена по умолчанию, данные создаются клиентом и автоматически передаются VPN. Открывать доступ из локальной сети для этого не требуется.",
-            "HTTP and SOCKS on one local port. Authentication is on by default; the client generates credentials and passes them to the VPN automatically. LAN sharing is independent."), color = colors.textSecondary)
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) strings.localized("Скрыть настройки", "Hide settings") else strings.localized("Настроить логин и пароль", "Configure credentials")) }
+    Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, innerSheen = true).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SplateCardHeader(
+            icon = Icons.Default.Router,
+            title = strings.localized("Локальный прокси (HTTP / SOCKS5)", "Local proxy (HTTP / SOCKS5)"),
+            subtitle = strings.localized(
+                "Защита паролем включена по умолчанию и передаётся VPN автоматически.",
+                "Password auth is on by default and passed to the VPN automatically."
+            )
+        )
+        OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (expanded) strings.localized("Скрыть настройки", "Hide settings") else strings.localized("Настроить логин и пароль", "Configure credentials"))
+        }
         if (expanded) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(strings.localized("Авторизация", "Authentication"), Modifier.weight(1f))

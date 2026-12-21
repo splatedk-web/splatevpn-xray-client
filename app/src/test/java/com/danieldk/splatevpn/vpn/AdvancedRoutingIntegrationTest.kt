@@ -10,6 +10,23 @@ import org.junit.Test
 
 class AdvancedRoutingIntegrationTest {
     private val node = ServerNode("test", "Test", "vless", "203.0.113.1", 443, uuid = "key")
+    @Test fun appAssignmentWinsOverServiceAndUsesPrivateInbound() {
+        val pkg = "org.example.browser"
+        val appExit = node.copy(id = "browser", address = "198.51.100.3")
+        val videoExit = node.copy(id = "video", address = "198.51.100.4")
+        val assignment = com.danieldk.splatevpn.data.MultiEgressConfig.appRule(pkg, "Browser", appExit.id)
+        val root = XrayConfigGenerator().generate(com.danieldk.splatevpn.vpn.xray.XrayConfigRequest(
+            node = node, advancedRules = listOf(assignment), videoEgressNode = videoExit,
+            appIdentityAccess = AppIdentityAccess(31001, setOf(pkg), LocalProxyCredentials.generate()),
+            allAvailableServers = listOf(appExit, videoExit)
+        )).root
+        val rules = root.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
+        val app = rules.single { it["outboundTag"]?.asString == "dedicated-server-browser" }
+        assertEquals(AdvancedRoutingRules.appIdentity(pkg), app.getAsJsonArray("user").single().asString)
+        assertEquals(AppIdentityAccess.INBOUND_TAG, app.getAsJsonArray("inboundTag").single().asString)
+        assertTrue(rules.indexOf(app) < rules.indexOfFirst { it["outboundTag"]?.asString == "video-egress" })
+    }
+
     @Test fun advancedRulesFollowExplicitOverridesAndPrecedeSubscriptionAndDefaults() {
         val rule = AdvancedRouteRule("logical", "Shop", suffixes = listOf("ozon.ru"), keywords = listOf("ozon"), outbound = "block")
         val subscription = JsonParser.parseString("""{"type":"field","domain":["domain:ozon.ru"],"outboundTag":"direct"}""").asJsonObject
@@ -50,14 +67,14 @@ class AdvancedRoutingIntegrationTest {
         )).asJsonObject
 
         val outbounds = root.getAsJsonArray("outbounds").map { it.asJsonObject }
-        val dedicatedOutbound = outbounds.firstOrNull { it["tag"]?.asString == "proxy-server-dedicated-1" }
+        val dedicatedOutbound = outbounds.firstOrNull { it["tag"]?.asString == "dedicated-server-dedicated-1" }
         assertNotNull("Must generate dedicated proxy outbound for targeted server", dedicatedOutbound)
         assertEquals("trojan", dedicatedOutbound!!["protocol"]?.asString)
 
         val routingRules = root.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
         val ruleEntry = routingRules.firstOrNull { it["ruleTag"]?.asString == "adv-rule-custom-dest" }
         assertNotNull("Advanced rule must be compiled into routing rules", ruleEntry)
-        assertEquals("proxy-server-dedicated-1", ruleEntry!!["outboundTag"]?.asString)
+        assertEquals("dedicated-server-dedicated-1", ruleEntry!!["outboundTag"]?.asString)
 
         val loopPreventionRule = routingRules.firstOrNull {
             it["outboundTag"]?.asString == "direct" &&

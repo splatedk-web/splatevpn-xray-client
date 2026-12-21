@@ -17,6 +17,15 @@ enum class SubscriptionUserAgent(val id: String, val label: String, val header: 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: AUTO
 
+        fun fromHeader(header: String?): SubscriptionUserAgent? =
+            entries.firstOrNull { it.header != null && it.header == header }
+
+        fun defaultAutoClient(deviceBound: Boolean): SubscriptionUserAgent =
+            if (deviceBound) SPLATE else V2RAY
+
+        fun autoFallbackOrder(deviceBound: Boolean): List<SubscriptionUserAgent> =
+            if (deviceBound) listOf(SPLATE) else listOf(V2RAY, SPLATE, HAPP, INCY, CLASH)
+
         private val sourceKey = Regex("[a-f0-9]{64}")
 
         internal fun decodeOverrides(json: String): Map<String, SubscriptionUserAgent> {

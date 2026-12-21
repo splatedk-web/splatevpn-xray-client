@@ -22,23 +22,47 @@ internal fun SubscriptionDetailsDialog(
     sub: SubscriptionEntity,
     autoUpdateInterval: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, (Result<Unit>) -> Unit) -> Unit,
+    onSave: (String, String, String, (Result<Unit>) -> Unit) -> Unit,
     history: List<com.danieldk.splatevpn.data.SubscriptionUpdateEvent> = emptyList(),
     onRetention: (Boolean, (Result<Unit>) -> Unit) -> Unit = { _, done -> done(Result.failure(IllegalStateException("Unavailable"))) },
     onRules: (Boolean, String?, (Result<Unit>) -> Unit) -> Unit = { _, _, done -> done(Result.failure(IllegalStateException("Unavailable"))) },
     onPurge: ((Result<Int>) -> Unit) -> Unit = { done -> done(Result.failure(IllegalStateException("Unavailable"))) },
     hwidEnabled: (String) -> Boolean? = { null },
     onHwidChange: (String, Boolean) -> Unit = { _, _ -> },
+    loadDeviceDefaults: suspend (String) -> com.danieldk.splatevpn.data.SubscriptionDeviceDefaults? = { null },
+    getDeviceProfile: (String) -> com.danieldk.splatevpn.data.SubscriptionDeviceProfile = {
+        com.danieldk.splatevpn.data.SubscriptionDeviceProfile()
+    },
+    onDeviceProfileChange: (String, com.danieldk.splatevpn.data.SubscriptionDeviceProfile) -> Unit = { _, _ -> },
     getUserAgent: (String) -> com.danieldk.splatevpn.data.SubscriptionUserAgent? = { null },
+    getResolvedUserAgent: (String) -> com.danieldk.splatevpn.data.SubscriptionUserAgent? = { null },
     onUserAgentChange: (String, com.danieldk.splatevpn.data.SubscriptionUserAgent) -> Unit = { _, _ -> }
 ) {
     val strings = LocalAppStrings.current
     val colors = LocalAppThemeColors.current
     var name by remember(sub.id) { mutableStateOf(sub.name) }
     var url by remember(sub.id) { mutableStateOf(sub.url) }
+    val metadata = remember(sub.publisherMetadataJson) { com.danieldk.splatevpn.data.SubscriptionMetadata.decode(sub.publisherMetadataJson) }
+    var backup by remember(sub.id, url) { mutableStateOf(if (url == sub.url) metadata.manualFallbackUrl else "") }
+    val validBackup = backup.isBlank() || com.danieldk.splatevpn.data.SubscriptionMetadata.safeFallback(backup).isNotBlank()
     val resources = com.danieldk.splatevpn.ui.theme.LocalAppResources.current
     val hwidEligible = hwidEnabled(url) != null
-    var sendHwid by remember(sub.id, url) { mutableStateOf(hwidEnabled(url) == true) }
+    val canonicalHwidKey = remember(url) { com.danieldk.splatevpn.data.SubscriptionHwidPolicy.key(url) }
+    var sendHwid by remember(sub.id, canonicalHwidKey, hwidEligible) { mutableStateOf(hwidEnabled(url) == true) }
+    var deviceDefaults by remember(sub.id, canonicalHwidKey, hwidEligible) { mutableStateOf<com.danieldk.splatevpn.data.SubscriptionDeviceDefaults?>(null) }
+    LaunchedEffect(sub.id, canonicalHwidKey, hwidEligible) {
+        deviceDefaults = if (hwidEligible) loadDeviceDefaults(url) else null
+    }
+    var deviceDraft by remember(sub.id, canonicalHwidKey, deviceDefaults) {
+        mutableStateOf(
+            deviceDefaults?.let { defaults ->
+                com.danieldk.splatevpn.ui.components.SubscriptionDeviceProfileDraft.from(
+                    defaults = defaults,
+                    saved = getDeviceProfile(url)
+                )
+            }
+        )
+    }
     var userAgent by remember(sub.id, url) { mutableStateOf(getUserAgent(url)) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -67,11 +91,32 @@ internal fun SubscriptionDetailsDialog(
                     isError = url.isNotBlank() && !validUrl,
                     supportingText = { if (url.isNotBlank() && !validUrl) Text(strings.subscriptionUrlInvalid) }
                 )
+                OutlinedTextField(value = backup, onValueChange = { backup = it; error = null },
+                    label = { Text(resources.getString(com.danieldk.splatevpn.R.string.subscription_fallback)) },
+                    supportingText = { Text(when {
+                        !validBackup -> strings.subscriptionUrlInvalid
+                        url == sub.url && metadata.fallbackUrl.isNotBlank() -> resources.getString(com.danieldk.splatevpn.R.string.subscription_provider_backup)
+                        else -> "HTTPS"
+                    }) },
+                    isError = !validBackup, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !saving)
                 Text(strings.subscriptionEditHint, color = colors.textSecondary)
                 if (hwidEligible) com.danieldk.splatevpn.ui.components.SubscriptionHwidSetting(
-                    sendHwid, { sendHwid = it }, enabled = !saving)
+                    checked = sendHwid,
+                    onCheckedChange = { sendHwid = it },
+                    enabled = !saving,
+                    deviceDefaults = deviceDefaults,
+                    deviceDraft = deviceDraft,
+                    onDeviceDraftChange = { deviceDraft = it }
+                )
                 userAgent?.let {
-                    com.danieldk.splatevpn.ui.components.SubscriptionUserAgentSetting(it, { userAgent = it }, !saving)
+                    val resolvedAuto = remember(canonicalHwidKey) { getResolvedUserAgent(url) }
+                    com.danieldk.splatevpn.ui.components.SubscriptionUserAgentSetting(
+                        agent = it,
+                        onSelect = { userAgent = it },
+                        enabled = !saving,
+                        deviceBound = hwidEligible && sendHwid,
+                        resolvedAutoAgent = resolvedAuto
+                    )
                 }
                 SubscriptionPolicySettings(sub, onRetention, onRules, onPurge)
                 Text(
@@ -106,12 +151,20 @@ internal fun SubscriptionDetailsDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !saving && name.isNotBlank() && validUrl, onClick = {
+            val isHwidProfileValid = !hwidEligible || !sendHwid || (deviceDraft?.isValid ?: true)
+            TextButton(enabled = !saving && name.isNotBlank() && validUrl && validBackup && isHwidProfileValid, onClick = {
                 saving = true
-                onSave(name.trim(), url.trim()) { result ->
+                onSave(name.trim(), url.trim(), backup.trim()) { result ->
                     saving = false
                     result.onSuccess {
-                        if (hwidEligible) onHwidChange(url.trim(), sendHwid)
+                        if (hwidEligible) {
+                            onHwidChange(url.trim(), sendHwid)
+                            val defaults = deviceDefaults
+                            val draft = deviceDraft
+                            if (sendHwid && defaults != null && draft != null && draft.isValid) {
+                                onDeviceProfileChange(url.trim(), draft.toProfile(defaults))
+                            }
+                        }
                         userAgent?.let { onUserAgentChange(url.trim(), it) }
                         onDismiss()
                     }.onFailure { error = it.localizedMessage ?: strings.subscriptionUrlInvalid }

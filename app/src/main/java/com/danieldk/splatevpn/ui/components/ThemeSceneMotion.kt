@@ -21,7 +21,13 @@ import kotlin.math.sin
 
 /** Theme-specific movement uses cached paths and shaders, with no extra blur passes. */
 @Composable
-internal fun ThemeSceneMotion(c: AppThemeColors, modifier: Modifier, phase: () -> Float) {
+internal fun ThemeSceneMotion(
+    c: AppThemeColors,
+    modifier: Modifier,
+    phase: () -> Float,
+    connectedLevel: () -> Float = { 0f },
+    connectingLevel: () -> Float = { 0f }
+) {
     if (c.backdrop !in listOf(BackdropStyle.AURORA, BackdropStyle.OCEAN, BackdropStyle.RINGS)) return
     Box(modifier.drawWithCache {
         val w = size.width
@@ -42,6 +48,9 @@ internal fun ThemeSceneMotion(c: AppThemeColors, modifier: Modifier, phase: () -
             if (unit <= 0f) return@onDrawBehind
             val p = phase()
             val a = p * 2f * PI.toFloat()
+            val connected = connectedLevel()
+            val connecting = connectingLevel()
+            val vpnBoost = 1f + connected * 0.50f + connecting * (0.18f + 0.18f * sin(a * 7f))
             when (c.backdrop) {
                 BackdropStyle.AURORA -> {
                     paths.forEachIndexed { layer, path ->
@@ -59,16 +68,17 @@ internal fun ThemeSceneMotion(c: AppThemeColors, modifier: Modifier, phase: () -
                                 h * (.38f + layer * .07f + .075f * sin(u * 5f + a + layer + .35f)))
                         }
                         path.close()
-                        drawPath(path, curtains[layer])
+                        drawPath(path, curtains[layer], alpha = vpnBoost.coerceAtMost(1f))
                     }
                     for (i in 0..52) {
                         val u = i / 52f
                         val x = w * u
                         val y = h * (.19f + .045f * sin(u * 5f + a))
-                        val length = h * (.15f + .045f * sin(u * 8f + a + .8f))
+                        val length = h * (.15f + .045f * sin(u * 8f + a + .8f) + connected * .03f)
                         val alpha = (.035f + .035f * sin(u * 9f + a * 2f)).coerceAtLeast(.005f)
                         drawLine(curtains[0], Offset(x, y),
-                            Offset(x + w * .035f, y + length), auroraStroke.width * (1f + alpha), StrokeCap.Round)
+                            Offset(x + w * .035f, y + length), auroraStroke.width * (1f + alpha) * (1f + connected * 0.35f), StrokeCap.Round,
+                            alpha = vpnBoost.coerceAtMost(1f))
                     }
                 }
                 BackdropStyle.OCEAN -> paths.forEachIndexed { layer, path ->
@@ -79,15 +89,16 @@ internal fun ThemeSceneMotion(c: AppThemeColors, modifier: Modifier, phase: () -
                         val y = h * (.31f + layer * .19f) + sin(u * 8f + a * 2f + layer) * unit * .035f
                         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
-                    drawPath(path, caustic, style = causticStroke)
+                    drawPath(path, caustic, style = causticStroke, alpha = vpnBoost.coerceAtMost(1f))
                 }
                 BackdropStyle.RINGS -> {
                     val center = Offset(w * .85f, h * .64f)
                     rotate(sin(a) * 12f - 25f, center) {
-                        drawOval(redOrbit, Offset(w * .40f, h * .53f), Size(w * .90f, h * .18f), style = orbitStroke)
+                        drawOval(redOrbit, Offset(w * .40f, h * .53f), Size(w * .90f, h * .18f), style = orbitStroke, alpha = vpnBoost.coerceAtMost(1f))
                     }
                     val glint = Offset(w * (.83f + sin(a * 2f) * .09f), h * (.58f + cos(a * 2f) * .05f))
-                    drawCircle(c.accentCyan.copy(alpha = .12f), unit * .009f, glint)
+                    val glintTone = if (connected > 0.1f) c.accentConnected else c.accentCyan
+                    drawCircle(glintTone.copy(alpha = (.12f * vpnBoost).coerceAtMost(0.45f)), unit * (.009f + connected * 0.004f), glint)
                 }
                 else -> Unit
             }

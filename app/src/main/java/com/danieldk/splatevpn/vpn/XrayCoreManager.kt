@@ -40,11 +40,18 @@ class XrayCoreManager @Inject constructor(
     private val geoData: com.danieldk.splatevpn.data.GeoDataRepository = com.danieldk.splatevpn.data.GeoDataRepository(context)
 ) {
     private val TAG = "XrayCoreManager"
+    private val xrayStartedRegex = Regex("\\[warning] core: xray [^\\s]+ started$")
     @Volatile private var xrayProcess: Process? = null
     @Volatile private var activeProcessPid: Int? = null
     private var logJob: Job? = null
     private var watchdogJob: Job? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+            if (throwable !is CancellationException) {
+                Log.e(TAG, "Uncaught XrayCoreManager coroutine failure", throwable)
+            }
+        }
+    )
     private val lifecycleMutex = Mutex()
     private val generation = AtomicLong()
     @Volatile private var isIntentionallyStopped = false
@@ -52,9 +59,18 @@ class XrayCoreManager @Inject constructor(
     @Volatile var activeAssetDirectory: File? = null
         private set
 
-    private var currentConfigJson: String? = null
-    private var preparedTransports: PreparedTransports? = null
+    @Volatile private var currentConfigJson: String? = null
+    @Volatile private var preparedTransports: PreparedTransports? = null
     @Volatile private var activeSocksPort: Int = SplateConstants.XRAY_SOCKS_PORT
+    @Volatile private var activeConfigSlot: Int = 0
+    @Volatile var onCoreUnrecoverableFailure: ((String) -> Unit)? = null
+    @Volatile var onCoreRestartedByWatchdog: (() -> Unit)? = null
+    @Volatile var onXrayLogLine: ((String) -> Unit)? = null
+
+    fun currentSocksPort(): Int = activeSocksPort
+
+    private fun mainConfigFile(slot: Int): File =
+        File(context.filesDir, if (slot % 2 == 0) "xray_config_a.json" else "xray_config_b.json")
 
     private fun extractSocksPort(configJson: String): Int = runCatching {
         val root = JsonParser.parseString(configJson).asJsonObject
@@ -80,10 +96,11 @@ class XrayCoreManager @Inject constructor(
 
     internal fun isPortFree(port: Int, address: String = SplateConstants.XRAY_SOCKS_ADDRESS): Boolean {
         return try {
-            java.net.ServerSocket().apply {
-                reuseAddress = true
-                bind(java.net.InetSocketAddress(java.net.InetAddress.getByName(address), port), 1)
-            }.use { true }
+            java.net.ServerSocket().use { socket ->
+                socket.reuseAddress = true
+                socket.bind(java.net.InetSocketAddress(java.net.InetAddress.getByName(address), port), 1)
+                true
+            }
         } catch (_: Exception) {
             false
         }
@@ -93,54 +110,92 @@ class XrayCoreManager @Inject constructor(
         port: Int = SplateConstants.XRAY_SOCKS_PORT,
         address: String = SplateConstants.XRAY_SOCKS_ADDRESS,
         timeoutMs: Long = 3000L
-    ): Boolean {
-        val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < timeoutMs) {
-            if (isPortFree(port, address)) return true
-            delay(50)
-        }
-        return isPortFree(port, address)
-    }
+    ): Boolean = withTimeoutOrNull(timeoutMs) {
+        while (!isPortFree(port, address)) delay(50)
+        true
+    } ?: isPortFree(port, address)
 
-    suspend fun startCore(configJson: String): Boolean {
+    suspend fun startCore(configJson: String, replaceBusySocksPort: (suspend (Int) -> String)? = null): Boolean {
         val request = generation.incrementAndGet()
         return withContext(Dispatchers.IO) { lifecycleMutex.withLock {
         if (request != generation.get()) return@withLock false
         currentConfigJson = configJson
         isIntentionallyStopped = false
-        startCoreInternal(configJson, attempt = 1)
+        startCoreInternal(configJson, request, attempt = 1, replaceBusySocksPort = replaceBusySocksPort)
         } }
     }
 
-    private suspend fun startCoreInternal(configJson: String, attempt: Int, restartWatchdog: Boolean = true): Boolean = withContext(Dispatchers.IO) {
-        val startingGeneration = generation.get()
+    /**
+     * Make-before-break Xray reload: starts the replacement core on a fresh ephemeral SOCKS5 port
+     * while the current core keeps serving, invokes [onReadyBeforeStoppingOld] as soon as the new
+     * listener passes readiness (so HEV can deliver an instant TCP RST and rebind in <10 ms),
+     * and only then terminates the previous Xray process.
+     */
+    suspend fun swapCore(
+        configJson: String,
+        replaceBusySocksPort: (suspend (Int) -> String)? = null,
+        onReadyBeforeStoppingOld: suspend () -> Unit
+    ): Boolean {
+        val request = generation.incrementAndGet()
+        return withContext(Dispatchers.IO) {
+            lifecycleMutex.withLock {
+                if (request != generation.get()) return@withLock false
+                val oldProcess = xrayProcess
+                if (oldProcess == null || !oldProcess.isAlive) {
+                    currentConfigJson = configJson
+                    isIntentionallyStopped = false
+                    val started = startCoreInternal(configJson, request, attempt = 1, replaceBusySocksPort = replaceBusySocksPort)
+                    if (started) {
+                        onReadyBeforeStoppingOld()
+                    }
+                    return@withLock started
+                }
+                isIntentionallyStopped = false
+                swapCoreInternal(
+                    configJson = configJson,
+                    startingGeneration = request,
+                    attempt = 1,
+                    replaceBusySocksPort = replaceBusySocksPort,
+                    onReadyBeforeStoppingOld = onReadyBeforeStoppingOld
+                )
+            }
+        }
+    }
+
+    private suspend fun swapCoreInternal(
+        configJson: String,
+        startingGeneration: Long,
+        attempt: Int,
+        replaceBusySocksPort: (suspend (Int) -> String)?,
+        onReadyBeforeStoppingOld: suspend () -> Unit
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (startingGeneration != generation.get()) return@withContext false
+        var candidateProcess: Process? = null
+        var candidatePid: Int? = null
+        var candidateTransports: PreparedTransports? = null
+        var candidateLogJob: Job? = null
+        var switched = false
         try {
-            stopCoreInternal() // Ensure clean state before starting
-            isIntentionallyStopped = false
-
-            val targetSocksPort = extractSocksPort(configJson)
-            activeSocksPort = targetSocksPort
-
-            // Ensure target SOCKS port is strictly released before attempting to bind new instance
-            val portAvailable = waitForPortRelease(port = targetSocksPort, timeoutMs = 2000L)
-            if (!portAvailable) {
-                val portErr = "Порт $targetSocksPort занят другим процессом перед запуском Xray!"
-                appLogManager.e(TAG, portErr)
-                vpnStatusManager.setState(VpnState.FAILED, portErr)
-                return@withContext false
-            }
-
-            if (startingGeneration != generation.get()) {
-                return@withContext false
-            }
-
             ensureAssetsExtracted()
-
-            val configFile = File(context.filesDir, "xray_config.json")
-            val transports = PreparedTransports.prepare(context, configJson)
-            preparedTransports = transports
-            configFile.writeText(transports.json)
-            appLogManager.i(TAG, "Конфигурация Xray записана (${configFile.length()} байт) [Attempt $attempt]")
+            val targetSocksPort = extractSocksPort(configJson)
+            val portAvailable = targetSocksPort != activeSocksPort &&
+                waitForPortRelease(port = targetSocksPort, timeoutMs = 1000L)
+            if (startingGeneration != generation.get()) return@withContext false
+            if (!portAvailable) {
+                if (replaceBusySocksPort != null) {
+                    appLogManager.w(TAG, "Локальный порт Xray $targetSocksPort занят при бесшовной замене, выбираем другой")
+                    val replacementConfig = replaceBusySocksPort(targetSocksPort)
+                    if (startingGeneration != generation.get()) return@withContext false
+                    return@withContext swapCoreInternal(
+                        replacementConfig,
+                        startingGeneration,
+                        attempt,
+                        replaceBusySocksPort = null,
+                        onReadyBeforeStoppingOld = onReadyBeforeStoppingOld
+                    )
+                }
+                return@withContext false
+            }
 
             val xrayBin = getXrayBinary()
             if (xrayBin == null || !xrayBin.exists()) {
@@ -150,71 +205,273 @@ class XrayCoreManager @Inject constructor(
                 return@withContext false
             }
 
-            appLogManager.i(TAG, "Запуск ядра Xray: ${xrayBin.absolutePath}")
+            val nextSlot = (activeConfigSlot + 1) % 2
+            val configFile = mainConfigFile(nextSlot)
+            val transports = PreparedTransports.prepare(context, configJson)
+            candidateTransports = transports
+            configFile.writeText(transports.json)
+            appLogManager.i(TAG, "Бесшовный запуск нового ядра Xray (${configFile.length()} байт) [Attempt $attempt]")
+
             val assetDir = geoData.assetDirectory()
-            activeAssetDirectory = assetDir
-            val pb = ProcessBuilder(
-                "sh", "-c",
-                "export XRAY_LOCATION_ASSET='${assetDir.absolutePath}'; cd '${context.filesDir.absolutePath}'; exec '${xrayBin.absolutePath}' run -c '${configFile.absolutePath}'"
-            )
+            val pb = ProcessBuilder(xrayBin.absolutePath, "run", "-c", configFile.absolutePath)
             pb.directory(context.filesDir)
             pb.environment()["XRAY_LOCATION_ASSET"] = assetDir.absolutePath
             pb.redirectErrorStream(true)
 
             val process = pb.start()
-            xrayProcess = process
-            activeProcessPid = extractPid(process)
+            candidateProcess = process
+            candidatePid = extractPid(process)
 
-            logJob = scope.launch {
+            candidateLogJob = scope.launch {
                 try {
-                    val reader = BufferedReader(InputStreamReader(process.inputStream))
-                    while (isActive) {
-                        val line = reader.readLine() ?: break
-                        if (!isActive || xrayProcess !== process) break
-                        parseAndLogXrayLine(line)
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (isActive) {
+                            val line = reader.readLine() ?: break
+                            if (!isActive) break
+                            if (xrayProcess === process || !switched) {
+                                parseAndLogXrayLine(line)
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     appLogManager.w(TAG, "Поток логов Xray закрыт: ${e.message}")
                 }
             }
 
-            val expectedCredentials = runCatching {
-                val root = JsonParser.parseString(configJson).asJsonObject
-                val inbounds = root.getAsJsonArray("inbounds")
-                inbounds?.mapNotNull { it.asJsonObject }?.firstOrNull {
-                    it["tag"]?.asString == "socks-in" || it["port"]?.asInt == targetSocksPort
-                }?.let { inbound ->
-                    val settings = inbound.getAsJsonObject("settings")
-                    if (settings?.get("auth")?.asString == "password") {
-                        val accounts = settings.getAsJsonArray("accounts")
-                        val first = accounts?.firstOrNull()?.asJsonObject
-                        val user = first?.get("user")?.asString
-                        val pass = first?.get("pass")?.asString
-                        if (!user.isNullOrBlank() && pass != null) user to pass else null
-                    } else null
+            val expectedCredentials = extractExpectedCredentials(configJson, targetSocksPort)
+            val ready = waitForSocksReadiness(process, targetSocksPort, startingGeneration, expectedCredentials)
+            if (startingGeneration != generation.get()) {
+                withContext(NonCancellable) {
+                    terminateCandidate(candidateProcess, candidatePid, candidateTransports, candidateLogJob)
                 }
-            }.getOrNull() ?: LocalProxyAccess.active?.let { it.username to it.password }
+                return@withContext false
+            }
+
+            if (!ready || !process.isAlive) {
+                val error = if (process.isAlive) "Xray SOCKS listener startup timed out" else "Xray exited with code ${process.exitValue()}"
+                appLogManager.e(TAG, "Новое ядро Xray не готово при бесшовной замене: $error")
+                terminateCandidate(candidateProcess, candidatePid, candidateTransports, candidateLogJob)
+                candidateProcess = null; candidatePid = null; candidateTransports = null; candidateLogJob = null
+                if (attempt == 1 && startingGeneration == generation.get()) {
+                    if (assetDir != context.filesDir) {
+                        appLogManager.w(TAG, "Updated geodata startup failed; restoring previous databases")
+                        geoData.rollback()
+                    }
+                    return@withContext swapCoreInternal(
+                        configJson,
+                        startingGeneration,
+                        attempt = 2,
+                        replaceBusySocksPort = replaceBusySocksPort,
+                        onReadyBeforeStoppingOld = onReadyBeforeStoppingOld
+                    )
+                }
+                return@withContext false
+            }
+
+            // Capture old core references before publishing the new core.
+            val oldProcess = xrayProcess
+            val oldPid = activeProcessPid
+            val oldTransports = preparedTransports
+            val oldLogJob = logJob
+            val oldWatchdogJob = watchdogJob
+            watchdogJob = null
+            oldWatchdogJob?.cancel()
+
+            xrayProcess = process
+            activeProcessPid = candidatePid
+            activeSocksPort = targetSocksPort
+            activeConfigSlot = nextSlot
+            activeAssetDirectory = assetDir
+            preparedTransports = candidateTransports
+            logJob = candidateLogJob
+            currentConfigJson = configJson
+            switched = true
+
+            // Rebind HEV/TUN against the already-ready new core (<10 ms gap, immediate TCP RST to clients).
+            onReadyBeforeStoppingOld()
+
+            // Tear down the previous Xray core now that HEV points at the new core.
+            withContext(NonCancellable) {
+                terminateCandidate(oldProcess, oldPid, oldTransports, oldLogJob)
+            }
+
+            appLogManager.i(TAG, "Ядро Xray бесшовно заменено (PID=${activeProcessPid ?: "unknown"} активен)")
+            startWatchdog(startingGeneration)
+            true
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                if (!switched) {
+                    terminateCandidate(candidateProcess, candidatePid, candidateTransports, candidateLogJob)
+                } else {
+                    stopCoreInternal()
+                }
+            }
+            throw e
+        } catch (e: Exception) {
+            withContext(NonCancellable) {
+                if (!switched) {
+                    terminateCandidate(candidateProcess, candidatePid, candidateTransports, candidateLogJob)
+                } else {
+                    stopCoreInternal()
+                }
+            }
+            appLogManager.e(TAG, "Ошибка при бесшовной замене ядра Xray", e)
+            false
+        }
+    }
+
+    private fun extractExpectedCredentials(configJson: String, targetSocksPort: Int): Pair<String, String>? =
+        runCatching {
+            val root = JsonParser.parseString(configJson).asJsonObject
+            val inbounds = root.getAsJsonArray("inbounds")
+            inbounds?.mapNotNull { it.asJsonObject }?.firstOrNull {
+                it["tag"]?.asString == "socks-in" || it["port"]?.asInt == targetSocksPort
+            }?.let { inbound ->
+                val settings = inbound.getAsJsonObject("settings")
+                if (settings?.get("auth")?.asString == "password") {
+                    val accounts = settings.getAsJsonArray("accounts")
+                    val first = accounts?.firstOrNull()?.asJsonObject
+                    val user = first?.get("user")?.asString
+                    val pass = first?.get("pass")?.asString
+                    if (!user.isNullOrBlank() && pass != null) user to pass else null
+                } else null
+            }
+        }.getOrNull() ?: LocalProxyAccess.active?.let { it.username to it.password }
+
+    private suspend fun waitForSocksReadiness(
+        process: Process,
+        targetSocksPort: Int,
+        startingGeneration: Long,
+        expectedCredentials: Pair<String, String>?
+    ): Boolean = withTimeoutOrNull(15_000L) {
+        while (process.isAlive && startingGeneration == generation.get()) {
+            val listening = try {
+                java.net.Socket().use { socket ->
+                    socket.soTimeout = 500
+                    socket.connect(
+                        java.net.InetSocketAddress(SplateConstants.XRAY_SOCKS_ADDRESS, targetSocksPort),
+                        200
+                    )
+                    LocalProxyAccess.probeReadiness(socket, expectedCredentials)
+                }
+            } catch (_: java.io.IOException) { false }
+            if (listening && process.isAlive && startingGeneration == generation.get()) {
+                return@withTimeoutOrNull true
+            }
+            delay(50)
+        }
+        false
+    } == true
+
+    private suspend fun terminateCandidate(
+        proc: Process?,
+        pid: Int?,
+        transports: PreparedTransports?,
+        readerJob: Job?
+    ) {
+        readerJob?.cancel()
+        runCatching { transports?.close() }.onFailure {
+            appLogManager.e(TAG, "AWG cleanup failed: ${it.javaClass.simpleName}")
+        }
+        if (proc == null) return
+        if (pid != null) {
+            try { android.system.Os.kill(pid, android.system.OsConstants.SIGTERM) } catch (_: Exception) { }
+        }
+        proc.destroy()
+        var waited = 0
+        while (proc.isAlive && waited < 1000) {
+            delay(50)
+            waited += 50
+        }
+        if (proc.isAlive) {
+            if (pid != null) {
+                try { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) } catch (_: Exception) { }
+            }
+            proc.destroyForcibly()
+        }
+        try { proc.waitFor(1500, TimeUnit.MILLISECONDS) } catch (_: Exception) { }
+        runCatching { proc.outputStream.close() }
+        runCatching { proc.inputStream.close() }
+        runCatching { proc.errorStream.close() }
+    }
+
+    private suspend fun startCoreInternal(
+        configJson: String,
+        startingGeneration: Long,
+        attempt: Int,
+        restartWatchdog: Boolean = true,
+        replaceBusySocksPort: (suspend (Int) -> String)? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (startingGeneration != generation.get()) return@withContext false
+        try {
+            stopCoreInternal() // Ensure clean state before starting
+            if (startingGeneration != generation.get()) return@withContext false
+            isIntentionallyStopped = false
+
+            ensureAssetsExtracted()
+
+            val targetSocksPort = extractSocksPort(configJson)
+            val portAvailable = waitForPortRelease(port = targetSocksPort, timeoutMs = 2000L)
+            if (startingGeneration != generation.get()) return@withContext false
+            if (!portAvailable) {
+                if (replaceBusySocksPort != null) {
+                    appLogManager.w(TAG, "Локальный порт Xray $targetSocksPort занят, выбираем другой")
+                    val replacementConfig = replaceBusySocksPort(targetSocksPort)
+                    if (startingGeneration != generation.get()) return@withContext false
+                    currentConfigJson = replacementConfig
+                    return@withContext startCoreInternal(replacementConfig, startingGeneration, attempt, restartWatchdog)
+                }
+                val portErr = "Порт $targetSocksPort занят другим процессом перед запуском Xray!"
+                appLogManager.e(TAG, portErr)
+                vpnStatusManager.setState(VpnState.FAILED, portErr)
+                return@withContext false
+            }
+
+            val xrayBin = getXrayBinary()
+            if (xrayBin == null || !xrayBin.exists()) {
+                val err = "Бинарный файл Xray не найден!"
+                appLogManager.e(TAG, err)
+                vpnStatusManager.setState(VpnState.FAILED, err)
+                return@withContext false
+            }
+
+            val configFile = mainConfigFile(activeConfigSlot)
+            val transports = PreparedTransports.prepare(context, configJson)
+            preparedTransports = transports
+            configFile.writeText(transports.json)
+            appLogManager.i(TAG, "Конфигурация Xray записана (${configFile.length()} байт) [Attempt $attempt]")
+
+            appLogManager.i(TAG, "Запуск ядра Xray: ${xrayBin.absolutePath}")
+            val assetDir = geoData.assetDirectory()
+            activeAssetDirectory = assetDir
+            val pb = ProcessBuilder(xrayBin.absolutePath, "run", "-c", configFile.absolutePath)
+            pb.directory(context.filesDir)
+            pb.environment()["XRAY_LOCATION_ASSET"] = assetDir.absolutePath
+            pb.redirectErrorStream(true)
+
+            val process = pb.start()
+            xrayProcess = process
+            activeSocksPort = targetSocksPort
+            activeProcessPid = extractPid(process)
+
+            logJob = scope.launch {
+                try {
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (isActive) {
+                            val line = reader.readLine() ?: break
+                            if (!isActive || xrayProcess !== process) break
+                            parseAndLogXrayLine(line)
+                        }
+                    }
+                } catch (e: Exception) {
+                    appLogManager.w(TAG, "Поток логов Xray закрыт: ${e.message}")
+                }
+            }
+
+            val expectedCredentials = extractExpectedCredentials(configJson, targetSocksPort)
 
             // An alive process may still be loading geodata. Wait for the actual local listener.
-            val ready = withTimeoutOrNull(15_000L) {
-                while (process.isAlive && startingGeneration == generation.get()) {
-                    val listening = try {
-                        java.net.Socket().use { socket ->
-                            socket.soTimeout = 500
-                            socket.connect(
-                                java.net.InetSocketAddress(SplateConstants.XRAY_SOCKS_ADDRESS, targetSocksPort),
-                                200
-                            )
-                            LocalProxyAccess.probeReadiness(socket, expectedCredentials)
-                        }
-                    } catch (_: java.io.IOException) { false }
-                    if (listening && process.isAlive && startingGeneration == generation.get()) {
-                        return@withTimeoutOrNull true
-                    }
-                    delay(50)
-                }
-                false
-            } == true
+            val ready = waitForSocksReadiness(process, targetSocksPort, startingGeneration, expectedCredentials)
             if (startingGeneration != generation.get()) {
                 withContext(NonCancellable) { stopCoreInternal() }
                 return@withContext false
@@ -229,7 +486,8 @@ class XrayCoreManager @Inject constructor(
                         appLogManager.w(TAG, "Updated geodata startup failed; restoring previous databases")
                         geoData.rollback()
                     }
-                    return@withContext startCoreInternal(configJson, attempt = 2, restartWatchdog = restartWatchdog)
+                    return@withContext startCoreInternal(configJson, startingGeneration, attempt = 2, restartWatchdog = restartWatchdog,
+                        replaceBusySocksPort = replaceBusySocksPort)
                 }
                 vpnStatusManager.setState(VpnState.FAILED, error)
                 return@withContext false
@@ -238,7 +496,7 @@ class XrayCoreManager @Inject constructor(
             appLogManager.i(TAG, "Ядро Xray успешно запущено (PID=${activeProcessPid ?: "unknown"} активен)")
 
             // Start Watchdog
-            if (restartWatchdog) startWatchdog()
+            if (restartWatchdog) startWatchdog(startingGeneration)
 
             true
         } catch (e: CancellationException) {
@@ -247,7 +505,7 @@ class XrayCoreManager @Inject constructor(
         } catch (e: Exception) {
             withContext(NonCancellable) { stopCoreInternal() }
             appLogManager.e(TAG, "Ошибка при запуске ядра Xray", e)
-            vpnStatusManager.setState(VpnState.FAILED, e.message)
+            if (startingGeneration == generation.get()) vpnStatusManager.setState(VpnState.FAILED, e.message)
             false
         }
     }
@@ -256,6 +514,7 @@ class XrayCoreManager @Inject constructor(
 
     private fun parseAndLogXrayLine(rawLine: String) {
         tunnelHealthAdvisor.inspectXrayLog(rawLine)
+        onXrayLogLine?.invoke(rawLine)
         // If this is a real-time connection routing entry, record it in LiveConnectionTracker
         val isAccessLog = liveConnectionTracker.recordLine(rawLine)
         if (isAccessLog) {
@@ -267,7 +526,7 @@ class XrayCoreManager @Inject constructor(
         var level = "INFO"
 
         when {
-            Regex("\\[warning] core: xray [^\\s]+ started$").containsMatchIn(lowerLine) -> level = "INFO"
+            xrayStartedRegex.containsMatchIn(lowerLine) -> level = "INFO"
             lowerLine.contains("cannot find the pending request") -> {
                 // Безобидное уведомление Xray ядра о запоздалом/дублированном UDP DNS ответе, не является ошибкой приложения
                 level = "DEBUG"
@@ -299,9 +558,8 @@ class XrayCoreManager @Inject constructor(
         appLogManager.log("Xray", line, level)
     }
 
-    private fun startWatchdog() {
+    private fun startWatchdog(expectedGeneration: Long) {
         watchdogJob?.cancel()
-        val expectedGeneration = generation.get()
         watchdogJob = scope.launch {
             val restartBudget = CoreRestartBudget().apply { started() }
             var connectedId = vpnStatusManager.connectedServerId
@@ -309,7 +567,17 @@ class XrayCoreManager @Inject constructor(
             val maxRetries = restartBudget.maxRetries
 
             while (isActive) {
-                delay(2000)
+                val liveProc = xrayProcess
+                if (liveProc != null && liveProc.isAlive) {
+                    val waitSeconds = if (preparedTransports != null) 5L else 15L
+                    try {
+                        liveProc.waitFor(waitSeconds, TimeUnit.SECONDS)
+                    } catch (_: InterruptedException) {
+                        if (!isActive) break
+                    }
+                } else {
+                    delay(2000)
+                }
                 if (isIntentionallyStopped || expectedGeneration != generation.get()) break
 
                 val proc = xrayProcess
@@ -319,11 +587,15 @@ class XrayCoreManager @Inject constructor(
 
                     if (!mayRestart) {
                         appLogManager.e(TAG, "Watchdog: Превышен лимит перезапусков Xray ($maxRetries). Остановка.")
+                        var notifyReason: String? = null
                         lifecycleMutex.withLock {
                             if (expectedGeneration == generation.get()) {
-                                vpnStatusManager.setState(VpnState.FAILED, "Xray crashed continuously")
+                                val reason = "Xray crashed continuously"
+                                vpnStatusManager.setState(VpnState.FAILED, reason)
+                                notifyReason = reason
                             }
                         }
+                        notifyReason?.let { onCoreUnrecoverableFailure?.invoke(it) }
                         break
                     }
 
@@ -337,13 +609,16 @@ class XrayCoreManager @Inject constructor(
                     appLogManager.i(TAG, "Watchdog: Ожидание ${backoff}мс перед перезапуском...")
                     delay(backoff)
 
+                    var exhaustedReason: String? = null
                     lifecycleMutex.withLock {
                         if (!isIntentionallyStopped && expectedGeneration == generation.get() && currentConfigJson != null) {
                             vpnStatusManager.setState(VpnState.RECONNECTING)
                             appLogManager.i(TAG, "Watchdog: Перезапуск ядра Xray (попытка $crashCount из $maxRetries)...")
-                            val restarted = startCoreInternal(currentConfigJson!!, attempt = crashCount + 1, restartWatchdog = false)
+                            val restarted = startCoreInternal(currentConfigJson!!, expectedGeneration,
+                                attempt = crashCount + 1, restartWatchdog = false)
                             if (expectedGeneration != generation.get()) return@withLock
                             if (restarted) {
+                                runCatching { onCoreRestartedByWatchdog?.invoke() }
                                 val isHealthy = vpnStatusManager.performHealthCheck()
                                 if (expectedGeneration != generation.get()) return@withLock
                                 if (isHealthy) {
@@ -359,11 +634,17 @@ class XrayCoreManager @Inject constructor(
                             } else {
                                 appLogManager.e(TAG, "Watchdog: Не удалось перезапустить ядро Xray (попытка $crashCount из $maxRetries)")
                                 if (restartBudget.isExhausted()) {
-                                    vpnStatusManager.setState(VpnState.FAILED, "Xray failed to restart after $maxRetries attempts")
+                                    val reason = "Xray failed to restart after $maxRetries attempts"
+                                    vpnStatusManager.setState(VpnState.FAILED, reason)
+                                    exhaustedReason = reason
                                     return@withLock
                                 }
                             }
                         }
+                    }
+                    if (exhaustedReason != null) {
+                        onCoreUnrecoverableFailure?.invoke(exhaustedReason!!)
+                        break
                     }
                 }
             }
@@ -389,7 +670,11 @@ class XrayCoreManager @Inject constructor(
     }
 
     private fun findOwnedMainCorePids(): List<Int> {
-        val mainConfig = File(context.filesDir, "xray_config.json").absolutePath
+        val mainConfigs = setOf(
+            File(context.filesDir, "xray_config.json").absolutePath,
+            File(context.filesDir, "xray_config_a.json").absolutePath,
+            File(context.filesDir, "xray_config_b.json").absolutePath
+        )
         return File("/proc").listFiles().orEmpty().mapNotNull { entry ->
             if (!entry.name.all { it.isDigit() }) return@mapNotNull null
             try {
@@ -397,7 +682,7 @@ class XrayCoreManager @Inject constructor(
                     return@mapNotNull null
                 }
                 val args = File(entry, "cmdline").readText().split('\u0000')
-                if (args.any { it.endsWith("/libxray.so") || it.endsWith("/xray") } && mainConfig in args) entry.name.toInt() else null
+                if (args.any { it.endsWith("/libxray.so") || it.endsWith("/xray") } && args.any { it in mainConfigs }) entry.name.toInt() else null
             } catch (_: Exception) { null }
         }
     }
@@ -442,6 +727,9 @@ class XrayCoreManager @Inject constructor(
                 try {
                     proc.waitFor(1500, TimeUnit.MILLISECONDS)
                 } catch (_: Exception) { }
+                runCatching { proc.outputStream.close() }
+                runCatching { proc.inputStream.close() }
+                runCatching { proc.errorStream.close() }
                 Log.d(TAG, "Xray process terminated.")
             }
             xrayProcess = null

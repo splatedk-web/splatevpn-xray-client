@@ -12,11 +12,15 @@ import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.danieldk.splatevpn.SplateApplication
+import com.danieldk.splatevpn.data.ChainProxyConfig
+import com.danieldk.splatevpn.data.ChainProxyMode
+import com.danieldk.splatevpn.data.IgareckRuntime
 import com.danieldk.splatevpn.data.TorSettings
 import com.danieldk.splatevpn.data.TorSubscriptionWorker
 import com.danieldk.splatevpn.ui.widget.SplateAppWidgetProvider
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
@@ -32,8 +36,9 @@ class TorServiceRecoveryTest {
 
     @Test fun lostTorProcessReconnectsWhileKeepingTheVpnInterface() = exerciseRecovery(false)
     @Test fun liveButStalledTorRecoversWithoutDroppingTheVpnInterface() = exerciseRecovery(true)
+    @Test fun stoppedAntiDpiRestartsBeforeTorBootstraps() = exerciseRecovery(false, stopAntiDpi = true)
 
-    private fun exerciseRecovery(stallTraffic: Boolean) = runBlocking {
+    private fun exerciseRecovery(stallTraffic: Boolean, stopAntiDpi: Boolean = false) = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveTor") == "true")
         assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
         val app = InstrumentationRegistry.getInstrumentation().targetContext
@@ -41,6 +46,14 @@ class TorServiceRecoveryTest {
         assumeTrue(status.state.value in setOf(VpnState.DISCONNECTED, VpnState.FAILED))
         assumeFalse(SplateVpnService.isServiceActive)
         assertNull(VpnService.prepare(app))
+        if (stopAntiDpi) {
+            assumeTrue(IgareckRuntime.isSupported)
+            IgareckRuntime.reattach(app)
+            assumeTrue("Activate the network module on the emulator before running this test", withTimeoutOrNull(4_000) {
+                while (!IgareckRuntime.status(app).activated) delay(100)
+                !IgareckRuntime.status(app).running
+            } == true)
+        }
         val settings = (app.applicationContext as SplateApplication).settingsManager
         val tor = EntryPointAccessors.fromApplication(app, TorSubscriptionWorker.Dependencies::class.java).torRepository()
         val previousSettings = settings.preferenceSnapshot()
@@ -58,6 +71,9 @@ class TorServiceRecoveryTest {
             settings.setAutoConnectOnBoot(false)
             settings.setAutoSelectServer(false)
             settings.setChecksWifiOnly(false)
+            settings.setChainProxyConfig(ChainProxyConfig(
+                mode = if (stopAntiDpi) ChainProxyMode.IGARECK else ChainProxyMode.OFF
+            ))
             val torSettings = if (stallTraffic) {
                 val document = com.danieldk.splatevpn.data.SubscriptionTransport().fetch(
                     com.danieldk.splatevpn.data.TOR_TOP100_SUBSCRIPTION, "SplateVPN/TorRecoveryDiagnostic")
@@ -82,6 +98,13 @@ class TorServiceRecoveryTest {
                 cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
             })
             assertTrue(cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+            if (stopAntiDpi) {
+                assertTrue(IgareckRuntime.status(app).running)
+                IgareckRuntime.stop(app)
+                withTimeout(10_000) {
+                    while (IgareckRuntime.status(app).running) delay(100)
+                }
+            }
             if (stallTraffic) {
                 val directory = File(app.noBackupFilesDir, "tor")
                 val port = File(directory, "control-port").readLines().firstNotNullOf { line ->
@@ -100,8 +123,8 @@ class TorServiceRecoveryTest {
                     } finally { secret.fill(0) }
                 }
                 android.system.Os.kill(pid, 0)
-            } else android.os.Process.killProcess(pid)
-            withTimeout(if (stallTraffic) 55_000L else 15_000L) {
+            } else if (!stopAntiDpi) android.os.Process.killProcess(pid)
+            withTimeout(if (stallTraffic || stopAntiDpi) 55_000L else 15_000L) {
                 while (status.state.value != VpnState.RECONNECTING) {
                     assertNotEquals(VpnState.FAILED, status.state.value)
                     delay(20)
@@ -130,13 +153,17 @@ class TorServiceRecoveryTest {
             assertNotEquals(pid, pidFile.readText().trim().toInt())
             assertNotEquals(session, status.sessionToken)
             assertEquals("splate-tor", status.connectedServerId)
+            if (stopAntiDpi) assertTrue("Tor must recover with Anti-DPI running", IgareckRuntime.status(app).running)
             assertTrue("Recovered Tor must carry real HTTP", status.performHealthCheck(timeoutMs = 20_000))
+            withTimeout(45_000) { status.torRttMs.first { it > 0L } }
+            assertTrue("Recovered Tor must publish its automatic latency", status.connectionRttMs > 0L)
         } finally {
             withContext(NonCancellable) {
                 app.startService(Intent(app, SplateVpnService::class.java).setAction("STOP"))
                 withTimeout(25_000) {
                     while (serviceRunning(app)) delay(50)
                 }
+                if (stopAntiDpi) IgareckRuntime.stop(app)
                 tor.save(previousTor)
                 settings.restorePreferenceSnapshot(previousSettings)
                 if (neededOnboarding) settings.showOnboarding()

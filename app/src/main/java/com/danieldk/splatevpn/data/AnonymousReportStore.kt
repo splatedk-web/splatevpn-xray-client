@@ -12,7 +12,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class LocalErrorReport(val id: String, val json: String)
+data class LocalErrorReport(val id: String, val savedAt: Long, val details: AnonymousErrorReport)
 
 /** No network client, device information, exception messages, subscriptions or raw logs. */
 @Singleton
@@ -51,15 +51,8 @@ class AnonymousReportStore @Inject constructor(@ApplicationContext private val c
         }
     }
 
-    suspend fun recordFeature(category: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            check(consent) { "Enable local reports first" }
-            write(AnonymousErrorReports.create(BuildConfig.VERSION_NAME, category))
-        }
-    }
-
     fun recordError(error: Throwable, category: String = "OTHER") {
-        if (!consent) return
+        if (!consent || !AnonymousErrorReports.shouldRecord(error)) return
         val now = System.nanoTime()
         val before = lastError.get()
         if (before != 0L && now - before < 10_000_000_000L) return
@@ -80,7 +73,7 @@ class AnonymousReportStore @Inject constructor(@ApplicationContext private val c
         _reports.value = emptyList()
     }
 
-    private fun write(report: AnonymousErrorReport) = synchronized(lock) {
+    internal fun write(report: AnonymousErrorReport) = synchronized(lock) {
         if (!consent) return@synchronized
         val bytes = AnonymousErrorReports.json(report).toByteArray(Charsets.UTF_8)
         require(bytes.size <= 32_768)
@@ -98,7 +91,10 @@ class AnonymousReportStore @Inject constructor(@ApplicationContext private val c
         if (!consent) { clearLocked(); return }
         _reports.value = directory.listFiles().orEmpty().filter { it.extension == "json" && it.length() <= 32_768 }
             .sortedByDescending { it.lastModified() }.take(5).mapNotNull { file ->
-                runCatching { LocalErrorReport(file.name, file.readText()) }.getOrNull()
+                runCatching {
+                    val json = AtomicFile(file).openRead().bufferedReader().use { it.readText() }
+                    LocalErrorReport(file.name, file.lastModified(), AnonymousErrorReports.parse(json))
+                }.getOrNull()
             }
     }
 }

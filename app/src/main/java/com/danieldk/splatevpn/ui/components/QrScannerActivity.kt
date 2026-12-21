@@ -171,10 +171,18 @@ class QrScannerActivity : CaptureActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (settings?.securityPreferences?.value?.hideFromRecents == true) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        com.danieldk.splatevpn.data.AppDisguiseManager.applyTaskDescription(this, settings?.getAppLanguage() ?: "system")
         scanner.cameraSettings.isAutoFocusEnabled = true
         scanner.cameraSettings.isContinuousFocusEnabled = true
     }
-    override fun onResume() { super.onResume(); guide.start() }
+    override fun onResume() {
+        super.onResume()
+        com.danieldk.splatevpn.data.AppDisguiseManager.applyTaskDescription(this, settings?.getAppLanguage() ?: "system")
+        guide.start()
+    }
     override fun onPause() { guide.stop(); super.onPause() }
 
     private fun updateTorch(enabled: Boolean) {

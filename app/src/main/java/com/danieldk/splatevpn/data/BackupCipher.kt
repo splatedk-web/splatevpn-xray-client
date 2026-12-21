@@ -31,6 +31,11 @@ internal object BackupCipher {
             addProperty("ciphertext", Base64.getEncoder().encodeToString(encrypted))
         }.toString()
     }
+    fun isEncrypted(document: String): Boolean {
+        require(document.length <= MAX_BYTES * 2) { "Backup is too large" }
+        val root = JsonParser.parseString(document).asJsonObject
+        return root["app"]?.asString == KIND
+    }
     fun decryptIfNeeded(document: String, password: CharArray?): String {
         require(document.length <= MAX_BYTES * 2) { "Backup is too large" }
         val root = JsonParser.parseString(document).asJsonObject

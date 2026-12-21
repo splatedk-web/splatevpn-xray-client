@@ -10,6 +10,44 @@ import java.io.File
 import java.util.UUID
 
 class InternationalSettingsTest {
+    @Test fun savedProfileRestoresTunnelAndSelectionSettingsThroughTheirRealGetters() = isolated { context ->
+        val settings = SettingsManager(context)
+        val selected = BalancerPreferences(goals = setOf(BalancerGoal.TELEGRAM, BalancerGoal.YOUTUBE), preferredCountry = "DE")
+        val chain = ChainProxyConfig(mode = ChainProxyMode.LOCAL_SOCKS, socksPort = 1081)
+        settings.setMtu(1500)
+        settings.setTlsMixedSniEnabled(true)
+        settings.setBalancerPreferences(selected)
+        settings.setChainProxyConfig(chain)
+        val profiles = ConnectionProfiles(settings)
+        profiles.save("Network snapshot")
+        settings.setMtu(1280)
+        settings.setTlsMixedSniEnabled(false)
+        settings.setBalancerPreferences(BalancerPreferences(preferredCountry = "US"))
+        settings.setChainProxyConfig(ChainProxyConfig())
+        assertTrue(profiles.apply(profiles.profiles.value.single().id))
+        assertEquals(1500, settings.getMtu())
+        assertTrue(settings.isTlsMixedSniEnabled())
+        assertEquals(selected, settings.getBalancerPreferences())
+        assertEquals(chain, settings.getChainProxyConfig())
+        assertFalse(profiles.apply(profiles.profiles.value.single().id))
+    }
+    @Test fun unchangedLegacyProfileAndBindingDoNotRequestAnotherReconnect() = isolated { context ->
+        val settings = SettingsManager(context)
+        settings.setMtu(1500)
+        settings.setTlsFragmentEnabled(true)
+        settings.setBalancerPreferences(BalancerPreferences(goals = setOf(BalancerGoal.TELEGRAM), preferredCountry = "DE"))
+        val legacy = NetworkPreferences.capture(settings.preferenceSnapshot()).filterKeys { it != "vpn_mtu" }
+        val profile = ConnectionProfile("legacy", "Legacy", PreferenceValues.encode(legacy))
+        settings.storeConnectionProfiles(com.google.gson.Gson().toJson(listOf(profile)))
+        val profiles = ConnectionProfiles(settings)
+        assertFalse(profiles.apply("legacy"))
+        val bindings = NetworkProfileBindings(context, settings, profiles)
+        bindings.bind("wifi", "legacy", "Legacy")
+        assertFalse(bindings.apply("wifi"))
+        assertFalse(bindings.apply("wifi"))
+        assertEquals(1500, settings.getMtu())
+        assertEquals("DE", settings.getBalancerPreferences().preferredCountry)
+    }
     private fun isolated(block: (Context) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val prefix = "international_${UUID.randomUUID()}_"

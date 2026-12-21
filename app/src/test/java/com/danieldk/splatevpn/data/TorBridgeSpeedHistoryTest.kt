@@ -47,4 +47,23 @@ class TorBridgeSpeedHistoryTest {
         assertEquals(3, history.candidates(settings, "wifi", mapOf("v0" to 1)).map(::torBridgeTransport).distinct().size)
         assertEquals(listOf("obfs4 a"), history.candidates(settings.copy(bridgeTransport = "obfs4"), "wifi", emptyMap()))
     }
+
+    @Test fun favoritesAndReachableBridgesPrecededDeadOnesUpToFiveCandidates() {
+        val history = TorBridgeSpeedHistory()
+        val bridges = (1..8).map { "obfs4 b$it" }
+        val settings = TorSettings(bridges = bridges, favoriteBridges = listOf("obfs4 b6"))
+        val delays = mapOf(
+            "obfs4 b1" to -1L,
+            "obfs4 b2" to -1L,
+            "obfs4 b3" to 200L,
+            "obfs4 b4" to 120L,
+            "obfs4 b5" to 300L,
+            "obfs4 b6" to 400L,
+            "obfs4 b7" to 150L
+        )
+        val selected = history.candidates(settings, "wifi", delays)
+        assertEquals(5, selected.size)
+        assertEquals("obfs4 b6", selected.first())
+        assertTrue(selected.none { it == "obfs4 b1" || it == "obfs4 b2" })
+    }
 }

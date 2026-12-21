@@ -30,8 +30,23 @@ class TorBridgeProbeRepository @Inject constructor() {
     private val probeRotation = java.util.concurrent.atomic.AtomicInteger()
     private val generation = java.util.concurrent.atomic.AtomicLong()
     private val speedHistory = TorBridgeSpeedHistory()
+    internal val scoringEngine = AdaptiveScoringEngine()
     private val _bridgeSpeeds = MutableStateFlow<Map<String, Double>>(emptyMap())
     val bridgeSpeeds = _bridgeSpeeds.asStateFlow()
+
+    internal fun recordBootstrapOutcome(bridge: String, success: Boolean, bootstrapMs: Long? = null, progress: Int = 0, fatal: Boolean = false) {
+        if (success) scoringEngine.recordSuccess(bridge, bootstrapMs)
+        else scoringEngine.recordFailure(bridge, progressPercent = progress, fatal = fatal)
+    }
+
+    internal fun recordPassiveBandwidth(settings: TorSettings, network: String, bridge: String, bytesReadPerSec: Long) {
+        // Only record meaningful sustained transfers (>= 64 KB/s) so idle keepalives do not pollute speed history.
+        if (bytesReadPerSec < 64 * 1024L) return
+        val mbps = bytesReadPerSec * 8.0 / 1_000_000.0
+        if (!mbps.isFinite() || mbps <= 0.0) return
+        scoringEngine.recordSpeed(bridge, mbps)
+        recordSpeeds(settings, network, mapOf(bridge to mbps), generation.get())
+    }
 
     internal fun speedsFor(settings: TorSettings, network: String): Map<String, Double> =
         speedHistory.speeds(settings, network)
@@ -123,42 +138,75 @@ class TorBridgeProbeRepository @Inject constructor() {
             currentCoroutineContext().ensureActive()
             synchronized(this@TorBridgeProbeRepository) {
                 if (generation.get() != token) return@withContext emptyMap()
+                if (cachedNetworkKey != null && networkKey != null && networkKey != cachedNetworkKey) {
+                    latencyCache.clear()
+                }
                 lastProbeTimestamp = System.currentTimeMillis()
                 cachedNetworkKey = networkKey
                 cachedBridgesSignature = bridges.hashCode()
                 cachedTransport = transport
-                latencyCache.clear()
                 latencyCache.putAll(results)
-                _bridgeLatencies.value = HashMap(results)
+                _bridgeLatencies.value = HashMap(latencyCache)
                 results.toMap()
             }
         } finally { _isProbing.value = false }
     } }
 
-    suspend fun probeSingleBridge(bridge: String, timeoutMs: Long = 1800L): Pair<String, Long> = withContext(Dispatchers.IO) {
+    suspend fun probeSingleBridge(
+        bridge: String,
+        timeoutMs: Long = 1800L,
+        customSni: String = ""
+    ): Pair<String, Long> = withContext(Dispatchers.IO) {
         val address = TorConfigParser.extractBridgeAddress(bridge)
         if (address == null) {
             return@withContext bridge to -1L
         }
+        val transport = torBridgeTransport(bridge)
         var (host, port) = address
-        if (torBridgeTransport(bridge) == "webtunnel") {
+        var tlsSni: String? = null
+        if (transport == "webtunnel") {
             val url = bridge.split(Regex("\\s+")).firstOrNull { it.startsWith("url=") }?.substringAfter("url=")
             val endpoint = runCatching { java.net.URI(url.orEmpty()) }.getOrNull()
-            if (endpoint?.host != null) { host = endpoint.host; port = if (endpoint.port == -1) 443 else endpoint.port }
+            if (endpoint?.host != null) {
+                host = endpoint.host
+                port = if (endpoint.port == -1) 443 else endpoint.port
+                tlsSni = customSni.ifBlank { TorConfigParser.extractBridgeSni(bridge) ?: endpoint.host }
+            }
+        } else if (transport == "snowflake") {
+            // Snowflake bridge lines use dummy RFC 5737 IPs; probe the actual fronting/broker host instead.
+            val brokerOrFront = customSni.ifBlank { TorConfigParser.extractBridgeSni(bridge).orEmpty() }
+            if (brokerOrFront.isNotBlank()) {
+                host = brokerOrFront
+                port = 443
+                tlsSni = brokerOrFront
+            }
         } else if (host.startsWith("192.0.2.") || host.startsWith("198.51.100.") || host.startsWith("203.0.113.")) {
             TorConfigParser.extractBridgeSni(bridge)?.takeIf { it.isNotBlank() }?.let { host = it; port = 443 }
         }
         if (port !in 1..65535) return@withContext bridge to -1L
-        val startNs = System.nanoTime()
         val socket = Socket()
         try {
-            BoundedNetworkTask.run(timeoutMs.coerceIn(1, 10_000).toInt(), onCancel = { socket.close() }) {
+            val rtt = BoundedNetworkTask.run(timeoutMs.coerceIn(1, 10_000).toInt(), onCancel = { socket.close() }) {
                 try {
+                    // Resolve DNS before starting RTT timer so DNS jitter doesn't distort bridge latency.
+                    val resolved = java.net.InetAddress.getByName(host)
+                    val endpoint = InetSocketAddress(resolved, port)
+                    val startNs = System.nanoTime()
                     socket.tcpNoDelay = true
-                    socket.connect(InetSocketAddress(host, port), timeoutMs.toInt().coerceIn(1, 10000))
+                    socket.connect(endpoint, timeoutMs.toInt().coerceIn(1, 10_000))
+                    val isLoopback = resolved.isLoopbackAddress
+                    // Two-stage DPI probe (#7): verify TLS ClientHello/ServerHello for WebTunnel & Snowflake on non-loopback hosts.
+                    if (!isLoopback && tlsSni != null && (transport == "webtunnel" || transport == "snowflake")) {
+                        socket.soTimeout = timeoutMs.toInt().coerceIn(500, 5_000)
+                        val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
+                            .createSocket(socket, tlsSni, port, true) as javax.net.ssl.SSLSocket
+                        ssl.use { it.startHandshake() }
+                    }
                     (System.nanoTime() - startNs).div(1_000_000L).coerceAtLeast(1L)
                 } catch (_: java.io.IOException) { -1L }
-            }?.let { bridge to it } ?: (bridge to -1L)
+            } ?: -1L
+            if (rtt > 0L) scoringEngine.recordLatency(bridge, rtt)
+            bridge to rtt
         } finally { runCatching { socket.close() } }
     }
 }

@@ -81,6 +81,64 @@ class SubscriptionRepositorySafetyTest {
         }
     }
 
+    @Test fun unchangedRefreshNeverWritesServerRows() = fixture { db, settings, vault, _ ->
+        HttpFixture().use { http ->
+            val subs = db.subscriptionDao()
+            val repository = SubscriptionRepository(db.serverDao(), subs, settings, vault, db, SubscriptionTransport())
+            subs.insertSubscription(SubscriptionEntity("source", "Source", http.url))
+            assertEquals(1, repository.updateSubscription("source").getOrThrow())
+            val sql = db.openHelper.writableDatabase
+            for (op in listOf("INSERT", "UPDATE", "DELETE")) {
+                sql.execSQL("CREATE TRIGGER reject_$op BEFORE $op ON servers BEGIN SELECT RAISE(ABORT, 'unexpected write'); END")
+            }
+            assertEquals(1, repository.updateSubscription("source").getOrThrow())
+        }
+    }
+
+    @Test fun deletedSubscriptionNodesStayDeletedOnRefreshAndAnEmptyResultIsValid() = fixture { db, settings, vault, context ->
+        HttpFixture().use { http ->
+            val dao = db.serverDao()
+            val subs = db.subscriptionDao()
+            val subscriptions = SubscriptionRepository(dao, subs, settings, vault, db, SubscriptionTransport())
+            val probes = ServerProbeRepository(context, dao, settings,
+                javax.inject.Provider { error("No VPN needed to refresh subscription") },
+                com.danieldk.splatevpn.vpn.XrayConfigGenerator(),
+                javax.inject.Provider { error("No core needed to refresh subscription") }, PhysicalFailureEvidence(context, settings))
+            val performance = CandidatePerformanceRepository(context, probes, settings)
+            val repository = ServerRepository(context, dao, subs, settings, vault, db, probes, performance,
+                ServerSelectionCoordinator(dao, subs, settings, db, probes, performance), subscriptions)
+            val first = http.content.substringBefore('#') + "#Remove"
+            val second = first.replace("example.com", "example.org").substringBefore('#') + "#Keep"
+            http.content = "$first\n$second"
+            subs.insertSubscription(SubscriptionEntity("source", "Source", http.url))
+            assertEquals(2, subscriptions.updateSubscription("source").getOrThrow())
+            val nodes = dao.getServersBySubIdSync("source").associateBy { it.name }
+            assertEquals(1, repository.deleteServer(nodes.getValue("Remove").id))
+            assertEquals(1, subs.getSubscriptionById("source")?.nodeCount)
+
+            http.content = "$second\n$first"
+            assertEquals(1, subscriptions.updateSubscription("source").getOrThrow())
+            assertEquals(listOf(nodes.getValue("Keep").id), dao.getServersBySubIdSync("source").map { it.id })
+            assertEquals(1, repository.deleteServer(nodes.getValue("Keep").id))
+            assertEquals(0, subscriptions.updateSubscription("source").getOrThrow())
+            assertTrue(dao.getServersBySubIdSync("source").isEmpty())
+        }
+    }
+
+    @Test fun blockedCleartextSourceProducesHttpsGuidanceAndPreservesSavedUrl() = fixture { db, settings, vault, _ ->
+        val repository = SubscriptionRepository(db.serverDao(), db.subscriptionDao(), settings, vault, db, SubscriptionTransport())
+        val blockedUrl = "http://example.invalid/subscription"
+        val existing = SubscriptionEntity("sub", "Private", "https://example.invalid/subscription")
+        db.subscriptionDao().insertSubscription(existing)
+
+        val importError = repository.importSubscription(blockedUrl).exceptionOrNull()
+        assertTrue(importError?.message.orEmpty().contains("нужна HTTPS-ссылка"))
+        val editError = repository.editSubscription(existing.id, existing.name, blockedUrl).exceptionOrNull()
+        assertTrue(editError?.message.orEmpty().contains("нужна HTTPS-ссылка"))
+        assertEquals(listOf(existing), db.subscriptionDao().getAllSubscriptionsSync())
+        assertTrue(db.serverDao().getAllServersSync().isEmpty())
+    }
+
     @Test fun importRollsBackNodesWhenSubscriptionInsertFails() = fixture { db, settings, vault, _ ->
         HttpFixture().use { http ->
             val failing = object : SubscriptionDao by db.subscriptionDao() {
@@ -197,18 +255,22 @@ class SubscriptionRepositorySafetyTest {
             val repository = SubscriptionRepository(db.serverDao(), db.subscriptionDao(), settings, vault, db, SubscriptionTransport())
             assertTrue(repository.importSubscription(http.url, "Rules source").isSuccess)
             var sub = db.subscriptionDao().getAllSubscriptionsSync().single()
-            assertFalse(sub.useSubscriptionRules)
+            assertTrue(sub.useSubscriptionRules)
             assertTrue(sub.importedRulesJson.isNotBlank())
-            assertTrue(repository.setSubscriptionRulesEnabled(sub.id, true, sub.importedRulesJson).isSuccess)
             assertTrue(repository.updateSubscription(sub.id).isSuccess)
             sub = db.subscriptionDao().getSubscriptionById(sub.id)!!
-            assertTrue(sub.useSubscriptionRules) // An unchanged set keeps the user's consent.
+            assertTrue(sub.useSubscriptionRules) // Enabled by default and stays enabled on refresh.
             val reviewed = sub.importedRulesJson
             http.content = http.content.replace("\"outboundTag\":\"vpn\"", "\"outboundTag\":\"local\"")
             assertTrue(repository.updateSubscription(sub.id).isSuccess)
             sub = db.subscriptionDao().getSubscriptionById(sub.id)!!
-            assertFalse(sub.useSubscriptionRules)
+            assertTrue(sub.useSubscriptionRules)
             assertNotEquals(reviewed, sub.importedRulesJson)
+            // Explicit user opt-out is preserved across subsequent refreshes.
+            assertTrue(repository.setSubscriptionRulesEnabled(sub.id, false, null).isSuccess)
+            assertTrue(repository.updateSubscription(sub.id).isSuccess)
+            sub = db.subscriptionDao().getSubscriptionById(sub.id)!!
+            assertFalse(sub.useSubscriptionRules)
             assertTrue(repository.setSubscriptionRulesEnabled(sub.id, true, reviewed).isFailure)
             assertTrue(repository.setSubscriptionRulesEnabled(sub.id, true, sub.importedRulesJson).isSuccess)
             assertTrue(repository.editSubscription(sub.id, sub.name, "https://other.example/sub").isSuccess)

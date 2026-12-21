@@ -9,6 +9,49 @@ internal object ImportedOutboundPolicy {
 
     fun apply(config: JsonObject, raw: String?, mux: Boolean, fragment: Boolean, xhttpMode: String) {
         if (raw.isNullOrBlank()) return
+        val generated = config.getAsJsonArray("outbounds")
+        val managedProxy = generated.first { it.asJsonObject["tag"]?.asString == "proxy" }.asJsonObject
+        val imported = sanitizeChain(
+            raw = raw,
+            primaryOutputTag = "proxy",
+            chainTagPrefix = "import-",
+            managedProxy = managedProxy,
+            mux = mux,
+            fragment = fragment,
+            xhttpMode = xhttpMode
+        )
+        val result = com.google.gson.JsonArray()
+        result.add(imported.first { it["tag"].asString == "proxy" })
+        generated.filter { it.asJsonObject["tag"]?.asString != "proxy" }.forEach { result.add(it) }
+        imported.filter { it["tag"].asString != "proxy" }.forEach { result.add(it) }
+        config.add("outbounds", result)
+    }
+
+    fun applySecondary(config: JsonObject, raw: String?, targetTag: String): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val imported = sanitizeChain(
+            raw = raw,
+            primaryOutputTag = targetTag,
+            chainTagPrefix = "import-$targetTag-",
+            managedProxy = null,
+            mux = false,
+            fragment = false,
+            xhttpMode = "auto"
+        )
+        val outbounds = config.getAsJsonArray("outbounds")
+        imported.forEach { outbounds.add(it) }
+        return true
+    }
+
+    private fun sanitizeChain(
+        raw: String,
+        primaryOutputTag: String,
+        chainTagPrefix: String,
+        managedProxy: JsonObject?,
+        mux: Boolean,
+        fragment: Boolean,
+        xhttpMode: String
+    ): List<JsonObject> {
         val source = JsonParser.parseString(raw).asJsonObject.getAsJsonArray("outbounds")
             ?: error("Imported profile has no outbounds")
         val primary = source.firstOrNull { it.isJsonObject && it.asJsonObject["protocol"]?.asString in supported }
@@ -17,8 +60,6 @@ internal object ImportedOutboundPolicy {
             .filter { !it["tag"]?.asString.isNullOrBlank() }
         require(tagged.map { it["tag"].asString }.distinct().size == tagged.size) { "Duplicate outbound tags" }
         val byTag = tagged.associateBy { it["tag"].asString }
-        val generated = config.getAsJsonArray("outbounds")
-        val managedProxy = generated.first { it.asJsonObject["tag"]?.asString == "proxy" }.asJsonObject
         val imported = mutableListOf<JsonObject>()
         val visiting = mutableSetOf<String>()
         val visited = mutableSetOf<String>()
@@ -28,6 +69,7 @@ internal object ImportedOutboundPolicy {
             if (tag in visited) return
             require(visiting.add(tag)) { "Cyclic proxy chain" }
             val copy = outbound.deepCopy()
+            rejectInsecureTls(copy)
             val hysteria = copy["protocol"]?.asString == "hysteria"
             if (hysteria) {
                 val stream = copy.getAsJsonObject("streamSettings") ?: error("Missing Hysteria transport")
@@ -44,7 +86,7 @@ internal object ImportedOutboundPolicy {
                         com.danieldk.splatevpn.data.RealityVerificationKey.normalize(key.asString))
                 }
             }
-            copy.addProperty("tag", if (outbound === primary) "proxy" else "import-$tag")
+            copy.addProperty("tag", if (outbound === primary) primaryOutputTag else "$chainTagPrefix$tag")
             val sockopt = copy.getAsJsonObject("streamSettings")?.getAsJsonObject("sockopt")
             val references = listOfNotNull(sockopt?.takeIf { it.has("dialerProxy") }?.let { it to "dialerProxy" },
                 copy.getAsJsonObject("proxySettings")?.takeIf { it.has("tag") }?.let { it to "tag" })
@@ -52,33 +94,57 @@ internal object ImportedOutboundPolicy {
                 val dependency = holder[key].asString
                 val target = byTag[dependency] ?: error("Missing proxy chain outbound")
                 visit(target, dependency)
-                holder.addProperty(key, if (dependency == primaryTag) "proxy" else "import-$dependency")
+                holder.addProperty(key, if (dependency == primaryTag) primaryOutputTag else "$chainTagPrefix$dependency")
             }
             if (outbound === primary) {
                 if (!xdrive) {
                     copy.remove("mux")
-                    if (mux && !hysteria && managedProxy.has("mux")) copy.add("mux", managedProxy["mux"].deepCopy())
+                    if (mux && !hysteria && managedProxy?.has("mux") == true) copy.add("mux", managedProxy["mux"].deepCopy())
                 }
                 if (xhttpMode != "auto") copy.getAsJsonObject("streamSettings")
                     ?.getAsJsonObject("xhttpSettings")?.addProperty("mode", xhttpMode)
             }
-            // Fragment only the terminal dial, preserving an imported proxy chain.
-            if (fragment && !xdrive && !hysteria && references.isEmpty() && managedProxy.getAsJsonObject("streamSettings")
-                    ?.getAsJsonObject("sockopt")?.get("dialerProxy")?.asString == "fragment") {
+            // Attach terminal dialerProxy (frontal chain proxy or TLS fragment), preserving an imported proxy chain.
+            val managedDialer = managedProxy?.getAsJsonObject("streamSettings")
+                ?.getAsJsonObject("sockopt")?.get("dialerProxy")?.asString
+            val terminalDialer = when {
+                managedDialer == com.danieldk.splatevpn.data.ChainProxyConfig.CHAIN_OUTBOUND_TAG -> managedDialer
+                fragment && managedDialer == "fragment" -> "fragment"
+                else -> null
+            }
+            if (terminalDialer != null && !xdrive && !hysteria && references.isEmpty()) {
                 val stream = copy.getAsJsonObject("streamSettings") ?: JsonObject().also { copy.add("streamSettings", it) }
                 val options = stream.getAsJsonObject("sockopt") ?: JsonObject().also { stream.add("sockopt", it) }
-                options.addProperty("dialerProxy", "fragment")
+                options.addProperty("dialerProxy", terminalDialer)
             }
             imported.add(copy)
             visiting.remove(tag)
             visited.add(tag)
         }
         visit(primary, primaryTag ?: "primary")
-        val result = com.google.gson.JsonArray()
-        result.add(imported.first { it["tag"].asString == "proxy" })
-        generated.filter { it.asJsonObject["tag"]?.asString != "proxy" }.forEach { result.add(it) }
-        imported.filter { it["tag"].asString != "proxy" }.forEach { result.add(it) }
-        config.add("outbounds", result)
+        return imported
+    }
+
+    private fun JsonObject.objOrNull(key: String): JsonObject? =
+        get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+
+    private fun rejectInsecureTls(outbound: JsonObject) {
+        val stream = outbound.objOrNull("streamSettings") ?: return
+        val xhttp = stream.objOrNull("xhttpSettings")
+        val tlsObjects = listOfNotNull(
+            stream.objOrNull("tlsSettings"),
+            xhttp?.objOrNull("downloadSettings")?.objOrNull("tlsSettings"),
+            xhttp?.objOrNull("extra")?.objOrNull("downloadSettings")?.objOrNull("tlsSettings")
+        )
+        tlsObjects.forEach { tlsSettings ->
+            val allowInsecure = tlsSettings["allowInsecure"] ?: return@forEach
+            if (allowInsecure.isJsonPrimitive) {
+                val primitive = allowInsecure.asJsonPrimitive
+                val insecure = (primitive.isBoolean && primitive.asBoolean) ||
+                    (primitive.isString && primitive.asString.equals("true", ignoreCase = true))
+                require(!insecure) { "Insecure TLS (allowInsecure=true) is not allowed in imported profiles" }
+            }
+        }
     }
 
     private fun prepareXDrive(outbound: JsonObject): Boolean {

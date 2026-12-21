@@ -4,6 +4,8 @@
     <string name="bqc_metric_title">انتخاب بر اساس</string>
     <string name="bqc_goal_general">عمومی</string>
     <string name="bqc_goal_youtube_ru">YouTube (RU)</string>
+    <string name="bqc_metric_stability">پایداری</string>
+    <string name="bqc_hint_stability">سرورهایی با تأخیر پایدار و خرابی کمتر در اولویت هستند. پیش از تغییر، سرور جایگزین دوباره بررسی می‌شود.</string>
     <string name="bqc_metric_latency">تأخیر</string>
     <string name="bqc_metric_download">سرعت</string>
     <string name="bqc_metric_download_traffic">سرعت · مصرف ترافیک</string>
@@ -12,7 +14,7 @@
     <string name="bqc_hint_youtube">فرادادهٔ YouTube و دانلود بخشی از ویدیو بررسی می‌شود.</string>
     <string name="bqc_hint_tiktok">وب‌سایت TikTok بررسی می‌شود؛ دسترسی حساب و برنامه تضمین نمی‌شود.</string>
     <string name="bqc_hint_youtube_ru">فرادادهٔ YouTube، بخشی از ویدیو و IP خروجیِ تأییدشده در روسیه بررسی می‌شود.</string>
-    <string name="bqc_hint_download">آزمایش دانلود واقعی با نمونه‌های ۴ MiB؛ حداکثر %1$d MiB در ساعت.</string>
+    <string name="bqc_hint_download">تا %1$d MiB در ساعت</string>
     <string name="bqc_expanded">گزینه‌ها باز است</string>
     <string name="bqc_collapsed">بازکردن گزینه‌ها</string>
     <string name="balancer_warm_standby">سرورهای آماده</string>

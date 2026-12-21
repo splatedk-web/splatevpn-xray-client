@@ -44,6 +44,7 @@ import kotlin.math.cos
 @Composable
 internal fun SpoilerAddress(address: String, modifier: Modifier = Modifier, revealDurationMs: Long = 15_000L,
     tag: String = "serverAddressSpoiler", contentPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+    minHeight: androidx.compose.ui.unit.Dp = 32.dp,
     onReveal: () -> Unit = {}) {
     val colors = LocalAppThemeColors.current
     val strings = LocalAppStrings.current
@@ -66,7 +67,7 @@ internal fun SpoilerAddress(address: String, modifier: Modifier = Modifier, reve
     LaunchedEffect(revealed, address) {
         if (revealed) { delay(revealDurationMs); revealed = false }
     }
-    Box(modifier.heightIn(min = maxOf(32.dp, addressMinHeight)).clip(RoundedCornerShape(7.dp))
+    Box(modifier.heightIn(min = maxOf(minHeight, addressMinHeight)).clip(RoundedCornerShape(7.dp))
         .semantics {
             role = Role.Button
             if (!revealed) contentDescription = strings.localized("Адрес сервера скрыт. Показать на 15 секунд", "Server address hidden. Reveal for 15 seconds")

@@ -68,21 +68,24 @@ fun ConnectionToolsSection(viewModel: MainViewModel) {
             text("Сегодня", "Today") + "  ↓ ${trafficBytes(today?.rx ?: 0)}  ↑ ${trafficBytes(today?.tx ?: 0)}", colors.accentCyan) { panel = "traffic" }
         HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
         ToolEntry(Icons.Default.Language, text("Доступность сервисов", "Service availability"),
-            text("8 сервисов · проверка через VPN", "8 services · check through VPN"), colors.accentSecondary) {
+            text("Проверить сайты через VPN", "Check websites through VPN"), colors.accentSecondary) {
             panel = "services"; viewModel.checkServices()
         }
         HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.6f))
-        ToolEntry(Icons.Default.HealthAndSafety, text("Диагностика в один тап", "One-tap diagnostics"),
+        ToolEntry(Icons.Default.HealthAndSafety, text("Проверка соединения", "Connection checks"),
             text("Сеть, DNS, сервер и туннель", "Network, DNS, server and tunnel"), colors.accentEmerald) {
-            panel = "diagnostics"; viewModel.diagnoseConnection()
+            panel = "diagnostics"
         }
     }
     when (panel) {
-        "traffic" -> TrafficStatisticsSheet(days, onClear = viewModel::clearTrafficHistory, onDismiss = ::dismiss)
+        "logs" -> LogsDialog(viewModel, ::dismiss)
+        "traffic" -> TrafficStatisticsSheet(days, onClear = viewModel::clearTrafficHistory, onDismiss = ::dismiss,
+            details = viewModel.trafficDetails, onDetails = viewModel::setTrafficDetails)
         "services", "diagnostics" -> ChecksSheet(
             run = if (panel == "services") services else diagnostics,
             services = panel == "services", onDismiss = ::dismiss,
             onRun = { if (panel == "services") viewModel.checkServices() else viewModel.diagnoseConnection() },
+            onLogs = { panel = "logs" },
             onStop = { if (panel == "services") viewModel.cancelServiceChecks() else viewModel.cancelDiagnostics() })
     }
 }
@@ -128,15 +131,18 @@ internal fun ToolsSheet(title: String, onDismiss: () -> Unit, content: @Composab
 }
 
 @Composable
-private fun ChecksSheet(run: CheckRun, services: Boolean, onDismiss: () -> Unit, onRun: () -> Unit, onStop: () -> Unit) {
+private fun ChecksSheet(run: CheckRun, services: Boolean, onDismiss: () -> Unit, onRun: () -> Unit, onLogs: () -> Unit, onStop: () -> Unit) {
     val text = toolsText()
     val colors = LocalAppThemeColors.current
     ToolsSheet(if (services) text("Доступность сервисов", "Service availability") else text("Диагностика соединения", "Connection diagnostics"), onDismiss) {
+        if (!services) {
+            TextButton(onClick = onLogs) { Text(text("Открыть журнал событий", "Open event log")) }
+        }
         val success = run.results.count { it.outcome == CheckOutcome.OK }
-        Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 18, accentBorder = colors.accentCyan).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (run.running || run.completedAt > 0) Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 18, accentBorder = colors.accentCyan).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (run.running) CircularProgressIndicator(Modifier.size(24.dp), color = colors.accentCyan, strokeWidth = 2.dp)
-                else Icon(if (success > 0) Icons.Default.CheckCircle else Icons.Default.Info, contentDescription = null, tint = colors.accentCyan)
+                else Icon(if (success == run.results.size && success > 0 && !run.cancelled) Icons.Default.CheckCircle else Icons.Default.Info, contentDescription = null, tint = colors.accentCyan)
                 Text(when { run.running -> text("Проверяем подключение…", "Checking connection…")
                     run.cancelled -> text("Проверка остановлена", "Check stopped")
                     else -> text("Проверка завершена", "Check complete") }, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
@@ -151,9 +157,9 @@ private fun ChecksSheet(run: CheckRun, services: Boolean, onDismiss: () -> Unit,
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(if (run.running) Icons.Default.Stop else Icons.Default.Refresh, contentDescription = null, tint = colors.accentCyan, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(if (run.running) text("Остановить проверку", "Stop check") else text("Проверить снова", "Check again"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(if (run.running) text("Остановить проверку", "Stop check") else if (run.completedAt > 0) text("Проверить снова", "Check again") else text("Начать проверку", "Start checks"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
         }
-        run.results.forEach { result -> key(result.name) { CheckResultCard(result) } }
+        run.results.forEach { result -> CheckResultCard(result) }
         Text(if (services) text("Проверки идут через текущее подключение и его правила. Доступность сайта не гарантирует работу входа, видео или звонков.",
             "Checks use the current connection and routing rules. Website availability does not guarantee login, streaming or calls.")
             else text("DNS и порт сервера проверяются через физическую сеть, HTTPS — через VPN. Открытый порт не подтверждает правильность ключей подключения.",
@@ -169,7 +175,7 @@ private fun CheckResultCard(result: CheckResult) {
     val accent = when (result.outcome) { CheckOutcome.OK -> colors.accentEmerald; CheckOutcome.FAILED -> colors.accentCrimson
         CheckOutcome.LIMITED -> colors.accentAmber; else -> colors.textSecondary }
     val name = when (result.name) { "network" -> text("Сеть", "Network"); "dns" -> text("Системный DNS", "System DNS")
-        "server" -> text("Порт сервера", "Server port"); "vpn" -> "VPN"; else -> result.name }
+        "policy" -> text("Условия проверки", "Check policy"); "server" -> text("TCP-порт сервера", "Server TCP port"); "vpn" -> "VPN"; else -> result.name }
     val status = when (result.outcome) { CheckOutcome.OK -> text("Доступно", "Available"); CheckOutcome.FAILED -> text("Ошибка", "Failed")
         CheckOutcome.LIMITED -> text("Ограничение доступа", "Access restricted"); CheckOutcome.SKIPPED -> text("Пропущено", "Skipped") }
     val detail = when (result.detail) {
@@ -182,6 +188,8 @@ private fun CheckResultCard(result: CheckResult) {
                                 "dns_failed", "dns" -> text("Не удалось разрешить имя: проверьте DNS", "Name resolution failed: check DNS")
                                 "port_ok" -> text("TCP-соединение установлено", "TCP connection established")
                                 "port_failed" -> text("Порт недоступен: проверьте адрес, порт или смените сервер", "Port unavailable: check address/port or switch server")
+                                "tor_circuit" -> text("В режиме Tor соединение проходит через цепочку узлов.", "Tor connects through a circuit.")
+                                "udp_transport" -> text("Этот профиль использует UDP.", "This profile uses UDP.")
                                 "no_server" -> text("Выберите сервер", "Select a server")
                                 "tls" -> text("Ошибка TLS: проверьте дату устройства и настройки TLS", "TLS failed: check device date and TLS settings")
                                 "timeout" -> text("Таймаут: повторите проверку или смените сервер", "Timeout: retry or switch server")

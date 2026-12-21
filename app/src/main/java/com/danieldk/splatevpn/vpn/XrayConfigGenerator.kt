@@ -1,7 +1,12 @@
 package com.danieldk.splatevpn.vpn
 
 import com.danieldk.splatevpn.SplateConstants
+import com.danieldk.splatevpn.data.ChainFrontOutbound
+import com.danieldk.splatevpn.data.ChainProxyConfig
 import com.danieldk.splatevpn.data.ServerNode
+import com.danieldk.splatevpn.data.LinkParser
+import com.danieldk.splatevpn.data.XdnsProfile
+import com.danieldk.splatevpn.data.VpnOverTorConfig
 import com.danieldk.splatevpn.data.SmartDnsProviders
 import com.danieldk.splatevpn.data.aiSmartDnsDomains
 import com.google.gson.Gson
@@ -14,123 +19,28 @@ import javax.inject.Singleton
 class XrayConfigGenerator @Inject constructor() {
 
     private val gson = Gson()
+    private val probeBuilder by lazy { com.danieldk.splatevpn.vpn.xray.XrayProbeConfigBuilder(this, gson) }
 
     /** Isolated SmartDNS probe; VPN mode requires a complete immutable transport snapshot. */
-    fun generateAiDnsProbeConfig(providerKey: String, fragment: Boolean, socksPort: Int,
-        localProxyAccess: LocalProxyCredentials? = null, viaVpn: Boolean = false,
-        vpnRoute: com.danieldk.splatevpn.data.AiDnsVpnRoute? = null): String {
-        require(socksPort in 1..65535)
-        if (viaVpn) return generateAiDnsVpnProbeConfig(providerKey, socksPort, localProxyAccess,
-            requireNotNull(vpnRoute) { "A connected VPN profile is required for SmartDNS via VPN" })
-        val provider = SmartDnsProviders.forAi(providerKey)
-        val targetDomains = aiSmartDnsDomains
-        return gson.toJson(JsonObject().apply {
-            add("log", JsonObject().apply { addProperty("loglevel", "warning") })
-            add("dns", JsonObject().apply {
-                addProperty("queryStrategy", "UseIPv4")
-                addProperty("disableFallbackIfMatch", true)
-                add("hosts", JsonObject().apply {
-                    add(provider.host, JsonArray().apply { provider.bootstrapIpv4.forEach { add(it) } })
-                })
-                add("servers", JsonArray().apply {
-                    add(JsonObject().apply {
-                        addProperty("address", provider.dohUrl)
-                        addProperty("skipFallback", true)
-                        add("domains", JsonArray().apply { targetDomains.forEach { add(it) } })
-                    })
-                    // Browser scripts/fonts/sign-in resources need ordinary DNS. Matched AI
-                    // names must never fall back from the selected SmartDNS resolver.
-                    add(JsonObject().apply { addProperty("address", "https://1.1.1.1/dns-query") })
-                })
-            })
-            add("inbounds", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("listen", "127.0.0.1")
-                    addProperty("port", socksPort)
-                    addProperty("protocol", "socks")
-                    add("settings", localProxyAccess?.socksSettings(false)
-                        ?: JsonObject().apply { addProperty("auth", "noauth"); addProperty("udp", false) })
-                })
-            })
-            add("outbounds", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("tag", "ai-probe")
-                    addProperty("protocol", "freedom")
-                    add("settings", JsonObject().apply {
-                        if (fragment) add("fragment", JsonObject().apply {
-                            addProperty("packets", "tlshello"); addProperty("length", "10-20"); addProperty("interval", "1-2")
-                        })
-                    })
-                    add("streamSettings", JsonObject().apply {
-                        add("sockopt", JsonObject().apply { addProperty("domainStrategy", "ForceIPv4") })
-                    })
-                })
-                if (fragment) add(JsonObject().apply {
-                    addProperty("tag", "provider-probe"); addProperty("protocol", "freedom")
-                    add("settings", JsonObject().apply { add("fragment", JsonObject().apply {
-                        addProperty("packets", "tlshello"); addProperty("length", "10-20"); addProperty("interval", "1-2")
-                    }) })
-                    add("streamSettings", JsonObject().apply { add("sockopt", JsonObject().apply { addProperty("domainStrategy", "ForceIPv4") }) })
-                })
-                add(JsonObject().apply {
-                    addProperty("tag", "dns-probe")
-                    addProperty("protocol", "freedom")
-                    add("streamSettings", JsonObject().apply {
-                        add("sockopt", JsonObject().apply { addProperty("domainStrategy", "ForceIPv4") })
-                    })
-                })
-            })
-            add("routing", JsonObject().apply {
-                add("rules", JsonArray().apply {
-                    add(JsonObject().apply {
-                        addProperty("type", "field"); addProperty("port", "443"); addProperty("outboundTag", if (fragment) "provider-probe" else "dns-probe")
-                        add("domain", JsonArray().apply { add("full:${provider.host}") })
-                    })
-                    add(JsonObject().apply {
-                        addProperty("type", "field"); addProperty("outboundTag", "ai-probe")
-                        add("domain", JsonArray().apply { targetDomains.forEach { add(it) } })
-                    })
-                    add(JsonObject().apply {
-                        addProperty("type", "field"); addProperty("network", "tcp,udp"); addProperty("outboundTag", "dns-probe")
-                    })
-                })
-            })
-        })
-    }
-
-    private fun generateAiDnsVpnProbeConfig(providerKey: String, socksPort: Int,
-        localProxyAccess: LocalProxyCredentials?, route: com.danieldk.splatevpn.data.AiDnsVpnRoute): String {
-        val config = com.google.gson.JsonParser.parseString(generateAiDnsProbeConfig(providerKey,
-            fragment = false, socksPort = socksPort, localProxyAccess = localProxyAccess)).asJsonObject
-        val transport = com.google.gson.JsonParser.parseString(generateTestConfig(route.node, socksPort,
-            xhttpModeOverride = route.xhttpMode, enableTlsFragment = route.tlsFragment,
-            tlsFragmentLength = route.tlsFragmentLength, tlsFragmentInterval = route.tlsFragmentInterval,
-            tlsFragmentPackets = route.tlsFragmentPackets, tlsMixedSni = route.tlsMixedSni, enableMux = route.mux,
-            muxConcurrency = route.muxConcurrency, localProxyAccess = localProxyAccess)).asJsonObject
-        val aiOutbound = config.getAsJsonArray("outbounds")[0].asJsonObject.deepCopy()
-        aiOutbound.getAsJsonObject("streamSettings").getAsJsonObject("sockopt").addProperty("dialerProxy", "proxy")
-        val outbounds = transport.getAsJsonArray("outbounds").deepCopy()
-        outbounds.add(aiOutbound)
-        config.add("outbounds", outbounds)
-
-        val dns = config.getAsJsonObject("dns")
-        val hosts = dns.getAsJsonObject("hosts")
-        transport.getAsJsonObject("dns").getAsJsonObject("hosts")?.entrySet()?.forEach { (name, value) ->
-            if (!hosts.has(name)) hosts.add(name, value.deepCopy())
-        }
-        val servers = JsonArray()
-        // Only VPN transport endpoints can use the pre-tunnel resolver. AI names cannot fall back to it.
-        transport.getAsJsonObject("dns").getAsJsonArray("servers").filter {
-            it.isJsonObject && it.asJsonObject["address"]?.asString == "localhost"
-        }.forEach { servers.add(it.deepCopy()) }
-        dns.getAsJsonArray("servers").forEach { servers.add(it.deepCopy()) }
-        dns.add("servers", servers)
-        config.getAsJsonObject("routing").getAsJsonArray("rules").forEach { element ->
-            val rule = element.asJsonObject
-            if (rule["outboundTag"]?.asString == "dns-probe") rule.addProperty("outboundTag", "proxy")
-        }
-        return gson.toJson(config)
-    }
+    fun generateAiDnsProbeConfig(
+        providerKey: String,
+        fragment: Boolean,
+        socksPort: Int,
+        localProxyAccess: LocalProxyCredentials? = null,
+        viaVpn: Boolean = false,
+        vpnRoute: com.danieldk.splatevpn.data.AiDnsVpnRoute? = null,
+        chainFront: ChainFrontOutbound.LocalSocks? = null,
+        routingRegion: String = "ru"
+    ): String = probeBuilder.generateAiDnsProbeConfig(
+        providerKey = providerKey,
+        fragment = fragment,
+        socksPort = socksPort,
+        localProxyAccess = localProxyAccess,
+        viaVpn = viaVpn,
+        vpnRoute = vpnRoute,
+        chainFront = chainFront,
+        routingRegion = routingRegion
+    )
 
     fun generateConfig(
         node: ServerNode?,
@@ -163,14 +73,110 @@ class XrayConfigGenerator @Inject constructor() {
         routingRegion: String = "ru",
         diagnosticLogging: Boolean = node?.security.equals("reality", ignoreCase = true) || !node?.publicKey.isNullOrBlank(),
         dnsProbePort: Int? = null,
+        dnsCheckCredentials: LocalProxyCredentials? = null,
         localProxyAccess: LocalProxyCredentials? = null,
         subscriptionRules: List<JsonObject> = emptyList(),
         advancedRules: List<com.danieldk.splatevpn.data.AdvancedRouteRule> = emptyList(),
         appIdentityAccess: AppIdentityAccess? = null,
         allAvailableServers: List<ServerNode> = emptyList(),
         tlsMixedSni: Boolean = false,
-        socksPort: Int = SplateConstants.XRAY_SOCKS_PORT
-    ): String {
+        socksPort: Int = SplateConstants.XRAY_SOCKS_PORT,
+        chainFront: ChainFrontOutbound? = null,
+        vpnOverTor: VpnOverTorConfig? = null
+    ): String = generate(
+        com.danieldk.splatevpn.vpn.xray.XrayConfigRequest(
+            node = node,
+            mode = mode,
+            enableSniffing = enableSniffing,
+            routeOnlySniffing = routeOnlySniffing,
+            blockQuic = blockQuic,
+            blockIpv6 = blockIpv6,
+            adBlocker = adBlocker,
+            dnsProvider = dnsProvider,
+            customDohUrl = customDohUrl,
+            isFakeDns = isFakeDns,
+            xhttpModeOverride = xhttpModeOverride,
+            bypassAi = bypassAi,
+            aiRoutingMode = aiRoutingMode,
+            customRoutes = customRoutes,
+            enableTlsFragment = enableTlsFragment,
+            tlsFragmentLength = tlsFragmentLength,
+            tlsFragmentInterval = tlsFragmentInterval,
+            tlsFragmentPackets = tlsFragmentPackets,
+            enableMux = enableMux,
+            muxConcurrency = muxConcurrency,
+            shareLan = shareLan,
+            lanHttpPort = lanHttpPort,
+            aiDnsProvider = aiDnsProvider,
+            aiTlsFragment = aiTlsFragment,
+            adBlockMatcher = adBlockMatcher,
+            adBlockAllowlist = adBlockAllowlist,
+            lanAccess = lanAccess,
+            routingRegion = routingRegion,
+            diagnosticLogging = diagnosticLogging,
+            dnsProbePort = dnsProbePort,
+            dnsCheckCredentials = dnsCheckCredentials,
+            localProxyAccess = localProxyAccess,
+            subscriptionRules = subscriptionRules,
+            advancedRules = advancedRules,
+            appIdentityAccess = appIdentityAccess,
+            allAvailableServers = allAvailableServers,
+            tlsMixedSni = tlsMixedSni,
+            socksPort = socksPort,
+            chainFront = chainFront,
+            vpnOverTor = vpnOverTor
+        )
+    ).json
+
+    fun generate(request: com.danieldk.splatevpn.vpn.xray.XrayConfigRequest): com.danieldk.splatevpn.vpn.xray.GeneratedXrayConfig {
+        val node = request.node
+        val mode = request.mode
+        val enableSniffing = request.enableSniffing
+        val routeOnlySniffing = request.routeOnlySniffing
+        val blockQuic = request.blockQuic
+        val blockIpv6 = request.blockIpv6
+        val adBlocker = request.adBlocker
+        val dnsProvider = request.dnsProvider
+        val customDohUrl = request.customDohUrl
+        val isFakeDns = request.isFakeDns
+        val xhttpModeOverride = request.xhttpModeOverride
+        val bypassAi = request.bypassAi
+        val aiRoutingMode = request.aiRoutingMode
+        val customRoutes = request.customRoutes
+        val enableTlsFragment = request.enableTlsFragment
+        val tlsFragmentLength = request.tlsFragmentLength
+        val tlsFragmentInterval = request.tlsFragmentInterval
+        val tlsFragmentPackets = request.tlsFragmentPackets
+        val enableMux = request.enableMux
+        val muxConcurrency = request.muxConcurrency
+        val shareLan = request.shareLan
+        val lanHttpPort = request.lanHttpPort
+        val aiDnsProvider = request.aiDnsProvider
+        val aiTlsFragment = request.aiTlsFragment
+        val adBlockMatcher = request.adBlockMatcher
+        val adBlockAllowlist = request.adBlockAllowlist
+        val lanAccess = request.lanAccess
+        val routingRegion = request.routingRegion
+        val diagnosticLogging = request.diagnosticLogging
+        val dnsProbePort = request.dnsProbePort
+        val dnsCheckCredentials = request.dnsCheckCredentials
+        val localProxyAccess = request.localProxyAccess
+        val subscriptionRules = request.subscriptionRules
+        val advancedRules = request.advancedRules
+        val appIdentityAccess = request.appIdentityAccess
+        val allAvailableServers = request.allAvailableServers
+        val tlsMixedSni = request.tlsMixedSni
+        val socksPort = request.socksPort
+        val requestedChainFront = request.chainFront
+        val vpnOverTor = request.vpnOverTor
+        val aiEgressNode = request.aiEgressNode
+        val videoEgressNode = request.videoEgressNode
+        val discordEgressNode = request.discordEgressNode
+        val telegramEgressNode = request.telegramEgressNode
+        val streamingEgressNode = request.streamingEgressNode
+        val hotStandbyNodes = request.hotStandbyNodes
+        val statsApiPort = request.statsApiPort?.takeIf { it in 1..65535 && it != socksPort && it != dnsProbePort }
+
         require(socksPort in 1..65535) { "Invalid local SOCKS port" }
         val region = com.danieldk.splatevpn.data.RoutingRegion.fromId(if (mode == "smart_ru") "ru" else routingRegion)
         val localRouting = mode in setOf("smart_ru", "smart")
@@ -180,14 +186,37 @@ class XrayConfigGenerator @Inject constructor() {
         require(appPackages.isEmpty() || appIdentityAccess != null && appIdentityAccess.packages == appPackages) {
             "Для правил приложений требуется отдельный внутренний TUN-вход с определением Android UID"
         }
-        require(appIdentityAccess == null || appIdentityAccess.port != socksPort &&
-            appIdentityAccess.port != dnsProbePort && (!shareLan || appIdentityAccess.port !in setOf(lanHttpPort, SplateConstants.XRAY_LAN_SOCKS_PORT))) {
-            "Private app identity port conflicts with another listener"
+        val sharedAppIdentityInbound = appIdentityAccess != null && appIdentityAccess.port == socksPort
+        if (appIdentityAccess != null) {
+            require(appIdentityAccess.port != dnsProbePort &&
+                (!shareLan || appIdentityAccess.port !in setOf(lanHttpPort, SplateConstants.XRAY_LAN_SOCKS_PORT))) {
+                "Private app identity port conflicts with another listener"
+            }
+            if (sharedAppIdentityInbound) {
+                require(localProxyAccess != null) { "Shared TUN app identity inbound requires authenticated local proxy" }
+                require(localProxyAccess.username !in appIdentityAccess.usernames &&
+                    localProxyAccess.username != appIdentityAccess.fallback.username) {
+                    "Local proxy username must differ from app identity usernames"
+                }
+            }
         }
+        if (dnsCheckCredentials != null) {
+            require(localProxyAccess != null) { "DNS check credentials require authenticated local proxy" }
+            require(dnsCheckCredentials.username != localProxyAccess.username) {
+                "DNS check username must differ from local proxy username"
+            }
+            if (sharedAppIdentityInbound) {
+                require(dnsCheckCredentials.username !in appIdentityAccess.usernames &&
+                    dnsCheckCredentials.username != appIdentityAccess.fallback.username) {
+                    "DNS check username must differ from app identity usernames"
+                }
+            }
+        }
+        val appInboundTag = if (sharedAppIdentityInbound) "socks-in" else AppIdentityAccess.INBOUND_TAG
         val compiledAdvancedRules = com.danieldk.splatevpn.data.AdvancedRoutingRules.compile(advancedRules).map { rule ->
             if (rule.has("user")) rule.apply {
                 // Even a manually chosen Mixed/LAN username must not impersonate a TUN app.
-                add("inboundTag", JsonArray().apply { add(AppIdentityAccess.INBOUND_TAG) })
+                add("inboundTag", JsonArray().apply { add(appInboundTag) })
             } else rule
         }
         require(enableSniffing || !com.danieldk.splatevpn.data.AdvancedRoutingRules.requiresDomainSniffing(advancedRules)) {
@@ -201,6 +230,7 @@ class XrayConfigGenerator @Inject constructor() {
         val log = JsonObject().apply {
             addProperty("loglevel", if (diagnosticLogging) "info" else "warning")
             addProperty("access", "")
+            addProperty("dnsLog", true)
         }
         config.add("log", log)
 
@@ -221,9 +251,34 @@ class XrayConfigGenerator @Inject constructor() {
                 ?.takeIf { it.isNotBlank() && !isIpAddress(it) }
         } else null
 
-        val useSmartDns = bypassAi && aiRoutingMode != "vpn"
+        val useSmartDns = aiEgressNode == null && bypassAi && aiRoutingMode != "vpn"
         val smartDnsViaVpn = useSmartDns && aiRoutingMode == "dns_vpn"
+        val directAntiDpiFront = requestedChainFront as? ChainFrontOutbound.LocalSocks
+        val aiLocalSocks = if (!smartDnsViaVpn) directAntiDpiFront else null
+        val generalSmartDnsAntiDpi = localRouting && generalSmartDns != null && directAntiDpiFront != null
         val smartDnsInUse = (listOfNotNull(generalSmartDns) + if (useSmartDns) listOf(selectedSmartDns) else emptyList()).distinctBy { it.key }
+        fun smartDnsOutbound(provider: com.danieldk.splatevpn.data.SmartDnsProvider): String = when {
+            smartDnsViaVpn && provider.key == selectedSmartDns.key -> "proxy"
+            useSmartDns && !smartDnsViaVpn && (aiTlsFragment || aiLocalSocks != null) && provider.key == selectedSmartDns.key -> "ai-direct"
+            !localRouting && generalSmartDns != null && provider.key == generalSmartDns.key &&
+                !(useSmartDns && !smartDnsViaVpn && provider.key == selectedSmartDns.key) -> "proxy"
+            generalSmartDnsAntiDpi && provider.key == generalSmartDns?.key ->
+                if (useSmartDns && !smartDnsViaVpn) "ai-direct" else "smartdns-antidpi"
+            else -> "direct"
+        }
+        val directBootstrapHosts = smartDnsInUse
+            .filter { smartDnsOutbound(it) != "proxy" }
+            .map { it.host }
+            .distinct()
+        val proxyBootstrapHosts = (
+            smartDnsInUse.filter { smartDnsOutbound(it) == "proxy" }.map { it.host } +
+                listOfNotNull(customDnsBootstrapHost)
+        ).distinct()
+        val directBootstrapAddress = if (region == com.danieldk.splatevpn.data.RoutingRegion.RUSSIA) {
+            "tcp://77.88.8.8:53"
+        } else {
+            "tcp://1.1.1.1:53"
+        }
         // Keep the direct exception limited to AI hosts, not entire vendor domains.
         val aiDirectDomainList = aiSmartDnsDomains
 
@@ -262,6 +317,22 @@ class XrayConfigGenerator @Inject constructor() {
             "geosite:openai"
         )
 
+        val scopedResolvers = buildMap {
+            fun scoped(tag: String, active: Boolean, domains: List<String>) {
+                if (!active) return
+                val selected = com.danieldk.splatevpn.data.DnsProviderCatalog.encrypted
+                    .firstOrNull { it.key == request.egressDns[tag] }
+                val url = selected?.address ?: if (generalSmartDns == null) remoteDnsUrl else "https://1.1.1.1/dns-query"
+                put(tag, url to domains)
+            }
+            with(com.danieldk.splatevpn.data.MultiEgressConfig) {
+                scoped(AI_OUTBOUND_TAG, aiEgressNode != null, aiDirectDomainList + aiProxyDomainList)
+                scoped(VIDEO_OUTBOUND_TAG, videoEgressNode != null, VIDEO_DOMAINS)
+                scoped(DISCORD_OUTBOUND_TAG, discordEgressNode != null, DISCORD_DOMAINS)
+                scoped(TELEGRAM_OUTBOUND_TAG, telegramEgressNode != null, TELEGRAM_DOMAINS)
+                scoped(STREAMING_OUTBOUND_TAG, streamingEgressNode != null, STREAMING_DOMAINS)
+            }
+        }
         // 2. DNS Configuration
         // RU domains -> Yandex directly; direct AI domains -> DNS-AI DoH directly;
         // VPN AI domains and other traffic → remote DNS through the VPN.
@@ -269,6 +340,36 @@ class XrayConfigGenerator @Inject constructor() {
             val servers = JsonArray().apply {
                 if (isFakeDns) {
                     add("fakedns")
+                }
+
+                // Dynamic IP-bootstrap for SmartDNS & custom DoH hostnames (replaces static dns.hosts IPs).
+                if (directBootstrapHosts.isNotEmpty()) {
+                    add(JsonObject().apply {
+                        addProperty("address", directBootstrapAddress)
+                        addProperty("tag", "dns-bootstrap-direct")
+                        addProperty("skipFallback", true)
+                        addProperty("finalQuery", true)
+                        add("domains", JsonArray().apply { directBootstrapHosts.forEach { add("full:$it") } })
+                    })
+                }
+                if (proxyBootstrapHosts.isNotEmpty()) {
+                    add(JsonObject().apply {
+                        addProperty("address", "https://1.1.1.1/dns-query")
+                        addProperty("tag", "dns-query")
+                        addProperty("skipFallback", true)
+                        addProperty("finalQuery", true)
+                        add("domains", JsonArray().apply { proxyBootstrapHosts.forEach { add("full:$it") } })
+                    })
+                }
+
+                scopedResolvers.forEach { (tag, resolver) ->
+                    add(JsonObject().apply {
+                        addProperty("address", resolver.first)
+                        addProperty("tag", "dns-$tag")
+                        addProperty("skipFallback", true)
+                        addProperty("finalQuery", true)
+                        add("domains", JsonArray().apply { resolver.second.forEach { add(it) } })
+                    })
                 }
 
                 // Regional DNS is scoped to local exceptions. Other regions keep DNS in the tunnel.
@@ -282,7 +383,7 @@ class XrayConfigGenerator @Inject constructor() {
 
                 // A user proxy override must not inherit a Smart DNS relay address.
                 val proxyDnsDomains = customRoutes.filter { it.second == "proxy" }.map { it.first } +
-                    if (bypassAi && !useSmartDns) aiProxyDomainList + aiDirectDomainList else emptyList()
+                    if (bypassAi && !useSmartDns && aiEgressNode == null) aiProxyDomainList + aiDirectDomainList else emptyList()
                 if (proxyDnsDomains.isNotEmpty()) {
                     add(JsonObject().apply {
                         addProperty("address", if (generalSmartDns != null) "https://1.1.1.1/dns-query" else remoteDnsUrl)
@@ -317,18 +418,15 @@ class XrayConfigGenerator @Inject constructor() {
             add("servers", servers)
 
             val hosts = JsonObject().apply {
-                if (adBlocker) AdBlockingPolicy.addDnsHosts(this, adBlockMatcher, adBlockAllowlist)
-                // Bootstrap DoH server IPs to avoid chicken-and-egg DNS resolution
+                if (adBlocker) AdBlockingPolicy.addDnsHosts(this, adBlockMatcher, adBlockAllowlist, request.adTrackerCategories)
+                // Bootstrap permanent anycast DoH server IPs to avoid chicken-and-egg DNS resolution
                 addProperty("cloudflare-dns.com", "1.1.1.1")
                 addProperty("dns.google", "8.8.8.8")
                 addProperty("dns.quad9.net", "9.9.9.9")
                 addProperty("dns.adguard.com", "94.140.14.14")
-                smartDnsInUse.forEach { provider ->
-                    add(provider.host, JsonArray().apply { provider.bootstrapIpv4.forEach { add(it) } })
-                }
             }
             add("hosts", hosts)
-            addProperty("queryStrategy", "UseIPv4")
+            addProperty("queryStrategy", if (blockIpv6) "UseIPv4" else "UseIP")
             // Keep scoped RU/bootstrap, explicit routes and AI DNS isolated even
             // when their resolver fails. Unmatched names use the selected provider.
             addProperty("disableFallbackIfMatch", true)
@@ -337,11 +435,16 @@ class XrayConfigGenerator @Inject constructor() {
 
         if (isFakeDns) {
             val fakedns = JsonArray().apply {
-                val pool = JsonObject().apply {
+                add(JsonObject().apply {
                     addProperty("ipPool", "198.18.0.0/15")
                     addProperty("poolSize", 65535)
+                })
+                if (!blockIpv6) {
+                    add(JsonObject().apply {
+                        addProperty("ipPool", "fc00::/18")
+                        addProperty("poolSize", 65535)
+                    })
                 }
-                add(pool)
             }
             config.add("fakedns", fakedns)
         }
@@ -356,6 +459,24 @@ class XrayConfigGenerator @Inject constructor() {
             val settings = localProxyAccess?.socksSettings(true) ?: JsonObject().apply {
                 addProperty("auth", "noauth")
                 addProperty("udp", true)
+            }
+            if (localProxyAccess != null) {
+                val accounts = settings.getAsJsonArray("accounts")
+                if (dnsCheckCredentials != null) {
+                    accounts.add(JsonObject().apply {
+                        addProperty("user", dnsCheckCredentials.username)
+                        addProperty("pass", dnsCheckCredentials.password)
+                    })
+                }
+                if (sharedAppIdentityInbound) {
+                    settings.addProperty("ip", "127.0.0.1")
+                    (appIdentityAccess.usernames + appIdentityAccess.fallback.username).forEach { name ->
+                        accounts.add(JsonObject().apply {
+                            addProperty("user", name)
+                            addProperty("pass", appIdentityAccess.fallback.password)
+                        })
+                    }
+                }
             }
             add("settings", settings)
 
@@ -436,12 +557,23 @@ class XrayConfigGenerator @Inject constructor() {
             }
             inbounds.add(httpLanInbound)
         }
-        if (appIdentityAccess != null) inbounds.add(socksInbound.deepCopy().apply {
+        if (appIdentityAccess != null && !sharedAppIdentityInbound) inbounds.add(socksInbound.deepCopy().apply {
             addProperty("tag", AppIdentityAccess.INBOUND_TAG)
             addProperty("port", appIdentityAccess.port)
             addProperty("listen", "127.0.0.1")
             add("settings", appIdentityAccess.settings())
         })
+        if (statsApiPort != null) {
+            inbounds.add(JsonObject().apply {
+                addProperty("tag", "api-in")
+                addProperty("listen", "127.0.0.1")
+                addProperty("port", statsApiPort)
+                addProperty("protocol", "dokodemo-door")
+                add("settings", JsonObject().apply {
+                    addProperty("address", "127.0.0.1")
+                })
+            })
+        }
         config.add("inbounds", inbounds)
 
         // 4. Outbounds
@@ -455,37 +587,90 @@ class XrayConfigGenerator @Inject constructor() {
             node?.port == 443                -> "tls"
             else                             -> "none"
         }
-        val hasTls = security == "tls" || security == "reality"
-        val effectiveTlsFragment = enableTlsFragment && hasTls
+        val activeChainFront = resolveActiveChainFront(node, requestedChainFront)
+        val forceIpv4ChainDial = activeChainFront is ChainFrontOutbound.LocalSocks && activeChainFront.forceIpv4Targets
+        val hasTls = nodeHasTlsSecurity(node)
+        val effectiveTlsFragment = activeChainFront == null && enableTlsFragment && hasTls
 
-        val proxyOutbound = buildProxyOutbound(
-            node = node,
-            xhttpModeOverride = xhttpModeOverride,
-            enableTlsFragment = effectiveTlsFragment,
-            enableMux = enableMux,
-            muxConcurrency = muxConcurrency,
-            resolveTargets = dnsProvider == "custom" || generalSmartDns != null
+        val warpOutNode = request.warpOutNode?.takeIf { node != null && it.id != node.id }
+        if (warpOutNode != null) {
+            val warpProxyOutbound = buildProxyOutbound(
+                node = warpOutNode,
+                xhttpModeOverride = xhttpModeOverride,
+                enableTlsFragment = false,
+                enableMux = false,
+                muxConcurrency = muxConcurrency,
+                resolveTargets = dnsProvider == "custom" || generalSmartDns != null,
+                tag = "proxy",
+                dialerProxyOverride = "warp-entry"
+            )
+            val entryOutbound = buildProxyOutbound(
+                node = node,
+                xhttpModeOverride = xhttpModeOverride,
+                enableTlsFragment = effectiveTlsFragment,
+                enableMux = enableMux,
+                muxConcurrency = muxConcurrency,
+                resolveTargets = dnsProvider == "custom" || generalSmartDns != null,
+                tag = "warp-entry",
+                dialerProxyOverride = if (activeChainFront != null) ChainProxyConfig.CHAIN_OUTBOUND_TAG else null,
+                forceIpv4Dialer = forceIpv4ChainDial
+            )
+            outbounds.add(warpProxyOutbound)
+            outbounds.add(entryOutbound)
+        } else {
+            val proxyOutbound = buildProxyOutbound(
+                node = node,
+                xhttpModeOverride = xhttpModeOverride,
+                enableTlsFragment = effectiveTlsFragment,
+                enableMux = enableMux,
+                muxConcurrency = muxConcurrency,
+                resolveTargets = dnsProvider == "custom" || generalSmartDns != null,
+                dialerProxyOverride = if (activeChainFront != null) ChainProxyConfig.CHAIN_OUTBOUND_TAG else null,
+                forceIpv4Dialer = forceIpv4ChainDial
+            )
+            outbounds.add(proxyOutbound)
+        }
+
+        val serviceEgress = listOf(
+            aiEgressNode to com.danieldk.splatevpn.data.MultiEgressConfig.AI_OUTBOUND_TAG,
+            videoEgressNode to com.danieldk.splatevpn.data.MultiEgressConfig.VIDEO_OUTBOUND_TAG,
+            discordEgressNode to com.danieldk.splatevpn.data.MultiEgressConfig.DISCORD_OUTBOUND_TAG,
+            telegramEgressNode to com.danieldk.splatevpn.data.MultiEgressConfig.TELEGRAM_OUTBOUND_TAG,
+            streamingEgressNode to com.danieldk.splatevpn.data.MultiEgressConfig.STREAMING_OUTBOUND_TAG
         )
-        outbounds.add(proxyOutbound)
+        serviceEgress.forEach { (egressNode, egressTag) ->
+            if (egressNode != null && egressNode.id != node?.id && egressNode.fullConfigJson.isNullOrBlank()) {
+                outbounds.add(
+                    buildProxyOutbound(
+                        node = egressNode,
+                        xhttpModeOverride = xhttpModeOverride,
+                        enableTlsFragment = effectiveTlsFragment,
+                        enableMux = enableMux,
+                        muxConcurrency = muxConcurrency,
+                        resolveTargets = dnsProvider == "custom" || generalSmartDns != null,
+                        tag = egressTag,
+                        dialerProxyOverride = if (activeChainFront != null) ChainProxyConfig.CHAIN_OUTBOUND_TAG else null,
+                        forceIpv4Dialer = forceIpv4ChainDial
+                    )
+                )
+            }
+        }
+
+        var chainFrontAdded = false
+        if (activeChainFront is ChainFrontOutbound.LocalSocks) {
+            outbounds.add(buildChainFrontSocksOutbound(activeChainFront))
+            chainFrontAdded = true
+        }
 
         if (effectiveTlsFragment) {
-            val fragmentOutbound = JsonObject().apply {
-                addProperty("tag", "fragment")
-                addProperty("protocol", "freedom")
-                val fragmentSettings = JsonObject().apply {
-                    addProperty("domainStrategy", "AsIs")
-                    val fragmentObj = JsonObject().apply {
-                        val twoParts = tlsFragmentPackets == com.danieldk.splatevpn.data.TLS_HELLO_TWO_PARTS
-                        addProperty("packets", if (twoParts) "tlshello" else tlsFragmentPackets.ifBlank { "tlshello" })
-                        if (twoParts) addProperty("maxSplit", "2")
-                        addProperty("length", tlsFragmentLength.ifBlank { "100-200" })
-                        addProperty("interval", tlsFragmentInterval.ifBlank { "10-20" })
-                    }
-                    add("fragment", fragmentObj)
-                }
-                add("settings", fragmentSettings)
-            }
-            outbounds.add(fragmentOutbound)
+            outbounds.add(
+                buildFragmentOutbound(
+                    tag = "fragment",
+                    tlsFragmentPackets = tlsFragmentPackets,
+                    tlsFragmentLength = tlsFragmentLength,
+                    tlsFragmentInterval = tlsFragmentInterval
+                )
+            )
         }
 
         val directOutbound = JsonObject().apply {
@@ -502,23 +687,44 @@ class XrayConfigGenerator @Inject constructor() {
         outbounds.add(directOutbound)
 
         if (useSmartDns) {
+            if (aiLocalSocks != null && !chainFrontAdded) {
+                outbounds.add(buildChainFrontSocksOutbound(aiLocalSocks))
+                chainFrontAdded = true
+            }
             outbounds.add(JsonObject().apply {
                 addProperty("tag", "ai-direct")
                 addProperty("protocol", "freedom")
-                add("settings", JsonObject().apply {
-                    if (aiTlsFragment && !smartDnsViaVpn) add("fragment", JsonObject().apply {
-                        addProperty("packets", "tlshello")
-                        addProperty("length", "10-20")
-                        addProperty("interval", "1-2")
-                    })
-                })
+                add("settings", JsonObject())
                 add("streamSettings", JsonObject().apply {
+                    if (aiTlsFragment && !smartDnsViaVpn && aiLocalSocks == null) {
+                        add("finalmask", buildTcpFragmentFinalMask("tlshello", "10-20", "1-2"))
+                    }
                     // Preserve the relay selection: never fall back to OS DNS after a SmartDNS failure.
                     add("sockopt", JsonObject().apply {
                         addProperty("domainStrategy", "ForceIPv4")
                         // Resolve the SmartDNS relay here, before the VPN outbound can
                         // resolve the original AI hostname using ordinary remote DNS.
-                        if (smartDnsViaVpn) addProperty("dialerProxy", "proxy")
+                        when {
+                            smartDnsViaVpn -> addProperty("dialerProxy", "proxy")
+                            aiLocalSocks != null -> addProperty("dialerProxy", ChainProxyConfig.CHAIN_OUTBOUND_TAG)
+                        }
+                    })
+                })
+            })
+        }
+
+        if (directAntiDpiFront != null && generalSmartDnsAntiDpi && (!useSmartDns || smartDnsViaVpn)) {
+            if (!chainFrontAdded) {
+                outbounds.add(buildChainFrontSocksOutbound(directAntiDpiFront))
+                chainFrontAdded = true
+            }
+            outbounds.add(JsonObject().apply {
+                addProperty("tag", "smartdns-antidpi")
+                addProperty("protocol", "freedom")
+                add("streamSettings", JsonObject().apply {
+                    add("sockopt", JsonObject().apply {
+                        addProperty("domainStrategy", "ForceIPv4")
+                        addProperty("dialerProxy", ChainProxyConfig.CHAIN_OUTBOUND_TAG)
                     })
                 })
             })
@@ -527,6 +733,7 @@ class XrayConfigGenerator @Inject constructor() {
         val dnsOutbound = JsonObject().apply {
             addProperty("tag", "dns-out")
             addProperty("protocol", "dns")
+            add("settings", buildDnsOutboundSettings())
         }
         outbounds.add(dnsOutbound)
 
@@ -535,12 +742,101 @@ class XrayConfigGenerator @Inject constructor() {
             addProperty("protocol", "blackhole")
         }
         outbounds.add(blockOutbound)
+
+        // Hot-standby outbounds for zero-restart failover via Xray burstObservatory + leastPing balancer.
+        val activeHotStandby = if (node != null && activeChainFront == null && request.warpOutNode == null &&
+            vpnOverTor == null && node.fullConfigJson.isNullOrBlank()
+        ) {
+            hotStandbyNodes
+                .filter {
+                    it.id != node.id &&
+                        com.danieldk.splatevpn.data.MultiEgressConfig.isXrayCompatible(it) &&
+                        it.fullConfigJson.isNullOrBlank()
+                }
+                .distinctBy { it.id }
+                .take(2)
+        } else {
+            emptyList()
+        }
+        activeHotStandby.forEachIndexed { idx, standbyNode ->
+            outbounds.add(buildProxyOutbound(
+                node = standbyNode,
+                xhttpModeOverride = xhttpModeOverride,
+                enableTlsFragment = effectiveTlsFragment,
+                enableMux = enableMux,
+                muxConcurrency = muxConcurrency,
+                tag = "proxy-standby-${idx + 1}"
+            ))
+        }
         config.add("outbounds", outbounds)
 
+        if (activeHotStandby.isNotEmpty()) {
+            config.add("burstObservatory", JsonObject().apply {
+                add("subjectSelector", JsonArray().apply {
+                    add("proxy")
+                    // Xray matches prefixes. "proxy" already includes proxy-standby-*.
+                })
+                add("pingConfig", JsonObject().apply {
+                    addProperty("destination", TunnelProbe.PRIMARY_URL)
+                    addProperty("interval", "15s")
+                    addProperty("sampling", 3)
+                    addProperty("timeout", "4s")
+                })
+            })
+        }
+
+        // Native Xray per-outbound traffic stats + optional local StatsService API.
+        if (statsApiPort != null) {
+            config.add("stats", JsonObject())
+            config.add("api", JsonObject().apply {
+                addProperty("tag", "splate-api")
+                add("services", JsonArray().apply { add("StatsService") })
+            })
+        }
+
         // 5. Routing
+        val useHotStandbyBalancer = activeHotStandby.isNotEmpty()
+        fun JsonObject.setPrimaryProxyTarget() {
+            if (useHotStandbyBalancer) {
+                addProperty("balancerTag", HOT_STANDBY_BALANCER_TAG)
+            } else {
+                addProperty("outboundTag", "proxy")
+            }
+        }
         val routing = JsonObject().apply {
             addProperty("domainStrategy", if (com.danieldk.splatevpn.data.AdvancedRoutingRules.requiresIpResolution(advancedRules)) "IPOnDemand" else "IPIfNonMatch")
+            if (useHotStandbyBalancer) {
+                add("balancers", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("tag", HOT_STANDBY_BALANCER_TAG)
+                        add("selector", JsonArray().apply {
+                            add("proxy")
+                            // Xray matches prefixes. "proxy" already includes proxy-standby-*.
+                        })
+                        add("strategy", JsonObject().apply {
+                            addProperty("type", "leastPing")
+                        })
+                        addProperty("fallbackTag", "proxy")
+                    })
+                })
+            }
             val rules = JsonArray()
+
+            if (statsApiPort != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    add("inboundTag", JsonArray().apply { add("api-in") })
+                    addProperty("outboundTag", "splate-api")
+                })
+            }
+
+            scopedResolvers.keys.forEach { tag ->
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    add("inboundTag", JsonArray().apply { add("dns-$tag") })
+                    addProperty("outboundTag", "resolver-$tag")
+                })
+            }
 
             // Resolver comparisons must use the VPN even when user routes send DNS directly.
             if (dnsProbePort != null) rules.add(JsonObject().apply {
@@ -548,17 +844,23 @@ class XrayConfigGenerator @Inject constructor() {
                 add("inboundTag", JsonArray().apply { add("dns-check-in") })
                 addProperty("outboundTag", "dns-check-proxy")
             })
+            if (dnsCheckCredentials != null) rules.add(JsonObject().apply {
+                addProperty("type", "field")
+                add("inboundTag", JsonArray().apply { add("socks-in") })
+                add("user", JsonArray().apply { add(dnsCheckCredentials.username) })
+                addProperty("outboundTag", "dns-check-proxy")
+            })
 
-            // 5.1 Prevent proxy loop: server address must go direct
-            if (!node?.address.isNullOrBlank()) {
+            // 5.1 Prevent proxy loop: primary + hot-standby server addresses must go direct
+            (listOfNotNull(node) + activeHotStandby).map { it.address.trim() }.filter { it.isNotBlank() }.distinct().forEach { addr ->
                 val nodeAddrRule = JsonObject().apply {
                     addProperty("type", "field")
                     addProperty("outboundTag", "direct")
-                    if (isIpAddress(node!!.address)) {
-                        val ipArr = JsonArray().apply { add(node.address) }
+                    if (isIpAddress(addr)) {
+                        val ipArr = JsonArray().apply { add(addr) }
                         add("ip", ipArr)
                     } else {
-                        val domainArr = JsonArray().apply { add("domain:${node.address}") }
+                        val domainArr = JsonArray().apply { add("domain:$addr") }
                         add("domain", domainArr)
                     }
                 }
@@ -567,7 +869,7 @@ class XrayConfigGenerator @Inject constructor() {
 
             targetServerIds.forEach { targetId ->
                 if (node?.id != targetId) {
-                    val targetNode = allAvailableServers.firstOrNull { it.id == targetId }
+                    val targetNode = allAvailableServers.firstOrNull { it.id == targetId && com.danieldk.splatevpn.data.MultiEgressConfig.isXrayCompatible(it) }
                     if (targetNode != null && !targetNode.address.isNullOrBlank()) {
                         val targetAddrRule = JsonObject().apply {
                             addProperty("type", "field")
@@ -587,39 +889,54 @@ class XrayConfigGenerator @Inject constructor() {
 
             // 5.1b XDrive cloud-storage API endpoints must bypass the VPN (they form the tunnel itself).
             if (node?.network?.lowercase() == "xdrive") {
-                val xdriveApiRule = com.google.gson.JsonParser.parseString(
-                    node.fullConfigJson.orEmpty()
-                ).takeIf { it.isJsonObject }
-                    ?.asJsonObject?.getAsJsonArray("outbounds")
-                    ?.firstOrNull { it.asJsonObject["tag"]?.asString == "proxy" }
-                    ?.asJsonObject?.getAsJsonObject("streamSettings")
-                    ?.getAsJsonObject("xdriveSettings")
-                    ?.getAsJsonObject("template")
-                    ?.entrySet()
-                    ?.flatMap { (_, v) -> if (!v.isJsonObject) emptyList() else listOfNotNull(v.asJsonObject["url"]?.asString) }
-                    ?.mapNotNull { url -> runCatching { java.net.URI(url.substringBefore("{")).host?.takeIf { it.isNotBlank() && !isIpAddress(it) } }.getOrNull() }
-                    ?.distinct()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { hosts ->
-                        JsonObject().apply {
-                            addProperty("type", "field")
-                            addProperty("outboundTag", "direct")
-                            add("domain", JsonArray().apply { hosts.forEach { add("domain:$it") } })
+                val xdriveApiRule = runCatching {
+                    val root = com.google.gson.JsonParser.parseString(node.fullConfigJson.orEmpty())
+                        .takeIf { it.isJsonObject }?.asJsonObject ?: return@runCatching null
+                    val outboundsArr = root["outbounds"]?.takeIf { it.isJsonArray }?.asJsonArray
+                        ?: return@runCatching null
+                    val xdriveOutbound = outboundsArr
+                        .mapNotNull { it.takeIf { el -> el.isJsonObject }?.asJsonObject }
+                        .firstOrNull { ob ->
+                            ob["streamSettings"]?.takeIf { it.isJsonObject }?.asJsonObject
+                                ?.get("network")?.takeIf { it.isJsonPrimitive }?.asString
+                                ?.equals("xdrive", ignoreCase = true) == true
+                        } ?: return@runCatching null
+                    val template = xdriveOutbound["streamSettings"]?.takeIf { it.isJsonObject }?.asJsonObject
+                        ?.get("xdriveSettings")?.takeIf { it.isJsonObject }?.asJsonObject
+                        ?.get("template")?.takeIf { it.isJsonObject }?.asJsonObject
+                        ?: return@runCatching null
+                    val hosts = template.entrySet()
+                        .mapNotNull { (_, v) ->
+                            v.takeIf { it.isJsonObject }?.asJsonObject
+                                ?.get("url")?.takeIf { it.isJsonPrimitive }?.asString
                         }
+                        .mapNotNull { url ->
+                            runCatching {
+                                java.net.URI(url.substringBefore("{")).host
+                                    ?.takeIf { it.isNotBlank() && !isIpAddress(it) }
+                            }.getOrNull()
+                        }
+                        .distinct()
+                    if (hosts.isEmpty()) null else JsonObject().apply {
+                        addProperty("type", "field")
+                        addProperty("outboundTag", "direct")
+                        add("domain", JsonArray().apply { hosts.forEach { add("domain:$it") } })
                     }
+                }.getOrNull()
                 if (xdriveApiRule != null) rules.add(xdriveApiRule)
             }
 
             // Filter before DNS/IP/direct exceptions; never allow ads through a RU bypass.
-            if (adBlocker) AdBlockingPolicy.rule("block", adBlockMatcher, adBlockAllowlist)
+            if (adBlocker) AdBlockingPolicy.rule("block", adBlockMatcher, adBlockAllowlist, request.adTrackerCategories)
                 .takeIf { it.getAsJsonArray("domain").size() > 0 }?.let { rules.add(it) }
 
-            // 5.2 Intercept DNS queries from TUN → internal Xray DNS resolver
+            // 5.2 Intercept DNS queries from TUN and LAN SOCKS → internal Xray DNS resolver
             val dnsInterceptionRule = JsonObject().apply {
                 addProperty("type", "field")
                 val inboundArr = JsonArray().apply {
                     add("socks-in")
-                    if (appIdentityAccess != null) add(AppIdentityAccess.INBOUND_TAG)
+                    if (shareLan) add("socks-lan")
+                    if (appIdentityAccess != null && !sharedAppIdentityInbound) add(AppIdentityAccess.INBOUND_TAG)
                 }
                 add("inboundTag", inboundArr)
                 addProperty("port", "53")
@@ -636,36 +953,47 @@ class XrayConfigGenerator @Inject constructor() {
                 addProperty("outboundTag", "block")
             })
 
-            // 5.3 Bootstrap DNS servers (Yandex, Google, Cloudflare port 53) → direct (for server resolving before tunnel)
-            val directBootstrapDnsRule = JsonObject().apply {
-                addProperty("type", "field")
-                addProperty("outboundTag", "direct")
-                val ipArr = JsonArray().apply {
-                    if (routingRegion == "ru") {
+            // 5.25 Dynamic DNS bootstrap routing (direct SmartDNS bootstrap vs tunneled bootstrap)
+            if (directBootstrapHosts.isNotEmpty()) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    add("inboundTag", JsonArray().apply { add("dns-bootstrap-direct") })
+                    addProperty("outboundTag", "direct")
+                })
+            }
+            if (proxyBootstrapHosts.isNotEmpty()) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    add("inboundTag", JsonArray().apply { add("dns-query") })
+                    setPrimaryProxyTarget()
+                })
+            }
+
+            // 5.3 Regional direct DNS (Yandex port 53) only when regional RU split routing is active.
+            // Server hostname bootstrapping uses Xray's localhost resolver (addProxyBootstrapDns),
+            // so public DNS resolvers (1.1.1.1 / 8.8.8.8) stay inside the tunnel and never leak.
+            if (localRouting && region == com.danieldk.splatevpn.data.RoutingRegion.RUSSIA) {
+                val directRegionalDnsRule = JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", "direct")
+                    val ipArr = JsonArray().apply {
                         add("77.88.8.8")
                         add("77.88.8.1")
                     }
-                    add("172.65.9.208")
-                    add("8.8.8.8")
-                    add("1.1.1.1")
+                    add("ip", ipArr)
+                    addProperty("port", "53")
                 }
-                add("ip", ipArr)
-                addProperty("port", "53")
+                rules.add(directRegionalDnsRule)
             }
-            rules.add(directBootstrapDnsRule)
 
             // Route DoH by hostname alone: Xray combines domain and IP fields with AND.
             if (smartDnsInUse.isNotEmpty()) {
                 smartDnsInUse.groupBy { provider ->
-                    when {
-                        smartDnsViaVpn && provider.key == selectedSmartDns.key -> "proxy"
-                        useSmartDns && aiTlsFragment && provider.key == selectedSmartDns.key -> "ai-direct"
-                        else -> "direct"
-                    }
+                    smartDnsOutbound(provider)
                 }.forEach { (outbound, providers) ->
                     val aiDnsRule = JsonObject().apply {
                         addProperty("type", "field")
-                        addProperty("outboundTag", outbound)
+                        if (outbound == "proxy") setPrimaryProxyTarget() else addProperty("outboundTag", outbound)
                         addProperty("port", "443")
                         addProperty("network", "tcp")
                         val domainArr = JsonArray().apply {
@@ -677,10 +1005,10 @@ class XrayConfigGenerator @Inject constructor() {
                 }
             }
 
-            // 5.5 Remote DoH DNS servers → proxy (encrypted DNS via VPN tunnel)
+            // 5.5 Remote DoH DNS servers → proxy / proxy-pool (encrypted DNS via VPN tunnel)
             val remoteDnsRule = JsonObject().apply {
                 addProperty("type", "field")
-                addProperty("outboundTag", "proxy")
+                setPrimaryProxyTarget()
                 val ipArr = JsonArray().apply {
                     add("8.8.8.8")
                     add("8.8.4.4")
@@ -726,6 +1054,8 @@ class XrayConfigGenerator @Inject constructor() {
                     add("domain:speed.cloudflare.com")
                     add("domain:cachefly.net")
                     add("domain:cachefly.cachefly.net")
+                    add("domain:proof.ovh.net")
+                    add("domain:ash-speed.hetzner.com")
                 }
                 add("domain", domainArr)
             }
@@ -767,7 +1097,7 @@ class XrayConfigGenerator @Inject constructor() {
             customRoutes.forEach { (domain, outbound) ->
                 if (outbound in setOf("direct", "proxy", "block")) rules.add(JsonObject().apply {
                     addProperty("type", "field")
-                    addProperty("outboundTag", outbound)
+                    if (outbound == "proxy") setPrimaryProxyTarget() else addProperty("outboundTag", outbound)
                     add("domain", JsonArray().apply { add(domain) })
                 })
             }
@@ -776,9 +1106,64 @@ class XrayConfigGenerator @Inject constructor() {
             compiledAdvancedRules.forEach { rules.add(it.deepCopy()) }
             subscriptionRules.forEach { rules.add(it.deepCopy()) }
 
-            // 5.12 AI services bypass:
+            // 5.12 Smart Multi-Egress: dedicated Xray outbounds for AI and YouTube/Video
+            if (aiEgressNode != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.AI_OUTBOUND_TAG)
+                    add("domain", JsonArray().apply {
+                        aiDirectDomainList.forEach { add(it) }
+                        aiProxyDomainList.forEach { add(it) }
+                    })
+                })
+            }
+            if (videoEgressNode != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.VIDEO_OUTBOUND_TAG)
+                    add("domain", JsonArray().apply {
+                        com.danieldk.splatevpn.data.MultiEgressConfig.VIDEO_DOMAINS.forEach { add(it) }
+                    })
+                })
+            }
+            if (discordEgressNode != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.DISCORD_OUTBOUND_TAG)
+                    add("domain", JsonArray().apply {
+                        com.danieldk.splatevpn.data.MultiEgressConfig.DISCORD_DOMAINS.forEach { add(it) }
+                    })
+                })
+            }
+            if (telegramEgressNode != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.TELEGRAM_OUTBOUND_TAG)
+                    add("domain", JsonArray().apply {
+                        com.danieldk.splatevpn.data.MultiEgressConfig.TELEGRAM_DOMAINS.forEach { add(it) }
+                    })
+                })
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.TELEGRAM_OUTBOUND_TAG)
+                    add("ip", JsonArray().apply {
+                        com.danieldk.splatevpn.data.MultiEgressConfig.TELEGRAM_CIDRS.forEach { add(it) }
+                    })
+                })
+            }
+            if (streamingEgressNode != null) {
+                rules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("outboundTag", com.danieldk.splatevpn.data.MultiEgressConfig.STREAMING_OUTBOUND_TAG)
+                    add("domain", JsonArray().apply {
+                        com.danieldk.splatevpn.data.MultiEgressConfig.STREAMING_DOMAINS.forEach { add(it) }
+                    })
+                })
+            }
+
+            // 5.13 AI services bypass:
             // Smart DNS uses a separate direct outbound, independent of server TLS.
-            if (useSmartDns) {
+            if (useSmartDns && aiEgressNode == null) {
                 rules.add(JsonObject().apply {
                     addProperty("type", "field")
                     addProperty("network", "udp")
@@ -798,10 +1183,10 @@ class XrayConfigGenerator @Inject constructor() {
             }
 
             // Explicit VPN mode also covers Google AI before broad Google/RU rules.
-            if (bypassAi) {
+            if (bypassAi && aiEgressNode == null) {
                 val proxyAiRule = JsonObject().apply {
                     addProperty("type", "field")
-                    addProperty("outboundTag", "proxy")
+                    setPrimaryProxyTarget()
                     val domainArr = JsonArray().apply {
                         aiProxyDomainList.forEach { add(it) }
                         if (!useSmartDns) aiDirectDomainList.forEach { add(it) }
@@ -813,6 +1198,23 @@ class XrayConfigGenerator @Inject constructor() {
 
 
             if (localRouting) {
+                // Telegram MUST precede geoip:ru so Telegram IPs from geoip:telegram never match direct regional rules.
+                val proxyTelegramIps = JsonObject().apply {
+                    addProperty("type", "field")
+                    setPrimaryProxyTarget()
+                    val ipArr = JsonArray().apply { add("geoip:telegram") }
+                    add("ip", ipArr)
+                }
+                rules.add(proxyTelegramIps)
+
+                val proxyTelegramDomains = JsonObject().apply {
+                    addProperty("type", "field")
+                    setPrimaryProxyTarget()
+                    val domainArr = JsonArray().apply { add("geosite:telegram") }
+                    add("domain", domainArr)
+                }
+                rules.add(proxyTelegramDomains)
+
                 // RU domains → direct (no VPN overhead for local services)
                 val directRuDomains = JsonObject().apply {
                     addProperty("type", "field")
@@ -836,27 +1238,10 @@ class XrayConfigGenerator @Inject constructor() {
                 }
                 rules.add(directRuIps)
 
-                // Telegram → proxy (blocked in Russia, needs VPN)
-                val proxyTelegramIps = JsonObject().apply {
-                    addProperty("type", "field")
-                    addProperty("outboundTag", "proxy")
-                    val ipArr = JsonArray().apply { add("geoip:telegram") }
-                    add("ip", ipArr)
-                }
-                rules.add(proxyTelegramIps)
-
-                val proxyTelegramDomains = JsonObject().apply {
-                    addProperty("type", "field")
-                    addProperty("outboundTag", "proxy")
-                    val domainArr = JsonArray().apply { add("geosite:telegram") }
-                    add("domain", domainArr)
-                }
-                rules.add(proxyTelegramDomains)
-
-                // Popular blocked/foreign services → proxy
+                // Popular blocked/foreign services → proxy / proxy-pool
                 val proxyTargetDomains = JsonObject().apply {
                     addProperty("type", "field")
-                    addProperty("outboundTag", "proxy")
+                    setPrimaryProxyTarget()
                     val domainArr = JsonArray().apply {
                         add("geosite:youtube")
                         add("geosite:google")
@@ -887,11 +1272,11 @@ class XrayConfigGenerator @Inject constructor() {
                 rules.add(privateRule)
             }
 
-            // Default fallback → proxy
+            // Default fallback → hot-standby balancer pool when warm reserves are loaded, else primary proxy
             val defaultProxyRule = JsonObject().apply {
                 addProperty("type", "field")
                 addProperty("network", "tcp,udp")
-                addProperty("outboundTag", "proxy")
+                setPrimaryProxyTarget()
             }
             rules.add(defaultProxyRule)
 
@@ -912,15 +1297,17 @@ class XrayConfigGenerator @Inject constructor() {
                 add("0", level0)
             }
             add("levels", levels)
-            val system = JsonObject().apply {
-                addProperty("statsOutboundUplink", true)
-                addProperty("statsOutboundDownlink", true)
+            if (statsApiPort != null) {
+                val system = JsonObject().apply {
+                    addProperty("statsOutboundUplink", true)
+                    addProperty("statsOutboundDownlink", true)
+                }
+                add("system", system)
             }
-            add("system", system)
         }
         config.add("policy", policy)
 
-        ImportedOutboundPolicy.apply(config, node?.fullConfigJson, enableMux, enableTlsFragment, xhttpModeOverride)
+        ImportedOutboundPolicy.apply(config, node?.fullConfigJson, enableMux, effectiveTlsFragment, xhttpModeOverride)
         // Copy the effective imported transport/chain as well. Resolver probes and the
         // custom resolver's own hostname must not depend on that resolver to connect.
         val effectiveOutbounds = config.getAsJsonArray("outbounds")
@@ -929,32 +1316,32 @@ class XrayConfigGenerator @Inject constructor() {
             addProperty("tag", tag)
             addProperty("targetStrategy", "AsIs")
         })
-        if (dnsProbePort != null) addDnsProxy("dns-check-proxy")
+        if (dnsProbePort != null || dnsCheckCredentials != null) addDnsProxy("dns-check-proxy")
         if (customDnsBootstrapHost != null) addDnsProxy("dns-bootstrap")
 
+        serviceEgress.forEach { (server, tag) ->
+            if (server != null && server.id == node?.id) {
+                effectiveOutbounds.add(effectiveProxy.deepCopy().apply { addProperty("tag", tag) })
+            } else ImportedOutboundPolicy.applySecondary(config, server?.fullConfigJson, tag)
+            if (tag in scopedResolvers) {
+                val transport = effectiveOutbounds.first { it.asJsonObject["tag"]?.asString == tag }
+                effectiveOutbounds.add(transport.asJsonObject.deepCopy().apply { addProperty("tag", "resolver-$tag") })
+            }
+        }
         targetServerIds.forEach { targetId ->
-            val targetTag = "proxy-server-$targetId"
+            val targetTag = "dedicated-server-$targetId"
             if (node != null && node.id == targetId) {
                 effectiveOutbounds.add(effectiveProxy.deepCopy().apply {
                     addProperty("tag", targetTag)
                 })
             } else {
-                val targetNode = allAvailableServers.firstOrNull { it.id == targetId }
+                val targetNode = allAvailableServers.firstOrNull { it.id == targetId && com.danieldk.splatevpn.data.MultiEgressConfig.isXrayCompatible(it) }
                 if (targetNode != null) {
-                    val importedTarget = if (!targetNode.fullConfigJson.isNullOrBlank()) {
-                        runCatching {
-                            val parsed = com.google.gson.JsonParser.parseString(targetNode.fullConfigJson).asJsonObject.getAsJsonArray("outbounds")
-                            parsed?.firstOrNull {
-                                it.isJsonObject && it.asJsonObject["protocol"]?.asString in setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria")
-                            }?.asJsonObject?.deepCopy()?.apply {
-                                addProperty("tag", targetTag)
-                            }
-                        }.getOrNull()
-                    } else null
+                    val imported = if (!targetNode.fullConfigJson.isNullOrBlank()) {
+                        ImportedOutboundPolicy.applySecondary(config, targetNode.fullConfigJson, targetTag)
+                    } else false
 
-                    if (importedTarget != null) {
-                        effectiveOutbounds.add(importedTarget)
-                    } else {
+                    if (!imported) {
                         effectiveOutbounds.add(buildProxyOutbound(
                             node = targetNode,
                             xhttpModeOverride = "auto",
@@ -971,448 +1358,165 @@ class XrayConfigGenerator @Inject constructor() {
         }
         if (tlsMixedSni) applyMixedSni(config)
         addProxyBootstrapDns(config)
-        return gson.toJson(config)
+        if (vpnOverTor != null) applyVpnOverTor(config, vpnOverTor)
+        return com.danieldk.splatevpn.vpn.xray.GeneratedXrayConfig(
+            json = gson.toJson(config),
+            root = config,
+            socksPort = socksPort,
+            dnsProbePort = dnsProbePort
+        )
     }
 
-    private fun isIpAddress(address: String): Boolean {
-        val trimmed = address.trim().removeSurrounding("[", "]")
-        return trimmed.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$""")) || trimmed.contains(':')
-    }
+    private fun isIpAddress(address: String): Boolean =
+        com.danieldk.splatevpn.vpn.xray.XrayBootstrapHelper.isIpAddress(address)
 
-    private fun applyMixedSni(config: JsonObject) {
-        val dnsLabel = Regex("[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
-        config.getAsJsonArray("outbounds").forEach { outbound ->
-            val stream = outbound.asJsonObject.getAsJsonObject("streamSettings") ?: return@forEach
-            if (stream["security"]?.asString != "tls" || stream["network"]?.asString == "xdrive") return@forEach
-            val tls = stream.getAsJsonObject("tlsSettings") ?: return@forEach
-            val host = tls["serverName"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-                ?: return@forEach
-            val name = host.removeSuffix(".")
-            if (name.length !in 1..253 || isIpAddress(name) || !name.split('.').all(dnsLabel::matches)) return@forEach
-            var upper = true
-            val mixed = buildString(host.length) {
-                host.forEach { char ->
-                    if (char in 'a'..'z' || char in 'A'..'Z') {
-                        append(if (upper) char.uppercaseChar() else char.lowercaseChar())
-                        upper = !upper
-                    } else append(char)
+    internal fun applyMixedSni(config: JsonObject) =
+        com.danieldk.splatevpn.vpn.xray.XrayBootstrapHelper.applyMixedSni(config)
+
+    internal fun nodeHasTlsSecurity(node: ServerNode?): Boolean =
+        com.danieldk.splatevpn.vpn.xray.XrayOutboundBuilder.nodeHasTlsSecurity(node)
+
+    internal fun resolveActiveChainFront(node: ServerNode?, requested: ChainFrontOutbound?): ChainFrontOutbound? =
+        com.danieldk.splatevpn.vpn.xray.XrayOutboundBuilder.resolveActiveChainFront(node, requested)
+
+    /**
+     * Layers Tor on top of the active VPN outbound (`VPN -> Tor`):
+     * - Tor dials out through dedicated authenticated inbound [ChainProxyConfig.TOR_UPSTREAM_INBOUND_TAG] -> `"proxy"` (VPN server).
+     * - User traffic that would normally exit via `"proxy"` exits via [ChainProxyConfig.TOR_EXIT_OUTBOUND_TAG] (Tor relay).
+     * - FakeDNS is ensured so `.onion` and hostnames are preserved until Tor resolves them.
+     * - Non-DNS user UDP is blocked because Tor only carries TCP.
+     */
+    private fun applyVpnOverTor(config: JsonObject, vpnOverTor: VpnOverTorConfig) {
+        val inbounds = config.getAsJsonArray("inbounds")
+        // Ensure FakeDNS sniffing on user inbounds so .onion & domain names reach Tor intact.
+        inbounds.forEach { element ->
+            val inbound = element.asJsonObject
+            val sniffing = inbound.getAsJsonObject("sniffing") ?: JsonObject().also { inbound.add("sniffing", it) }
+            sniffing.addProperty("enabled", true)
+            sniffing.addProperty("routeOnly", false)
+            val overrides = sniffing.getAsJsonArray("destOverride") ?: JsonArray().also { sniffing.add("destOverride", it) }
+            if (overrides.none { it.isJsonPrimitive && it.asString == "fakedns" }) {
+                overrides.add("fakedns")
+            }
+        }
+        inbounds.add(JsonObject().apply {
+            addProperty("tag", ChainProxyConfig.TOR_UPSTREAM_INBOUND_TAG)
+            addProperty("listen", "127.0.0.1")
+            addProperty("port", vpnOverTor.upstreamPort)
+            addProperty("protocol", "socks")
+            add("settings", vpnOverTor.upstreamCredentials.socksSettings(false))
+        })
+
+        // Ensure FakeDNS pool & server entry (preserving any leading localhost bootstrap entry).
+        if (!config.has("fakedns")) {
+            config.add("fakedns", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("ipPool", "198.18.0.0/15")
+                    addProperty("poolSize", 65535)
+                })
+            })
+        }
+        val dns = config.getAsJsonObject("dns")
+        val dnsServers = dns?.getAsJsonArray("servers")
+        if (dnsServers != null && dnsServers.none { it.isJsonPrimitive && it.asString == "fakedns" }) {
+            val updated = JsonArray()
+            var inserted = false
+            dnsServers.forEach { server ->
+                val isBootstrap = server.isJsonObject && server.asJsonObject["address"]?.asString == "localhost"
+                if (isBootstrap) {
+                    updated.add(server)
+                } else {
+                    if (!inserted) {
+                        updated.add("fakedns")
+                        inserted = true
+                    }
+                    updated.add(server)
                 }
             }
-            tls.addProperty("serverName", mixed)
+            if (!inserted) updated.add("fakedns")
+            dns.add("servers", updated)
         }
+
+        // Add Tor exit outbound (authenticated local TorSocksAuthRelay).
+        val outbounds = config.getAsJsonArray("outbounds")
+        outbounds.add(JsonObject().apply {
+            addProperty("tag", ChainProxyConfig.TOR_EXIT_OUTBOUND_TAG)
+            addProperty("protocol", "socks")
+            addProperty("targetStrategy", "AsIs")
+            add("settings", JsonObject().apply {
+                add("servers", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("address", "127.0.0.1")
+                        addProperty("port", vpnOverTor.exitPort)
+                        add("users", JsonArray().apply {
+                            add(JsonObject().apply {
+                                addProperty("user", vpnOverTor.exitCredentials.username)
+                                addProperty("pass", vpnOverTor.exitCredentials.password)
+                            })
+                        })
+                    })
+                })
+            })
+        })
+
+        // Rewrite routing rules: Tor's own upstream inbound always goes to the VPN server (`proxy`);
+        // user proxy traffic goes to `tor-exit`, and non-DNS user UDP is blocked.
+        val routing = config.getAsJsonObject("routing")
+        val existingRules = routing.getAsJsonArray("rules")
+        val newRules = JsonArray()
+        newRules.add(JsonObject().apply {
+            addProperty("type", "field")
+            add("inboundTag", JsonArray().apply { add(ChainProxyConfig.TOR_UPSTREAM_INBOUND_TAG) })
+            addProperty("outboundTag", "proxy")
+        })
+        existingRules.forEachIndexed { index, element ->
+            val rule = element.asJsonObject.deepCopy()
+            val isDefaultCatchAll = index == existingRules.size() - 1 &&
+                rule["outboundTag"]?.asString == "proxy" &&
+                rule["network"]?.asString == "tcp,udp"
+            if (isDefaultCatchAll) {
+                newRules.add(JsonObject().apply {
+                    addProperty("type", "field")
+                    addProperty("network", "udp")
+                    addProperty("outboundTag", "block")
+                })
+                rule.addProperty("network", "tcp")
+                rule.addProperty("outboundTag", ChainProxyConfig.TOR_EXIT_OUTBOUND_TAG)
+                newRules.add(rule)
+            } else {
+                if (rule["outboundTag"]?.asString == "proxy") {
+                    rule.addProperty("outboundTag", ChainProxyConfig.TOR_EXIT_OUTBOUND_TAG)
+                }
+                newRules.add(rule)
+            }
+        }
+        routing.add("rules", newRules)
     }
 
-    private fun buildProxyOutbound(
+    internal fun buildChainFrontSocksOutbound(socks: ChainFrontOutbound.LocalSocks): JsonObject =
+        com.danieldk.splatevpn.vpn.xray.XrayOutboundBuilder.buildChainFrontSocksOutbound(socks)
+
+    internal fun buildProxyOutbound(
         node: ServerNode?,
         xhttpModeOverride: String,
         enableTlsFragment: Boolean = false,
         enableMux: Boolean = false,
         muxConcurrency: Int = 8,
         resolveTargets: Boolean = false,
-        tag: String = "proxy"
-    ): JsonObject {
-        if (node?.protocol.equals("amneziawg", true)) {
-            return JsonObject().apply {
-                addProperty("tag", tag); addProperty("protocol", "splate-amneziawg")
-                add("awg", gson.toJsonTree(requireNotNull(node?.amneziaWg) { "AWG profile is missing" }.validated()))
-            }
-        }
-        if (node?.protocol?.lowercase() in setOf("hysteria2", "hy2")) {
-            return com.danieldk.splatevpn.data.Hysteria2Profile.outbound(requireNotNull(node)).apply {
-                addProperty("tag", tag)
-            }
-        }
-        val proxy = JsonObject()
-        proxy.addProperty("tag", tag)
-        // Ordinary tunnels must work without a reachable DNS resolver on the
-        // physical network. Only explicit custom/Smart DNS needs local answers.
-        proxy.addProperty("targetStrategy", if (resolveTargets) "ForceIP" else "AsIs")
-
-        val protocol = node?.protocol?.lowercase() ?: "vless"
-        proxy.addProperty("protocol", protocol)
-
-        val rawNet = node?.network?.lowercase()?.trim() ?: "tcp"
-        val migratedFromH2 = rawNet == "h2" || rawNet == "http"
-        val network: String = when (rawNet) {
-            "splithttp", "xhttp", "h2", "http" -> "xhttp"
-            "websocket", "ws"                  -> "ws"
-            "httpupgrade"                      -> "httpupgrade"
-            "grpc", "gun"                      -> "grpc"
-            "kcp", "mkcp"                      -> "kcp"
-            // XDrive is a cloud-storage transport; the managed outbound is a placeholder
-            // replaced wholesale by ImportedOutboundPolicy from fullConfigJson.
-            "xdrive"                           -> "xdrive"
-            else                               -> "tcp"
-        }
-
-        val rawSec = node?.security?.lowercase()?.trim() ?: "none"
-        val security: String = when {
-            rawSec == "reality"              -> "reality"
-            rawSec == "tls"                  -> "tls"
-            rawSec == "none"                 -> "none"
-            !node?.publicKey.isNullOrEmpty() -> "reality"
-            node?.port == 443                -> "tls"
-            else                             -> "none"
-        }
-
-        val settings = JsonObject()
-        when (protocol) {
-            "vless" -> {
-                val vnext = JsonArray()
-                val serverItem = JsonObject().apply {
-                    // Keep the actual peer so Xray can reject unsafe public VLESS transports.
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 443)
-                    val users = JsonArray()
-                    val user = JsonObject().apply {
-                        addProperty("id", node?.uuid ?: "00000000-0000-0000-0000-000000000000")
-                        addProperty("encryption", if (node?.encryption.isNullOrEmpty()) "none" else node?.encryption)
-                        // XTLS Vision flow only valid for TCP+Reality/TLS when explicitly configured on the node
-                        if (!node?.flow.isNullOrEmpty()) {
-                            if (network == "tcp" && (security == "reality" || security == "tls")) {
-                                addProperty("flow", node?.flow)
-                            }
-                        }
-                    }
-                    users.add(user)
-                    add("users", users)
-                }
-                vnext.add(serverItem)
-                settings.add("vnext", vnext)
-                settings.addProperty("packetEncoding", "xudp")
-            }
-            "trojan" -> {
-                val servers = JsonArray()
-                val serverItem = JsonObject().apply {
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 443)
-                    addProperty("password", node?.uuid ?: "")
-                }
-                servers.add(serverItem)
-                settings.add("servers", servers)
-                settings.addProperty("packetEncoding", "xudp")
-            }
-            "vmess" -> {
-                val vnext = JsonArray()
-                val serverItem = JsonObject().apply {
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 443)
-                    val users = JsonArray()
-                    val user = JsonObject().apply {
-                        addProperty("id", node?.uuid ?: "")
-                        addProperty("alterId", 0)
-                        addProperty("security", if (!node?.encryption.isNullOrEmpty()) node?.encryption else "auto")
-                    }
-                    users.add(user)
-                    add("users", users)
-                }
-                vnext.add(serverItem)
-                settings.add("vnext", vnext)
-                settings.addProperty("packetEncoding", "xudp")
-            }
-            "shadowsocks" -> {
-                val servers = JsonArray()
-                val serverItem = JsonObject().apply {
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 8388)
-                    addProperty("method", if (!node?.encryption.isNullOrEmpty()) node?.encryption else "aes-256-gcm")
-                    addProperty("password", node?.uuid ?: "")
-                    addProperty("uot", true) // UDP over TCP for better compatibility
-                }
-                servers.add(serverItem)
-                settings.add("servers", servers)
-            }
-            "socks" -> {
-                val servers = JsonArray()
-                val serverItem = JsonObject().apply {
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 1080)
-                    if (!node?.encryption.isNullOrBlank() || !node?.uuid.isNullOrBlank()) {
-                        val users = JsonArray()
-                        val user = JsonObject().apply {
-                            addProperty("user", node?.encryption ?: "")
-                            addProperty("pass", node?.uuid ?: "")
-                        }
-                        users.add(user)
-                        add("users", users)
-                    }
-                }
-                servers.add(serverItem)
-                settings.add("servers", servers)
-                settings.addProperty("version", "5")
-            }
-            else -> {
-                val vnext = JsonArray()
-                val serverItem = JsonObject().apply {
-                    addProperty("address", node?.address ?: "127.0.0.1")
-                    addProperty("port", node?.port ?: 443)
-                    val users = JsonArray()
-                    val user = JsonObject().apply {
-                        addProperty("id", node?.uuid ?: "")
-                    }
-                    users.add(user)
-                    add("users", users)
-                }
-                vnext.add(serverItem)
-                settings.add("vnext", vnext)
-            }
-        }
-        proxy.add("settings", settings)
-
-        val streamSettings = JsonObject()
-        streamSettings.addProperty("network", network)
-        streamSettings.addProperty("security", security)
-
-        if (security == "reality") {
-            val reality = JsonObject().apply {
-                addProperty("show", false)
-                addProperty("fingerprint", if (node?.fingerprint.isNullOrEmpty()) "chrome" else node?.fingerprint)
-                val sniVal = if (!node?.sni.isNullOrEmpty()) node?.sni else (node?.address ?: "")
-                addProperty("serverName", sniVal)
-                addProperty("publicKey", node?.publicKey ?: "")
-                node?.rawLink?.let(com.danieldk.splatevpn.data.LinkParser::extractRealityVerificationKey)?.let {
-                    addProperty("mldsa65Verify", com.danieldk.splatevpn.data.RealityVerificationKey.normalize(it))
-                }
-                addProperty("shortId", node?.shortId ?: "")
-                addProperty("spiderX", node?.spiderX ?: "")
-                if (network == "xhttp" || network == "h2") {
-                    val alpnArr = JsonArray().apply {
-                        add("h2")
-                        add("http/1.1")
-                    }
-                    add("alpn", alpnArr)
-                }
-            }
-            streamSettings.add("realitySettings", reality)
-        } else if (security == "tls") {
-            val tls = JsonObject().apply {
-                val serverName = when {
-                    !node?.sni.isNullOrEmpty()  -> node?.sni
-                    !node?.host.isNullOrEmpty() -> node?.host
-                    else                         -> node?.address ?: ""
-                }
-                addProperty("serverName", serverName)
-                addProperty("fingerprint", if (node?.fingerprint.isNullOrEmpty()) "chrome" else node?.fingerprint)
-                val explicitAlpn = com.danieldk.splatevpn.data.LinkParser.extractAlpn(node?.rawLink.orEmpty())
-                if (explicitAlpn.isNotEmpty()) {
-                    add("alpn", JsonArray().apply { explicitAlpn.forEach { add(it) } })
-                } else if (network == "xhttp") {
-                    val alpnArr = JsonArray().apply {
-                        add("h2")
-                        add("http/1.1")
-                    }
-                    add("alpn", alpnArr)
-                }
-                // verifyPeerCertByName: when using camouflage SNI (e.g. dl.google.com),
-                // verify TLS certificate against the real server host, not SNI.
-                val realHost = if (!node?.host.isNullOrEmpty()) node.host else (node?.address ?: "")
-                if (!node?.sni.isNullOrEmpty() && realHost.isNotBlank() && node?.sni != realHost && !isIpAddress(realHost)) {
-                    addProperty("verifyPeerCertByName", realHost)
-                }
-            }
-            streamSettings.add("tlsSettings", tls)
-        }
-
-        // Socket-level optimizations for Xray 26.x
-        val canFragmentTransport = enableTlsFragment && (security == "tls" || security == "reality") && network != "kcp"
-        val sockopt = JsonObject().apply {
-            addProperty("domainStrategy", "AsIs")
-            addProperty("tcpNoDelay", true)
-            addProperty("tcpKeepAliveInterval", 15)
-            if (canFragmentTransport) {
-                addProperty("dialerProxy", "fragment")
-            }
-        }
-        streamSettings.add("sockopt", sockopt)
-
-        // XDrive outbound is fully replaced by ImportedOutboundPolicy; skip transport block.
-        if (network != "xdrive") when (network) {
-            "xhttp" -> {
-                val xhttp = JsonObject().apply {
-                    val rawPath = if (node?.path.isNullOrEmpty()) "/" else node?.path!!
-                    val normalizedPath = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
-                    addProperty("path", normalizedPath)
-                    if (!node?.host.isNullOrEmpty()) {
-                        addProperty("host", node.host)
-                    }
-                    val effectiveMode = when {
-                        xhttpModeOverride.isNotBlank() && xhttpModeOverride != "auto" -> xhttpModeOverride
-                        migratedFromH2 -> "stream-one"
-                        !node?.mode.isNullOrEmpty() -> node.mode!!
-                        else -> "auto"
-                    }
-                    addProperty("mode", effectiveMode)
-
-                    val extra = JsonObject().apply {
-                        if (!node?.padding.isNullOrEmpty()) {
-                            addProperty("xPaddingBytes", node?.padding)
-                        }
-                    }
-
-                    // Merge extra xhttp parameters from rawLink (3x-ui panel format)
-                    if (!node?.rawLink.isNullOrBlank()) {
-                        try {
-                            val parsedExtra = com.danieldk.splatevpn.data.LinkParser.extractExtraJson(node.rawLink)
-                            if (parsedExtra != null) {
-                                for ((key, value) in parsedExtra.entrySet()) {
-                                    if (!extra.has(key)) {
-                                        extra.add(key, value)
-                                    }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            // ignore parse errors silently
-                        }
-                    }
-
-                    // Rename deprecated sessionPlacement → sessionIDPlacement (Xray 26.6.22+ #6258)
-                    if (extra.has("sessionPlacement") && !extra.has("sessionIDPlacement")) {
-                        extra.add("sessionIDPlacement", extra.get("sessionPlacement"))
-                    }
-                    if (extra.has("sessionKey") && !extra.has("sessionIDKey")) {
-                        extra.add("sessionIDKey", extra.get("sessionKey"))
-                    }
-
-                    if (extra.size() > 0) {
-                        add("extra", extra)
-                        // Also set top-level keys for direct unmarshaling compatibility
-                        for ((key, value) in extra.entrySet()) {
-                            if (!has(key)) {
-                                add(key, value)
-                            }
-                        }
-                    }
-                }
-                streamSettings.add("xhttpSettings", xhttp)
-            }
-            "ws" -> {
-                val ws = JsonObject().apply {
-                    val rawPath = if (node?.path.isNullOrEmpty()) "/" else node?.path!!
-                    val normalizedPath = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
-                    addProperty("path", normalizedPath)
-                    val hostVal = when {
-                        !node?.host.isNullOrEmpty() -> node?.host
-                        !node?.sni.isNullOrEmpty()  -> node?.sni
-                        else                         -> node?.address
-                    }
-                    if (!hostVal.isNullOrEmpty()) {
-                        addProperty("host", hostVal)
-                    }
-                }
-                streamSettings.add("wsSettings", ws)
-            }
-            "httpupgrade" -> {
-                val httpUpgrade = JsonObject().apply {
-                    val rawPath = if (node?.path.isNullOrEmpty()) "/" else node?.path!!
-                    val normalizedPath = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
-                    addProperty("path", normalizedPath)
-                    val hostVal = when {
-                        !node?.host.isNullOrEmpty() -> node?.host
-                        !node?.sni.isNullOrEmpty()  -> node?.sni
-                        else                         -> node?.address
-                    }
-                    if (!hostVal.isNullOrEmpty()) {
-                        addProperty("host", hostVal)
-                    }
-                }
-                streamSettings.add("httpupgradeSettings", httpUpgrade)
-            }
-            "grpc" -> {
-                val grpc = JsonObject().apply {
-                    val serviceName = when {
-                        node?.path.isNullOrBlank() -> "gun"
-                        node?.path == "/" -> ""
-                        else -> node.path
-                    }
-                    addProperty("serviceName", serviceName)
-                    addProperty("multiMode", node?.mode.equals("multi", ignoreCase = true))
-                    if (!node?.host.isNullOrBlank()) {
-                        addProperty("authority", node.host)
-                    }
-                    addProperty("idle_timeout", 60)
-                    addProperty("health_check_timeout", 20)
-                }
-                streamSettings.add("grpcSettings", grpc)
-            }
-            "kcp" -> {
-                val (headerType, seed) = com.danieldk.splatevpn.data.LinkParser.extractKcpParams(node?.rawLink.orEmpty())
-                val kcp = JsonObject().apply {
-                    addProperty("mtu", 1350)
-                    addProperty("tti", 20)
-                    addProperty("uplinkCapacity", 5)
-                    addProperty("downlinkCapacity", 20)
-                    addProperty("congestion", false)
-                    addProperty("readBufferSize", 2)
-                    addProperty("writeBufferSize", 2)
-                    add("header", JsonObject().apply {
-                        addProperty("type", headerType.ifBlank { "none" })
-                    })
-                    if (seed.isNotEmpty()) {
-                        addProperty("seed", seed)
-                    }
-                }
-                streamSettings.add("kcpSettings", kcp)
-            }
-            "tcp" -> {
-                // HTTP camouflage must agree with the peer's configured TCP header type.
-                if (node != null && com.danieldk.splatevpn.data.LinkParser.usesTcpHttpHeader(node)) {
-                    val tcpSettings = JsonObject().apply {
-                        val header = JsonObject().apply {
-                            addProperty("type", "http")
-                            val request = JsonObject().apply {
-                                val version = "1.1"
-                                addProperty("version", version)
-                                addProperty("method", "GET")
-                                val pathArr = JsonArray().apply {
-                                    add(if (node?.path.isNullOrEmpty()) "/" else node?.path)
-                                }
-                                add("path", pathArr)
-                                val headers = JsonObject().apply {
-                                    if (!node?.host.isNullOrEmpty()) {
-                                        val hostArr = JsonArray().apply { add(node.host) }
-                                        add("Host", hostArr)
-                                    }
-                                    val ua = JsonArray().apply {
-                                        add("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                                    }
-                                    add("User-Agent", ua)
-                                }
-                                add("headers", headers)
-                            }
-                            add("request", request)
-                        }
-                        add("header", header)
-                    }
-                    streamSettings.add("tcpSettings", tcpSettings)
-                }
-            }
-        }
-
-        if (canFragmentTransport) {
-            val sockoptObj = streamSettings.getAsJsonObject("sockopt") ?: JsonObject().also {
-                streamSettings.add("sockopt", it)
-            }
-            sockoptObj.addProperty("dialerProxy", "fragment")
-        }
-
-        // Mux settings (incompatible with xtls-rprx-vision flow)
-        if (enableMux) {
-            val hasVision = node?.flow?.contains("vision", ignoreCase = true) == true
-            if (!hasVision) {
-                val muxObj = JsonObject().apply {
-                    addProperty("enabled", true)
-                    addProperty("concurrency", muxConcurrency.coerceIn(1, 128))
-                    addProperty("xudpConcurrency", muxConcurrency.coerceIn(1, 128))
-                    addProperty("xudpProxyUDP443", "reject")
-                }
-                proxy.add("mux", muxObj)
-            }
-        }
-
-        proxy.add("streamSettings", streamSettings)
-
-        return proxy
-    }
+        tag: String = "proxy",
+        dialerProxyOverride: String? = null,
+        forceIpv4Dialer: Boolean = false
+    ): JsonObject = com.danieldk.splatevpn.vpn.xray.XrayOutboundBuilder.buildProxyOutbound(
+        node = node,
+        xhttpModeOverride = xhttpModeOverride,
+        enableTlsFragment = enableTlsFragment,
+        enableMux = enableMux,
+        muxConcurrency = muxConcurrency,
+        resolveTargets = resolveTargets,
+        tag = tag,
+        dialerProxyOverride = dialerProxyOverride,
+        forceIpv4Dialer = forceIpv4Dialer
+    )
 
     /**
      * Generates an isolated, ephemeral lightweight test config for measuring Real Delay (HTTP 204).
@@ -1422,57 +1526,8 @@ class XrayConfigGenerator @Inject constructor() {
      * Transport parameters ([xhttpModeOverride], TLS fragment, Mux) must mirror the production config
      * produced by [generateConfig], otherwise the probe may pass while the real tunnel fails (or vice versa).
      */
-    private fun addProxyBootstrapDns(config: JsonObject) {
-        val initial = config.getAsJsonArray("outbounds").flatMap { raw ->
-            val ob = raw.asJsonObject
-            val settings = ob.getAsJsonObject("settings") ?: return@flatMap emptyList<String>()
-            val directAddresses = listOfNotNull(settings["address"]?.asString) +
-                listOf("vnext", "servers").flatMap { key ->
-                    settings.getAsJsonArray(key)?.mapNotNull { it.asJsonObject["address"]?.asString }.orEmpty()
-                }
-            // XDrive transport connects to cloud-storage API endpoints defined in the template.
-            // Extract hostnames from template URL fields so they can be resolved before the
-            // first dial without depending on the VPN tunnel that is not yet established.
-            val xdriveHosts = ob.getAsJsonObject("streamSettings")
-                ?.takeIf { it["network"]?.asString.equals("xdrive", ignoreCase = true) }
-                ?.getAsJsonObject("xdriveSettings")
-                ?.getAsJsonObject("template")
-                ?.entrySet()
-                ?.flatMap { (_, v) ->
-                    if (!v.isJsonObject) return@flatMap emptyList()
-                    listOfNotNull(v.asJsonObject["url"]?.asString)
-                }
-                ?.mapNotNull { url ->
-                    runCatching { java.net.URI(url.substringBefore("{")).host?.takeIf { it.isNotBlank() && !isIpAddress(it) } }.getOrNull()
-                }
-                .orEmpty()
-            directAddresses + xdriveHosts
-        }
-        val endpoints = linkedSetOf<String>()
-        val hosts = config.getAsJsonObject("dns").getAsJsonObject("hosts")
-        fun follow(address: String) {
-            if (address.isBlank() || isIpAddress(address) || !endpoints.add(address)) return
-            hosts?.get(address)?.let { mapped ->
-                if (mapped.isJsonArray) mapped.asJsonArray.forEach { follow(it.asString) }
-                else if (mapped.isJsonPrimitive) follow(mapped.asString)
-            }
-        }
-        initial.forEach(::follow)
-        if (endpoints.isEmpty()) return
-        val servers = config.getAsJsonObject("dns").getAsJsonArray("servers")
-        val domainArray = JsonArray().apply { endpoints.forEach { add("full:$it") } }
-        val bootstrapServer = JsonObject().apply {
-            addProperty("address", "localhost")
-            addProperty("skipFallback", true)
-            add("domains", domainArray)
-        }
-        // Bootstrap must work before the VPN server can be contacted. It cannot resolve other domains.
-        val ordered = JsonArray().apply {
-            add(bootstrapServer)
-            servers.forEach { add(it) }
-        }
-        config.getAsJsonObject("dns").add("servers", ordered)
-    }
+    internal fun addProxyBootstrapDns(config: JsonObject) =
+        com.danieldk.splatevpn.vpn.xray.XrayBootstrapHelper.addProxyBootstrapDns(config)
 
     fun generateTestConfig(
         node: ServerNode,
@@ -1486,172 +1541,117 @@ class XrayConfigGenerator @Inject constructor() {
         muxConcurrency: Int = 8,
         routingRegion: String = "ru",
         localProxyAccess: LocalProxyCredentials? = null,
+        tlsMixedSni: Boolean = false,
+        chainFront: ChainFrontOutbound? = null
+    ): String = probeBuilder.generateTestConfig(
+        node = node,
+        socksPort = socksPort,
+        xhttpModeOverride = xhttpModeOverride,
+        enableTlsFragment = enableTlsFragment,
+        tlsFragmentLength = tlsFragmentLength,
+        tlsFragmentInterval = tlsFragmentInterval,
+        tlsFragmentPackets = tlsFragmentPackets,
+        enableMux = enableMux,
+        muxConcurrency = muxConcurrency,
+        routingRegion = routingRegion,
+        localProxyAccess = localProxyAccess,
+        tlsMixedSni = tlsMixedSni,
+        chainFront = chainFront
+    )
+
+    data class BatchProbeEntry(
+        val node: ServerNode,
+        val socksPort: Int,
+        val localProxyAccess: LocalProxyCredentials,
+        val enableTlsFragment: Boolean = false,
+        val tlsFragmentLength: String = "100-200",
+        val tlsFragmentInterval: String = "10-20",
+        val tlsFragmentPackets: String = "tlshello",
+        val chainFront: ChainFrontOutbound? = null
+    )
+
+    /**
+     * Generates a single Xray configuration hosting N isolated SOCKS5 probe inbounds mapped 1:1
+     * to N distinct proxy outbounds. Avoids spawning N separate Go runtimes during batch Real Delay scans.
+     */
+    fun generateBatchTestConfig(
+        entries: List<BatchProbeEntry>,
+        xhttpModeOverride: String = "auto",
+        enableMux: Boolean = false,
+        muxConcurrency: Int = 8,
+        routingRegion: String = "ru",
         tlsMixedSni: Boolean = false
-    ): String {
-        val config = JsonObject()
+    ): String = probeBuilder.generateBatchTestConfig(
+        entries = entries,
+        xhttpModeOverride = xhttpModeOverride,
+        enableMux = enableMux,
+        muxConcurrency = muxConcurrency,
+        routingRegion = routingRegion,
+        tlsMixedSni = tlsMixedSni
+    )
 
-        // 1. Silent logging
-        val log = JsonObject().apply {
-            addProperty("loglevel", "none")
-        }
-        config.add("log", log)
-
-        // 2. Ephemeral SOCKS inbound
-        val inbounds = JsonArray()
-        val socksInbound = JsonObject().apply {
-            addProperty("tag", "socks-test")
-            addProperty("port", socksPort)
-            addProperty("listen", "127.0.0.1")
-            addProperty("protocol", "socks")
-            val inSettings = localProxyAccess?.socksSettings(false) ?: JsonObject().apply {
-                addProperty("auth", "noauth")
-                addProperty("udp", false)
-            }
-            add("settings", inSettings)
-        }
-        inbounds.add(socksInbound)
-        config.add("inbounds", inbounds)
-
-        // 3. Outbounds: Target node proxy outbound + fragment + direct + dns-out
-        val outbounds = JsonArray()
-        val rawSec = node.security.lowercase().trim()
-        val security: String = when {
-            rawSec == "reality"           -> "reality"
-            rawSec == "tls"               -> "tls"
-            rawSec == "none"              -> "none"
-            node.publicKey.isNotEmpty()   -> "reality"
-            node.port == 443              -> "tls"
-            else                          -> "none"
-        }
-
-        val effectiveTlsFragment = enableTlsFragment && (security == "tls" || security == "reality")
-        val proxyOutbound = buildProxyOutbound(
-            node = node,
-            xhttpModeOverride = xhttpModeOverride,
-            enableTlsFragment = effectiveTlsFragment,
-            enableMux = enableMux,
-            muxConcurrency = muxConcurrency
-        )
-        outbounds.add(proxyOutbound)
-
-        if (effectiveTlsFragment) {
-            val fragmentOutbound = JsonObject().apply {
-                addProperty("tag", "fragment")
-                addProperty("protocol", "freedom")
-                val fragmentSettings = JsonObject().apply {
-                    addProperty("domainStrategy", "AsIs")
-                    val fragmentObj = JsonObject().apply {
-                        val twoParts = tlsFragmentPackets == com.danieldk.splatevpn.data.TLS_HELLO_TWO_PARTS
-                        addProperty("packets", if (twoParts) "tlshello" else tlsFragmentPackets.ifBlank { "tlshello" })
-                        if (twoParts) addProperty("maxSplit", "2")
-                        addProperty("length", tlsFragmentLength.ifBlank { "100-200" })
-                        addProperty("interval", tlsFragmentInterval.ifBlank { "10-20" })
-                    }
-                    add("fragment", fragmentObj)
-                }
-                add("settings", fragmentSettings)
-            }
-            outbounds.add(fragmentOutbound)
-        }
-
-        val directOutbound = JsonObject().apply {
-            addProperty("tag", "direct")
-            addProperty("protocol", "freedom")
-            val sockopt = JsonObject().apply {
-                addProperty("domainStrategy", "UseIP")
-            }
-            val streamSettings = JsonObject().apply {
-                add("sockopt", sockopt)
-            }
-            add("streamSettings", streamSettings)
-        }
-        outbounds.add(directOutbound)
-
-        val dnsOutbound = JsonObject().apply {
-            addProperty("tag", "dns-out")
-            addProperty("protocol", "dns")
-        }
-        outbounds.add(dnsOutbound)
-
-        config.add("outbounds", outbounds)
-
-        // 4. Robust DNS configuration matching production
-        val dns = JsonObject().apply {
-            val servers = JsonArray().apply {
-                add("localhost")
-                if (routingRegion == "ru") {
-                    add("tcp://77.88.8.8:53")
-                    add("77.88.8.8")
-                }
-                add("tcp://1.1.1.1:53")
-                add("1.1.1.1")
-                add("tcp://8.8.8.8:53")
-                add("8.8.8.8")
-                add("https://1.1.1.1/dns-query")
-                add("https://8.8.8.8/dns-query")
-            }
-            add("servers", servers)
-
-            val hosts = JsonObject().apply {
-                addProperty("cloudflare-dns.com", "1.1.1.1")
-                addProperty("dns.google", "8.8.8.8")
-            }
-            add("hosts", hosts)
-            addProperty("queryStrategy", "UseIPv4")
-        }
-        config.add("dns", dns)
-
-        // 5. Routing rules with valid Xray string types (AsIs routes test domain directly to proxy without blocking on local DNS)
-        val routing = JsonObject().apply {
-            addProperty("domainStrategy", "AsIs")
-            val rules = JsonArray()
-
-            // 5.1 Intercept DNS queries → internal Xray DNS resolver
-            val dnsInterceptionRule = JsonObject().apply {
-                addProperty("type", "field")
-                val inboundArr = JsonArray().apply { add("socks-test") }
-                add("inboundTag", inboundArr)
-                addProperty("port", "53")
-                addProperty("outboundTag", "dns-out")
-            }
-            rules.add(dnsInterceptionRule)
-
-            // 5.2 Direct DNS servers → direct freedom outbound
-            val directDnsRule = JsonObject().apply {
-                addProperty("type", "field")
-                addProperty("outboundTag", "direct")
-                val ipArr = JsonArray().apply {
-                    if (routingRegion == "ru") {
-                        add("77.88.8.8")
-                        add("77.88.8.1")
-                    }
-                    add("1.1.1.1")
-                    add("8.8.8.8")
-                }
-                add("ip", ipArr)
-                addProperty("port", "53")
-            }
-            rules.add(directDnsRule)
-
-            // The isolated core dials its transport directly, without routing it through
-            // this inbound. A server-address bypass could falsely verify a dead candidate
-            // when the HTTP test target shares that address.
-            // 5.3 Default rule: route incoming probe traffic to the proxy outbound
-            val defaultProxyRule = JsonObject().apply {
-                addProperty("type", "field")
-                addProperty("outboundTag", "proxy")
-                addProperty("network", "tcp,udp")
-            }
-            rules.add(defaultProxyRule)
-
-            add("rules", rules)
-        }
-        config.add("routing", routing)
-
-        ImportedOutboundPolicy.apply(config, node?.fullConfigJson, enableMux, enableTlsFragment, xhttpModeOverride)
-        if (tlsMixedSni) applyMixedSni(config)
-        addProxyBootstrapDns(config)
-        return gson.toJson(config)
+    companion object {
+        const val HOT_STANDBY_BALANCER_TAG = "proxy-pool"
     }
 
+}
+
+/** Equivalent to legacy Xray `nonIPQuery: "reject"` using the Xray 26+ DNS outbound `rules` format. */
+internal fun buildDnsOutboundSettings(): JsonObject = JsonObject().apply {
+    add("rules", JsonArray().apply {
+        add(JsonObject().apply {
+            addProperty("action", "hijack")
+            addProperty("qType", "1,28")
+        })
+        add(JsonObject().apply {
+            addProperty("action", "return")
+            addProperty("rCode", 5)
+        })
+    })
+}
+
+/** Xray 26+ TCP fragment finalmask replacing deprecated `freedom.settings.fragment`. */
+internal fun buildTcpFragmentFinalMask(
+    packets: String,
+    length: String,
+    interval: String,
+    maxSplit: String? = null
+): JsonObject = JsonObject().apply {
+    add("tcp", JsonArray().apply {
+        add(JsonObject().apply {
+            addProperty("type", "fragment")
+            add("settings", JsonObject().apply {
+                addProperty("packets", packets)
+                add("lengths", JsonArray().apply { add(length) })
+                add("delays", JsonArray().apply { add(interval) })
+                if (!maxSplit.isNullOrBlank()) addProperty("maxSplit", maxSplit)
+            })
+        })
+    })
+}
+
+/** Builds a freedom outbound carrying TCP fragmentation in `streamSettings.finalmask.tcp`. */
+internal fun buildFragmentOutbound(
+    tag: String,
+    tlsFragmentPackets: String,
+    tlsFragmentLength: String,
+    tlsFragmentInterval: String
+): JsonObject = JsonObject().apply {
+    val twoParts = tlsFragmentPackets == com.danieldk.splatevpn.data.TLS_HELLO_TWO_PARTS
+    addProperty("tag", tag)
+    addProperty("protocol", "freedom")
+    add("settings", JsonObject().apply {
+        addProperty("domainStrategy", "AsIs")
+    })
+    add("streamSettings", JsonObject().apply {
+        add(
+            "finalmask",
+            buildTcpFragmentFinalMask(
+                packets = if (twoParts) "tlshello" else tlsFragmentPackets.ifBlank { "tlshello" },
+                length = tlsFragmentLength.ifBlank { "100-200" },
+                interval = tlsFragmentInterval.ifBlank { "10-20" },
+                maxSplit = if (twoParts) "2" else null
+            )
+        )
+    })
 }

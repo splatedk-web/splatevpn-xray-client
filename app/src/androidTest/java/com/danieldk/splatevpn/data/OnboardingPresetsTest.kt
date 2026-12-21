@@ -16,32 +16,42 @@ class OnboardingPresetsTest {
     @Test fun freshOnboardingCreatesSubscriptionsWithoutInternet() = verify(staleFlags = false)
     @Test fun internationalOnboardingAlsoCreatesBundledSubscriptions() = verify(staleFlags = false, region = "international")
 
-    @Test fun sponsorIsAvailableWithoutRegionalListsAndDeletionIsRespected() = withFixture {
+    @Test fun retiredWtpnAndItsNodesAreRemovedOnUpgradeAndStayAbsentAfterRestore() = withFixture {
         settings.completeOnboarding("en", "international", "global", false)
-        repository.initPresetSubscriptions(refreshFromNetwork = false)
-        if (SplateConstants.PRESET_SUB_SPONSOR_URL.isBlank()) {
-            assertTrue(subs.getAllSubscriptionsSync().isEmpty())
-            assertFalse(settings.hasInitializedSponsorSubscription())
-            return@withFixture
-        }
-        val source = requireNotNull(subs.getSubscriptionById(SplateConstants.PRESET_SUB_SPONSOR_ID))
-        assertEquals(1, subs.getAllSubscriptionsSync().size)
-        assertEquals(0, source.nodeCount)
-        assertEquals(0L, source.lastUpdated)
-        assertEquals(source.name, SubscriptionMetadata.decode(source.publisherMetadataJson).title)
-        subs.deleteSubscription(source.id)
-        repository.initPresetSubscriptions(refreshFromNetwork = false)
-        assertNull(subs.getSubscriptionById(source.id))
+        settings.setAutoUpdateInterval("off")
+        val sponsorId = SplateConstants.PRESET_SUB_SPONSOR_ID
+        val subscription = SubscriptionEntity("old-wtpn-import", "Old WTPN", SplateConstants.PRESET_SUB_SPONSOR_URL)
+        val direct = SubscriptionEntity("manual-source", "Manual", "https://example.net/sub")
+        subs.insertSubscriptions(listOf(subscription, direct))
+        dao.insertServers(listOf(
+            ServerNode("retired-node", "Retired", "vless", "192.0.2.10", 443, subId = subscription.id),
+            ServerNode("orphan-node", "Orphan", "vless", "192.0.2.11", 443, subId = sponsorId),
+            ServerNode("manual-node", "Manual", "vless", "192.0.2.12", 443, subId = direct.id)
+        ))
+
+        repository.initDefaultServers()
+        assertNull(subs.getSubscriptionById(subscription.id))
+        assertTrue(dao.getServersBySubIdSync(subscription.id).isEmpty())
+        assertTrue(dao.getServersBySubIdSync(sponsorId).isEmpty())
+        assertEquals(direct, subs.getSubscriptionById(direct.id))
+        assertNotNull(dao.getServerById("manual-node"))
+
+        repository.restorePresetSubscriptions(refreshFromNetwork = false).getOrThrow()
+        assertNull(subs.getSubscriptionById(sponsorId))
+        assertFalse(hasMissingBuiltInSubscriptions(subs.getAllSubscriptionsSync()))
     }
 
-    @Test fun sponsorAlreadyImportedByTheUserIsNotDuplicated() = withFixture {
+    @Test fun restoreCountsMissingSourcesAndRecognizesAnEquivalentManuallyImportedSource() = withFixture {
         settings.completeOnboarding("en", "international", "global", false)
-        val sourceUrl = SplateConstants.PRESET_SUB_SPONSOR_URL.ifBlank { "https://subscriptions.example/manual" }
-        val existing = SubscriptionEntity("manual-sponsor", "My chosen name", sourceUrl,
-            enabled = false, autoUpdate = false)
-        subs.insertSubscription(existing)
-        repository.initPresetSubscriptions(refreshFromNetwork = false)
-        assertEquals(listOf(existing), subs.getAllSubscriptionsSync())
+        val preset = builtInSubscriptions.single { it.id == SplateConstants.PRESET_SUB_RKP_BL_ID }
+        val equivalent = SubscriptionEntity("manual-rkp", "My chosen name", preset.url, enabled = false, autoUpdate = false)
+        subs.insertSubscription(equivalent)
+
+        assertEquals(builtInSubscriptions.size - 1, repository.restorePresetSubscriptions(refreshFromNetwork = false).getOrThrow())
+        assertEquals(0, repository.restorePresetSubscriptions(refreshFromNetwork = false).getOrThrow())
+        assertFalse(hasMissingBuiltInSubscriptions(subs.getAllSubscriptionsSync()))
+        assertEquals(equivalent, subs.getSubscriptionById(equivalent.id))
+        assertNull(subs.getSubscriptionById(preset.id))
     }
 
     @Test fun upgradeAddsOnlyNewSourcesAndPreservesEditedLegacySubscriptionAndSelection() = withFixture {
@@ -49,9 +59,9 @@ class OnboardingPresetsTest {
         val oldNodeIds = dao.getAllServersSync().map { it.id }.toSet()
         repository.initPresetSubscriptions(refreshFromNetwork = false)
 
-        val sponsorIds = builtInSubscriptions.filter { it.group == PresetGroup.SPONSOR }.map { it.id }
         assertEquals(setOf(SplateConstants.PRESET_SUB_CIDR_ID, SplateConstants.PRESET_SUB_UNIVERSAL_ID,
-            SplateConstants.PRESET_SUB_RKP_WL_ID, SplateConstants.PRESET_SUB_RKP_BL_ID) + expandedIds + sponsorIds,
+            SplateConstants.PRESET_SUB_RKP_WL_ID, SplateConstants.PRESET_SUB_RKP_BL_ID,
+            SplateConstants.PRESET_SUB_SPLATE_VLESS_ID, SplateConstants.PRESET_SUB_SPLATE_AI_ID) + expandedIds,
             subs.getAllSubscriptionsSync().map { it.id }.toSet())
         assertNull("An upgrade must not restore a legacy source the user deleted",
             subs.getSubscriptionById(SplateConstants.PRESET_SUB_HARVESTER_ID))

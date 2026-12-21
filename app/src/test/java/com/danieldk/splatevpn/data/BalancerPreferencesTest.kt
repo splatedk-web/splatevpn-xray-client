@@ -4,12 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BalancerPreferencesTest {
+    @Test fun threeServicesSurviveReloadAndGeneralClearsQualificationWithoutChangingSpeed() {
+        val goals = listOf(BalancerGoal.TELEGRAM, BalancerGoal.YOUTUBE, BalancerGoal.WHATSAPP)
+        val selected = goals.fold(BalancerPreferences(metric = BalancerMetric.DOWNLOAD)) { prefs, goal ->
+            prefs.toggledGoal(goal)
+        }
+        val restored = selected.copy(goals = BalancerPreferences.parseGoals(selected.goals.map { it.name }))
+        assertEquals(goals.toSet(), restored.goals)
+        assertTrue(restored.needsServiceQualification)
+        val general = restored.toggledGoal(BalancerGoal.GENERAL)
+        assertFalse(general.needsServiceQualification)
+        assertEquals(BalancerMetric.DOWNLOAD, general.metric)
+    }
+
     @Test fun initialOnlyNeverMaintainsStandbyAndGeneralNeedsNoExtraQualification() {
         assertFalse(BalancerPreferences(mode = BalancerMode.INITIAL_ONLY).maintainsStandby)
         assertFalse(BalancerPreferences(warmStandby = false).maintainsStandby)
         assertTrue(BalancerPreferences(mode = BalancerMode.FAILOVER).maintainsStandby)
         assertFalse(BalancerPreferences(metric = BalancerMetric.DOWNLOAD).needsServiceQualification)
-        assertTrue(BalancerPreferences(goal = BalancerGoal.YOUTUBE).needsServiceQualification)
+        assertTrue(BalancerPreferences(goals = setOf(BalancerGoal.YOUTUBE)).needsServiceQualification)
     }
     @Test fun defaultsPreserveAutomaticPolicy() {
         val value = BalancerPreferences()

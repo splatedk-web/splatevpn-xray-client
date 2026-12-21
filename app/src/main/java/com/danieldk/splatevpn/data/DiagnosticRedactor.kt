@@ -3,7 +3,7 @@ package com.danieldk.splatevpn.data
 /** Output-only redaction: the on-device troubleshooting log is left intact. */
 internal object DiagnosticRedactor {
     private val authorization = Regex("""(?i)(?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:Basic|Bearer)\s+[^\s"',;]+""")
-    private val links = Regex("""(?i)\b(?:vless|vmess|trojan|ss|socks5?|awg|vpn|hy2|hysteria2|https?)://[^\s<>"']+""")
+    private val links = Regex("""(?i)\b(?:vless|vmess|trojan|ss|ssr|mierus?|naive(?:\+(?:https|quic))?|socks5?|awg|vpn|hy2|hysteria2|https?)://[^\s<>"']+""")
     private val credentials = Regex("""(?i)["']?(?:uuid|username|user|password|pass|token|secret|authorization|private_?key|preshared_?key|header_?protection_?key|publickey|pbk|sid)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)""")
     private val realityKeys = Regex("""(?i)(["']?(?:mldsa65Verify|mldsa65Seed|pqv)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)""")
     private val uuid = Regex("""\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b""")

@@ -22,7 +22,14 @@ import kotlin.random.Random
 
 /** Low-frequency light, weather and depth behind the isolated theme objects. */
 @Composable
-internal fun ThemeAtmosphere(c: AppThemeColors, modifier: Modifier, phase: () -> Float, preview: Boolean) {
+internal fun ThemeAtmosphere(
+    c: AppThemeColors,
+    modifier: Modifier,
+    phase: () -> Float,
+    preview: Boolean,
+    connectedLevel: () -> Float = { 0f },
+    connectingLevel: () -> Float = { 0f }
+) {
     Box(modifier.drawWithCache {
         val w = size.width
         val h = size.height
@@ -64,49 +71,50 @@ internal fun ThemeAtmosphere(c: AppThemeColors, modifier: Modifier, phase: () ->
         } }
         val ribbonBrushes = List(3) { i -> Brush.horizontalGradient(listOf(
             Color.Transparent, (if(i % 2 == 0) primary else secondary).copy(alpha = if(style == BackdropStyle.AURORA) .10f else .035f), Color.Transparent), -w * .3f, w * 1.3f) }
-        val beams = List(5) { i -> Path().apply {
-            moveTo(w * (.35f + i * .17f), -h * .08f)
-            lineTo(w * (.39f + i * .17f), -h * .08f)
-            lineTo(w * (-.35f + i * .32f), h * .88f)
-            lineTo(w * (-.65f + i * .32f), h * .88f); close()
-        } }
-        val beamBrush = Brush.verticalGradient(listOf(cyan.copy(alpha = .055f), cyan.copy(alpha = .012f), Color.Transparent), 0f, h * .88f)
         val stroke = Stroke(unit * .08f, cap = StrokeCap.Round)
-        val fineStroke = Stroke(unit * .002f, cap = StrokeCap.Round)
         onDrawBehind {
             if(unit <= 0f) return@onDrawBehind
             val p = phase()
             val a = p * 2f * PI.toFloat()
-            translate(sin(a) * unit * .10f, cos(a) * unit * .035f) { drawCircle(halo, haloRadius, haloCenter) }
+            val connected = connectedLevel()
+            val connecting = connectingLevel()
+            val vpnGain = (1f + connected * 0.45f + connecting * (0.20f + 0.20f * sin(a * 8f))).coerceIn(1f, 1.75f)
+            translate(sin(a) * unit * .10f, cos(a) * unit * .035f) {
+                drawCircle(halo, haloRadius * (1f + connected * 0.08f), haloCenter, alpha = (0.85f * vpnGain).coerceAtMost(1f))
+            }
             translate(cos(a) * unit * .08f, sin(a) * unit * .025f) {
-                scale(1.3f, .40f, mistCenter) { drawCircle(mist, mistRadius, mistCenter) }
+                scale(1.3f, .40f, mistCenter) { drawCircle(mist, mistRadius, mistCenter, alpha = (0.85f * vpnGain).coerceAtMost(1f)) }
             }
-            drawRect(lowerGlow, Offset(0f, h * .48f), Size(w, h * .52f))
+            drawRect(lowerGlow, Offset(0f, h * .48f), Size(w, h * .52f), alpha = (0.9f + connected * 0.1f).coerceAtMost(1f))
             if(style == BackdropStyle.SAKURA) {
-                drawCircle(moonHalo, moonRadius * 4.8f, moonCenter)
+                drawCircle(moonHalo, moonRadius * (4.8f + connected * 0.8f), moonCenter, alpha = (.85f + connected * 0.15f).coerceAtMost(1f))
                 drawCircle(moon, moonRadius, moonCenter)
-            }
-            if(style == BackdropStyle.OCEAN) beams.forEachIndexed { i, path ->
-                translate(sin(a + i) * unit * .08f) { drawPath(path, beamBrush) }
             }
             if(style != BackdropStyle.GRID && style != BackdropStyle.RINGS && style != BackdropStyle.AURORA) ribbons.forEachIndexed { i, path ->
                 translate(sin(a + i) * unit * .07f, cos(a + i) * unit * .025f) {
-                    drawPath(path, ribbonBrushes[i], style = stroke)
-                    if(style == BackdropStyle.AURORA) drawPath(path, ribbonBrushes[i], style = fineStroke)
+                    drawPath(path, ribbonBrushes[i], style = stroke, alpha = (1f + connected * 0.55f).coerceAtMost(1.6f))
                 }
             }
-            dust.take(if(preview) 12 else 64).forEachIndexed { i, point ->
+            val dustCount = minOf(if (preview) 12 else 64, dust.size)
+            for (i in 0 until dustCount) {
+                val point = dust[i]
                 val depth = .4f + (i % 4) * .2f
                 if(style == BackdropStyle.GRID) {
                     val y = ((point.y + p * (3 + i % 3)) % 1f) * h
                     val x = ((point.x - p + 1f) % 1f) * w
-                    drawLine(cyan.copy(alpha = .055f + depth * .055f), Offset(x, y), Offset(x - unit * .012f * depth, y + unit * .04f * depth), unit * .001f)
+                    val streakColor = if (connected > 0.1f && i % 3 == 0) c.accentConnected else cyan
+                    drawLine(
+                        streakColor.copy(alpha = ((.055f + depth * .055f) * vpnGain).coerceAtMost(0.28f)),
+                        Offset(x, y),
+                        Offset(x - unit * .012f * depth, y + unit * (.04f + connected * .015f) * depth),
+                        unit * .001f
+                    )
                 } else {
                     val y = ((point.y - p * (1 + i % 2) + 2f) % 1f) * h
                     val x = point.x * w + sin(a + i) * unit * .02f
                     val twinkle = (.5f + .5f * sin(a * 2f + i)) * sin(y / h * PI.toFloat()).coerceAtLeast(0f)
                     val tint = if(style == BackdropStyle.SAKURA && i % 4 == 0) Color(0xFFFFE3A3) else primary
-                    drawCircle(tint.copy(alpha = twinkle * .25f), unit * (.001f + depth * .0012f), Offset(x, y))
+                    drawCircle(tint.copy(alpha = (twinkle * .25f * vpnGain).coerceAtMost(0.6f)), unit * (.001f + depth * .0012f), Offset(x, y))
                 }
             }
         }

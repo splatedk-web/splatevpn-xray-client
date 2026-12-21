@@ -163,8 +163,11 @@ object LinkParser {
         val trimmed = rawLink.trim()
         return try {
             when {
+                trimmed.substringBefore("://").lowercase() in NaiveProfile.schemes -> NaiveProfile.parse(trimmed, subId, subName)
+                trimmed.substringBefore("://").lowercase() in ExtendedProxy.schemes -> ExtendedProxy.parse(trimmed, subId, subName)
                 AmneziaWg.looksLike(trimmed) -> AmneziaWg.node(trimmed, subId, subName)
                 trimmed.startsWith("wireguard://", ignoreCase = true) ||
+                trimmed.startsWith("warp://", ignoreCase = true) ||
                 trimmed.startsWith("wg://", ignoreCase = true) -> parseWireGuardUri(trimmed, subId, subName)
                 trimmed.startsWith("hy2://", true) || trimmed.startsWith("hysteria2://", true) ->
                     Hysteria2Profile.parse(trimmed, subId, subName)
@@ -174,6 +177,8 @@ object LinkParser {
                 trimmed.startsWith("ss://", ignoreCase = true) -> parseShadowsocks(trimmed, subId, subName)
                 trimmed.startsWith("socks://", ignoreCase = true) ||
                 trimmed.startsWith("socks5://", ignoreCase = true) -> parseSocks(trimmed, subId, subName)
+                trimmed.startsWith("tuic://", ignoreCase = true) -> parseTuic(trimmed, subId, subName)
+                trimmed.startsWith("anytls://", ignoreCase = true) -> parseAnyTls(trimmed, subId, subName)
                 else -> null
             }
         } catch (e: Exception) {
@@ -205,8 +210,12 @@ object LinkParser {
         return try {
             val uri = ParsedUri(rawLink)
             val extraParam = uri.getQueryParameter("extra") ?: return null
-            val decoded = URLDecoder.decode(extraParam, "UTF-8")
-            gson.fromJson(decoded, JsonObject::class.java)
+            // ParsedUri already URL-decodes query parameters while preserving literal '+'.
+            runCatching { gson.fromJson(extraParam, JsonObject::class.java) }.getOrNull()
+                ?: runCatching {
+                    val decoded = URLDecoder.decode(extraParam.replace("+", "%2B"), "UTF-8")
+                    gson.fromJson(decoded, JsonObject::class.java)
+                }.getOrNull()
         } catch (e: Exception) {
             null
         }
@@ -373,7 +382,8 @@ object LinkParser {
             ?: uri.getQueryParameter("net")
             ?: uri.getQueryParameter("transport")
             ?: uri.getQueryParameter("network")
-        val network = normalizeNetwork(rawNet)
+        val transport = if (rawNet?.trim().equals(XdnsProfile.NETWORK, true)) XdnsProfile.NETWORK else normalizeNetwork(rawNet)
+        val network = if (XdnsProfile.linkMask(uri, transport) != null) XdnsProfile.NETWORK else transport
         require(network != "xdrive") { "XDrive requires a JSON profile with storage settings" }
 
         val pbk = uri.getQueryParameter("pbk") ?: uri.getQueryParameter("publicKey") ?: ""
@@ -384,6 +394,7 @@ object LinkParser {
         val security = when {
             rawSec != null -> rawSec.lowercase().trim()
             pbk.isNotEmpty() -> "reality"
+            network == XdnsProfile.NETWORK -> "none"
             port == 443 -> "tls"
             else -> "none"
         }
@@ -548,8 +559,12 @@ object LinkParser {
 
     fun parseSubscription(rawContent: String, subId: String = "", subName: String = ""): List<ServerNode> {
         require(rawContent.length <= 8 * 1024 * 1024) { "Subscription exceeds 8 MB" }
-        val decoded = decodeSubscriptionContent(rawContent).trimStart().removePrefix("\uFEFF").trimStart()
-        if (decoded.startsWith("[Interface]", true)) return listOf(AmneziaWg.node(decoded, subId, subName))
+        return parseDecodedSubscription(decodeSubscriptionContent(rawContent), subId, subName)
+    }
+
+    internal fun parseDecodedSubscription(content: String, subId: String, subName: String): List<ServerNode> {
+        val decoded = content.trimStart().removePrefix("\uFEFF").trimStart()
+        if (AmneziaWg.looksLikeConf(decoded)) return listOf(AmneziaWg.node(decoded, subId, subName))
         val nodes = mutableListOf<ServerNode>()
 
         // 1. Clash YAML
@@ -568,20 +583,18 @@ object LinkParser {
             }
         }
 
-        // 3. Fallback: Parse as URI links
-        val linkPattern = Regex("""(?i)(?:vless|vmess|trojan|ss|socks5?|wireguard|wg|awg|vpn|hy2|hysteria2)://[^\s"'<>]+""")
-        val matches = linkPattern.findAll(decoded).map { it.value.trim() }.iterator()
-
-        if (matches.hasNext()) {
-            matches.forEach { link ->
-                parse(link, subId, subName)?.let { nodes.addBounded(it) }
+        // 3. Parse standard line-by-line URIs first (preserving exact names, order, and subscription limits).
+        decoded.lineSequence().forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.isNotBlank() && !trimmed.startsWith("#")) {
+                parse(trimmed, subId, subName)?.let { nodes.addBounded(it) }
             }
-        } else {
-            decoded.lineSequence().forEach { line ->
-                val trimmed = line.trim()
-                if (trimmed.isNotBlank() && !trimmed.startsWith("#")) {
-                    parse(trimmed, subId, subName)?.let { nodes.addBounded(it) }
-                }
+        }
+        // 4. Fallback for raw Telegram posts / messages with inline Markdown/punctuation around links.
+        if (nodes.isEmpty()) {
+            val extractedLinks = ServerCleanupEngine.extractProxyLinksFromPost(decoded)
+            extractedLinks.forEach { link ->
+                parse(link, subId, subName)?.let { nodes.addBounded(it) }
             }
         }
 
@@ -608,17 +621,15 @@ object LinkParser {
         }
 
         fun tryDecode(input: String): String? {
-            val noWs = input.filterNot { it.isWhitespace() }
+            val noWs = if (input.any { it.isWhitespace() }) input.filterNot { it.isWhitespace() } else input
             if (noWs.isEmpty()) return null
             // Base64 (standard and url-safe) alphabet check: must not contain colons, commas, etc.
             if (!noWs.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' || it == '-' || it == '_' }) {
                 return null
             }
-            val standardized = StringBuilder(noWs.replace('-', '+').replace('_', '/')).apply {
-                while (length % 4 != 0) {
-                    append('=')
-                }
-            }.toString()
+            val normalized = noWs.replace('-', '+').replace('_', '/')
+            val standardized = if (normalized.length % 4 == 0) normalized
+                else normalized.padEnd(normalized.length + 4 - normalized.length % 4, '=')
 
             val decodedBytes = try {
                 Base64.getDecoder().decode(standardized)
@@ -800,7 +811,7 @@ object LinkParser {
                         "$m:$p"
                     }
                     userInfoEncoded.contains("%3A", ignoreCase = true) -> decodeUrlPreservePlus(userInfoEncoded)
-                    else -> decodeBase64Safe(userInfoEncoded)
+                    else -> decodeBase64Safe(decodeUrlPreservePlus(userInfoEncoded))
                 }
                 if (decodedUserInfo.contains(":")) {
                     method = decodedUserInfo.substringBefore(":")
@@ -811,7 +822,7 @@ object LinkParser {
                 host = endpoint.first
                 port = endpoint.second
             } else {
-                val decoded = decodeBase64Safe(connectionPart.substringBefore('/'))
+                val decoded = decodeBase64Safe(decodeUrlPreservePlus(connectionPart.substringBefore('/')))
                 if (decoded.contains("@")) {
                     val userInfo = decoded.substringBeforeLast("@")
                     val hostPort = decoded.substringAfterLast("@")
@@ -863,7 +874,23 @@ object LinkParser {
         return cleaned
     }
 
+    private fun encodeQuery(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
     fun toShareLink(node: ServerNode): String {
+        if (node.isXdns) {
+            val name = encodeQuery(node.name)
+            val rawConfig = node.fullConfigJson
+            if (!rawConfig.isNullOrBlank()) {
+                return com.google.gson.JsonParser.parseString(rawConfig).asJsonObject.apply {
+                    addProperty("remarks", node.name)
+                }.toString()
+            }
+            // Keep the encoded mask even when the link exceeds the usual sharing limit.
+            return node.rawLink.substringBefore('#') + "#" + name
+        }
+        if (node.protocol == "naive") return NaiveProfile.share(node)
+        if (node.protocol in ExtendedProxy.schemes) return ExtendedProxy.share(node)
         if (node.isAmneziaWg) return AmneziaWg.share(requireNotNull(node.amneziaWg).validated()) + "#" + java.net.URLEncoder.encode(node.name, "UTF-8").replace("+", "%20")
         if (node.protocol.lowercase() in setOf("hysteria2", "hy2")) return Hysteria2Profile.share(node)
         if (node.protocol.lowercase() !in setOf("socks", "socks5") && node.rawLink.isNotBlank() && node.rawLink.contains("://")) {
@@ -882,8 +909,6 @@ object LinkParser {
 
         fun formatHost(address: String): String =
             address.removeSurrounding("[", "]").let { if (':' in it) "[$it]" else it }
-        fun encodeQuery(value: String): String =
-            java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
         return when (node.protocol.lowercase()) {
             "hysteria2", "hy2" -> Hysteria2Profile.share(node)
@@ -1054,6 +1079,129 @@ object LinkParser {
         }
     }
 
+    /** Decodes YAML 1.2 double-quoted (\xHH, \uHHHH, \UHHHHHHHH, \n, \t, \", \\), single-quoted (''), and hex-obfuscated scalars. */
+    internal fun unescapeYamlScalar(raw: String): String {
+        val trimmed = stripYamlComment(raw).trim()
+        val unwrapped = when {
+            trimmed.length >= 2 && trimmed.startsWith('\'') && trimmed.endsWith('\'') ->
+                trimmed.substring(1, trimmed.length - 1).replace("''", "'")
+            trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"') ->
+                unescapeYamlDoubleQuoted(trimmed.substring(1, trimmed.length - 1))
+            else -> trimmed
+        }
+        return if ("\\x" in unwrapped) decodeHexEscapes(unwrapped) else unwrapped
+    }
+
+    private fun stripYamlComment(raw: String): String {
+        var inSingle = false
+        var inDouble = false
+        var escaped = false
+        for (i in raw.indices) {
+            val c = raw[i]
+            when {
+                inDouble -> {
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == '"') inDouble = false
+                }
+                inSingle -> {
+                    if (c == '\'') {
+                        if (i + 1 < raw.length && raw[i + 1] == '\'') continue
+                        inSingle = false
+                    }
+                }
+                c == '"' -> inDouble = true
+                c == '\'' -> inSingle = true
+                c == '#' && (i == 0 || raw[i - 1].isWhitespace()) -> return raw.substring(0, i)
+            }
+        }
+        return raw
+    }
+
+    internal fun decodeHexEscapes(input: String): String {
+        if ("\\x" !in input) return input
+        val out = StringBuilder(input.length)
+        val bytes = java.io.ByteArrayOutputStream()
+        fun flushBytes() {
+            if (bytes.size() > 0) {
+                out.append(String(bytes.toByteArray(), Charsets.UTF_8))
+                bytes.reset()
+            }
+        }
+        var i = 0
+        while (i < input.length) {
+            if (input[i] == '\\' && i + 3 < input.length && input[i + 1] == 'x') {
+                val code = input.substring(i + 2, i + 4).toIntOrNull(16)
+                if (code != null) {
+                    bytes.write(code)
+                    i += 4
+                    continue
+                }
+            }
+            flushBytes()
+            out.append(input[i])
+            i++
+        }
+        flushBytes()
+        return out.toString()
+    }
+
+    internal fun unescapeYamlDoubleQuoted(inner: String): String {
+        if ('\\' !in inner) return inner
+        val out = StringBuilder(inner.length)
+        val hexBytes = java.io.ByteArrayOutputStream()
+        fun flushHex() {
+            if (hexBytes.size() > 0) {
+                out.append(String(hexBytes.toByteArray(), Charsets.UTF_8))
+                hexBytes.reset()
+            }
+        }
+        var i = 0
+        while (i < inner.length) {
+            val c = inner[i]
+            if (c != '\\' || i + 1 >= inner.length) {
+                flushHex()
+                out.append(c)
+                i++
+                continue
+            }
+            when (val next = inner[i + 1]) {
+                'x' -> {
+                    val hex = inner.substring(i + 2, minOf(i + 4, inner.length))
+                    val code = if (hex.length == 2) hex.toIntOrNull(16) else null
+                    if (code != null) { hexBytes.write(code); i += 4 } else { flushHex(); out.append("\\x"); i += 2 }
+                }
+                'u' -> {
+                    flushHex()
+                    val hex = inner.substring(i + 2, minOf(i + 6, inner.length))
+                    val code = if (hex.length == 4) hex.toIntOrNull(16) else null
+                    if (code != null) { out.append(code.toChar()); i += 6 } else { out.append("\\u"); i += 2 }
+                }
+                'U' -> {
+                    flushHex()
+                    val hex = inner.substring(i + 2, minOf(i + 10, inner.length))
+                    val code = if (hex.length == 8) hex.toIntOrNull(16) else null
+                    if (code != null && Character.isValidCodePoint(code)) {
+                        out.append(Character.toChars(code)); i += 10
+                    } else { out.append("\\U"); i += 2 }
+                }
+                '"' -> { flushHex(); out.append('"'); i += 2 }
+                '\\' -> { flushHex(); out.append('\\'); i += 2 }
+                '/' -> { flushHex(); out.append('/'); i += 2 }
+                'n' -> { flushHex(); out.append('\n'); i += 2 }
+                'r' -> { flushHex(); out.append('\r'); i += 2 }
+                't' -> { flushHex(); out.append('\t'); i += 2 }
+                'b' -> { flushHex(); out.append('\b'); i += 2 }
+                'f' -> { flushHex(); out.append('\u000C'); i += 2 }
+                '0' -> { flushHex(); out.append('\u0000'); i += 2 }
+                ' ' -> { flushHex(); out.append(' '); i += 2 }
+                else -> { flushHex(); out.append(next); i += 2 }
+            }
+        }
+        flushHex()
+        return out.toString()
+    }
+
     private fun parseClashInlineMap(text: String): Map<String, String> {
         val result = mutableMapOf<String, String>()
         fun parseObject(body: String, prefix: String) {
@@ -1080,14 +1228,14 @@ object LinkParser {
             for (entry in entries) {
                 val colon = entry.indexOf(':')
                 if (colon <= 0) continue
-                val key = entry.substring(0, colon).trim().trim('"', '\'').lowercase()
+                val key = unescapeYamlScalar(entry.substring(0, colon)).lowercase()
                 val rawVal = entry.substring(colon + 1).trim()
                 if (key.isEmpty()) continue
                 val fullKey = if (prefix.isNotEmpty()) "$prefix.$key" else key
                 if (rawVal.startsWith("{") && rawVal.endsWith("}")) {
                     parseObject(rawVal, fullKey)
                 } else {
-                    result[fullKey] = rawVal.trim('"', '\'')
+                    result[fullKey] = unescapeYamlScalar(rawVal)
                 }
             }
         }
@@ -1099,6 +1247,7 @@ object LinkParser {
         val nodes = mutableListOf<ServerNode>()
         val lines = yamlText.lineSequence()
         var inProxies = false
+        var proxyItemIndent = -1
         val currentProps = mutableMapOf<String, String>()
         val sectionStack = mutableListOf<Pair<Int, String>>()
 
@@ -1115,6 +1264,7 @@ object LinkParser {
             if (stripped.isEmpty() || stripped.startsWith("#")) continue
             if (stripped == "proxies:" || stripped.startsWith("proxies:")) {
                 inProxies = true
+                proxyItemIndent = -1
                 continue
             } else if (inProxies && !line.startsWith(" ") && !line.startsWith("\t") && !stripped.startsWith("-")) {
                 inProxies = false
@@ -1127,13 +1277,25 @@ object LinkParser {
                 var working = stripped
                 var effectiveIndent = rawIndent
                 if (working.startsWith("- ")) {
-                    finishBlock()
-                    working = working.substring(2).trim()
-                    effectiveIndent = rawIndent + 2
-                    if (working.startsWith("{") && working.endsWith("}")) {
-                        val inlineProps = parseClashInlineMap(working)
-                        if (inlineProps.containsKey("server")) {
-                            parseClashProxyMap(inlineProps, subId, subName)?.let { nodes.addBounded(it) }
+                    if (proxyItemIndent < 0 || rawIndent <= proxyItemIndent) {
+                        finishBlock()
+                        proxyItemIndent = rawIndent
+                        working = working.substring(2).trim()
+                        effectiveIndent = rawIndent + 2
+                        if (working.startsWith("{") && working.endsWith("}")) {
+                            val inlineProps = parseClashInlineMap(working)
+                            if (inlineProps.containsKey("server")) {
+                                parseClashProxyMap(inlineProps, subId, subName)?.let { nodes.addBounded(it) }
+                            }
+                            continue
+                        }
+                    } else {
+                        // Nested YAML sequence item (e.g. alpn: \n  - h2) inside the current proxy block.
+                        val item = unescapeYamlScalar(working.substring(2))
+                        val parentKey = sectionStack.joinToString(".") { it.second }
+                        if (parentKey.isNotEmpty() && item.isNotEmpty()) {
+                            val existing = currentProps[parentKey]
+                            currentProps[parentKey] = if (existing.isNullOrEmpty()) item else "$existing,$item"
                         }
                         continue
                     }
@@ -1145,18 +1307,18 @@ object LinkParser {
 
                 if (working.contains(":")) {
                     val colonIdx = working.indexOf(':')
-                    val key = working.substring(0, colonIdx).trim().trim('"', '\'').lowercase()
-                    val value = working.substring(colonIdx + 1).trim().trim('"', '\'')
+                    val key = unescapeYamlScalar(working.substring(0, colonIdx)).lowercase()
+                    val rawValue = working.substring(colonIdx + 1).trim()
                     val prefix = sectionStack.joinToString(".") { it.second }
                     val fullKey = if (prefix.isNotEmpty()) "$prefix.$key" else key
-                    if (value.isEmpty()) {
+                    if (rawValue.isEmpty()) {
                         sectionStack.add(effectiveIndent to key)
-                    } else if (value.startsWith("{") && value.endsWith("}")) {
-                        parseClashInlineMap(value).forEach { (k, v) ->
+                    } else if (rawValue.startsWith("{") && rawValue.endsWith("}")) {
+                        parseClashInlineMap(rawValue).forEach { (k, v) ->
                             currentProps["$fullKey.$k"] = v
                         }
                     } else {
-                        currentProps[fullKey] = value
+                        currentProps[fullKey] = unescapeYamlScalar(rawValue)
                     }
                 }
             }
@@ -1167,6 +1329,10 @@ object LinkParser {
 
     private fun parseClashProxyMap(props: Map<String, String>, subId: String, subName: String): ServerNode? {
         val type = props["type"]?.lowercase() ?: return null
+        if (type == "naive") return NaiveProfile.fromMap(props, subId, subName)
+        if (type in setOf("ssr", "mieru")) return runCatching {
+            ExtendedProxy.fromMap(props + ("type" to type), subId, subName)
+        }.getOrNull()
         val server = props["server"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val port = props["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: if (type in setOf("socks", "socks5")) 1080 else 443
         val name = props["name"] ?: "$type-$server"
@@ -1186,15 +1352,18 @@ object LinkParser {
                 }
                 val sni = props["servername"] ?: props["sni"] ?: props["peer"] ?: ""
                 val fp = props["client-fingerprint"] ?: props["fp"] ?: "chrome"
-                val path = props["ws-opts.path"]
+                val path = props["xhttp-opts.path"]
+                    ?: props["ws-opts.path"]
                     ?: props["grpc-opts.grpc-service-name"]
                     ?: props["h2-opts.path"]
                     ?: props["http-opts.path"]
                     ?: if (network == "grpc") "" else "/"
-                val host = props["ws-opts.headers.host"]
+                val host = props["xhttp-opts.host"]
+                    ?: props["ws-opts.headers.host"]
                     ?: props["headers.host"]
                     ?: props["h2-opts.host"]
                     ?: ""
+                val mode = props["xhttp-opts.mode"] ?: "auto"
 
                 ServerNode(
                     id = UUID.randomUUID().toString(),
@@ -1213,6 +1382,7 @@ object LinkParser {
                     shortId = sid,
                     path = path,
                     host = host,
+                    mode = mode,
                     rawLink = "",
                     subId = subId,
                     subName = subName
@@ -1362,6 +1532,17 @@ object LinkParser {
         for (profileElement in profiles) {
             if (!profileElement.isJsonObject) continue
             val profile = profileElement.asJsonObject
+            val nativeProxy = profile.get("proxy")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            if (nativeProxy != null && nativeProxy.substringBefore("://").lowercase() in setOf("https", "quic") &&
+                !profile.has("outbounds") && (profile.has("listen") || profile.has("extra-headers") || profile.size() == 1)) {
+                val header = jsonString(profile, "extra-headers").orEmpty()
+                val url = "naive+" + nativeProxy.substringBefore('#') +
+                    (if (header.isEmpty()) "" else (if ('?' in nativeProxy.substringBefore('#')) "&" else "?") +
+                        "extra-headers=" + encodeQuery(header)) +
+                    "#" + encodeQuery(jsonString(profile, "name", "remarks") ?: nativeProxy.substringAfter('#', ""))
+                NaiveProfile.parse(url, subId, subName)?.let { nodes.addBounded(it) }
+                continue
+            }
             val inboundArray = jsonArray(profile, "inbounds")
             val outboundArray = jsonArray(profile, "outbounds")
             val isXrayOutboundList = outboundArray?.any { element ->
@@ -1432,6 +1613,10 @@ object LinkParser {
         fullConfigJson: String = ""
     ): ServerNode? {
         val rawType = jsonString(outbound, "protocol", "type")?.lowercase() ?: return null
+        if (rawType == "naive" && fullConfigJson.isNullOrBlank()) {
+            return NaiveProfile.fromMap(outbound.entrySet().filter { it.value.isJsonPrimitive }
+                .associate { it.key to it.value.asString }, subId, subName)
+        }
         val protocol = when (rawType) {
             "ss" -> "shadowsocks"
             "socks5" -> "socks"
@@ -1486,8 +1671,15 @@ object LinkParser {
         val spiderX = jsonString(xrayReality, "spiderX", "spider_x") ?: ""
 
         val singboxTransport = jsonObject(outbound, "transport")
-        val network = normalizeNetwork(
-            jsonString(stream, "network")
+        val isXdns = try {
+            XdnsProfile.isXdnsStream(stream)
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: IllegalStateException) {
+            return null
+        }
+        val network = if (isXdns) XdnsProfile.NETWORK else normalizeNetwork(
+            jsonString(stream, "network", "method")
                 ?: jsonString(outbound, "network")
                 ?: jsonString(singboxTransport, "type")
         )
@@ -1553,6 +1745,75 @@ object LinkParser {
             subId = subId,
             subName = subName,
             fullConfigJson = fullConfigJson
+        )
+    }
+
+    private fun parseSimpleQuery(rawQuery: String?): Map<String, String> {
+        if (rawQuery.isNullOrBlank()) return emptyMap()
+        val map = LinkedHashMap<String, String>()
+        rawQuery.split('&').forEach { pair ->
+            val eq = pair.indexOf('=')
+            if (eq > 0) {
+                val k = pair.substring(0, eq).lowercase()
+                val v = runCatching { java.net.URLDecoder.decode(pair.substring(eq + 1), "UTF-8") }.getOrDefault(pair.substring(eq + 1))
+                map[k] = v
+            }
+        }
+        return map
+    }
+
+    private fun parseTuic(rawLink: String, subId: String, subName: String): ServerNode? {
+        val uri = java.net.URI(rawLink)
+        val host = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]") ?: return null
+        val port = if (uri.port > 0) uri.port else 443
+        val userInfo = uri.rawUserInfo.orEmpty()
+        val colonIdx = userInfo.indexOf(':')
+        val uuid = if (colonIdx >= 0) java.net.URLDecoder.decode(userInfo.substring(0, colonIdx), "UTF-8") else userInfo
+        val password = if (colonIdx >= 0) java.net.URLDecoder.decode(userInfo.substring(colonIdx + 1), "UTF-8") else ""
+        val params = parseSimpleQuery(uri.rawQuery)
+        val remark = uri.rawFragment?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+            ?.takeIf { it.isNotBlank() } ?: "TUIC $host"
+        return ServerNode(
+            id = java.util.UUID.randomUUID().toString(),
+            name = remark,
+            protocol = "tuic",
+            address = host,
+            port = port,
+            uuid = uuid,
+            encryption = password,
+            network = "udp",
+            security = "tls",
+            sni = params["sni"] ?: host,
+            flow = params["congestion_control"] ?: "bbr",
+            fingerprint = params["alpn"] ?: "h3",
+            rawLink = rawLink,
+            subId = subId,
+            subName = subName
+        )
+    }
+
+    private fun parseAnyTls(rawLink: String, subId: String, subName: String): ServerNode? {
+        val uri = java.net.URI(rawLink)
+        val host = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]") ?: return null
+        val port = if (uri.port > 0) uri.port else 443
+        val password = uri.rawUserInfo?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }.orEmpty()
+        val params = parseSimpleQuery(uri.rawQuery)
+        val remark = uri.rawFragment?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+            ?.takeIf { it.isNotBlank() } ?: "AnyTLS $host"
+        return ServerNode(
+            id = java.util.UUID.randomUUID().toString(),
+            name = remark,
+            protocol = "anytls",
+            address = host,
+            port = port,
+            uuid = password,
+            network = "tcp",
+            security = "tls",
+            sni = params["sni"] ?: host,
+            fingerprint = params["fp"] ?: "chrome",
+            rawLink = rawLink,
+            subId = subId,
+            subName = subName
         )
     }
 

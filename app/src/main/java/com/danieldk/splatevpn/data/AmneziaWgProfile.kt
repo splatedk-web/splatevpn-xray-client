@@ -1,12 +1,20 @@
 package com.danieldk.splatevpn.data
 
-import java.net.URI
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
+import java.net.URI
 import java.util.Base64
 import java.util.UUID
+import java.util.zip.Inflater
+
+class AmneziaApiKeyUnsupportedException(message: String) : IllegalArgumentException(message)
 
 internal val ServerNode.isAmneziaWg: Boolean get() = protocol.equals("amneziawg", true)
-internal val ServerNode.usesUdpTransport: Boolean get() = isHysteria2 || isAmneziaWg
+internal val ServerNode.usesUdpTransport: Boolean get() = isHysteria2 || isAmneziaWg || isXdns ||
+    (protocol == "naive" && network == "quic") || (protocol == "mieru" && network.equals("udp", true))
 
 /** A distinct profile: private keys never occupy UUID, rawLink or the Xray JSON column. */
 data class AmneziaWgProfile(
@@ -19,7 +27,8 @@ data class AmneziaWgProfile(
     val presharedKey: String?,
     val allowedIps: List<String>,
     val keepalive: Int,
-    val parameters: Map<String, String>
+    val parameters: Map<String, String>,
+    val keepaliveRange: String? = null
 ) {
     override fun toString() = "AmneziaWgProfile([redacted])"
     fun validated(): AmneziaWgProfile = AmneziaWg.parse(AmneziaWg.conf(this))
@@ -87,17 +96,138 @@ object AmneziaWg {
         require(uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.path.isNullOrEmpty() && !uri.host.isNullOrBlank() && uri.port in 1..65535) { "Invalid AWG endpoint" }
         return uri.host.removeSurrounding("[", "]") to uri.port
     }
+    private const val MAX_SHARE_INFLATE_BYTES = 256 * 1024
     private fun clean(text: String) = text.trim().removePrefix("\uFEFF").trimStart()
     private fun isShare(text: String) = text.startsWith("awg://", true) || text.startsWith("vpn://", true)
-    fun looksLike(text: String) = clean(text).let { it.startsWith("[Interface]", true) || isShare(it) }
+    private fun firstEffectiveLine(text: String): String? =
+        clean(text).lineSequence()
+            .map { it.substringBefore('#').trim() }
+            .firstOrNull { it.isNotEmpty() }
+    fun looksLikeConf(text: String) = firstEffectiveLine(text)?.equals("[Interface]", ignoreCase = true) == true
+    fun looksLike(text: String) = looksLikeConf(text) || isShare(clean(text))
+
+    private fun isZlibHeader(bytes: ByteArray, offset: Int): Boolean {
+        if (offset + 2 > bytes.size) return false
+        val cmf = bytes[offset].toInt() and 0xFF
+        val flg = bytes[offset + 1].toInt() and 0xFF
+        return (cmf and 0x0F) == 8 && ((cmf shl 8) or flg) % 31 == 0
+    }
+
+    private fun inflateZlib(bytes: ByteArray, offset: Int): ByteArray? {
+        if (!isZlibHeader(bytes, offset)) return null
+        val inflater = Inflater()
+        return try {
+            inflater.setInput(bytes, offset, bytes.size - offset)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buf)
+                if (n == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) return null
+                    break
+                }
+                total += n
+                require(total <= MAX_SHARE_INFLATE_BYTES) { "AWG profile exceeds 256 KiB" }
+                out.write(buf, 0, n)
+            }
+            if (!inflater.finished()) return null
+            out.toByteArray()
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            inflater.end()
+        }
+    }
+
+    private fun extractConfFromElement(element: JsonElement?): String? {
+        if (element == null || element.isJsonNull) return null
+        if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+            val raw = clean(element.asString)
+            if (looksLikeConf(raw)) return raw
+            if (raw.startsWith("{")) {
+                val nested = runCatching { JsonParser.parseString(raw) }.getOrNull()
+                if (nested != null && nested.isJsonObject) {
+                    return extractConfFromElement(nested.asJsonObject["config"])
+                }
+            }
+            return null
+        }
+        if (element.isJsonObject) {
+            val obj = element.asJsonObject
+            return extractConfFromElement(obj["config"]) ?: extractConfFromElement(obj["last_config"])
+        }
+        return null
+    }
+
+    private fun extractFromAmneziaJson(jsonText: String): Pair<String, String?> {
+        val root = try {
+            JsonParser.parseString(jsonText).asJsonObject
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Malformed Amnezia VPN JSON")
+        }
+        val name = (root["description"] ?: root["name"])
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString?.trim()?.takeIf { it.isNotEmpty() }?.take(256)
+
+        val containers = root["containers"]?.takeIf { it.isJsonArray }?.asJsonArray
+        if (containers != null) {
+            val defaultContainer = root["defaultContainer"]
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            val ordered = containers.mapNotNull { it.takeIf(JsonElement::isJsonObject)?.asJsonObject }
+                .sortedByDescending { c ->
+                    val cname = c["container"]?.takeIf { it.isJsonPrimitive }?.asString
+                    defaultContainer != null && cname.equals(defaultContainer, ignoreCase = true)
+                }
+            for (container in ordered) {
+                for (proto in listOf("awg", "awg2", "wireguard")) {
+                    extractConfFromElement(container[proto])?.let { return it to name }
+                }
+                extractConfFromElement(container)?.let { return it to name }
+            }
+        }
+        extractConfFromElement(root)?.let { return it to name }
+
+        if (root.has("api_config") || root.has("api_endpoint") || root.has("auth_data") || root.has("api_key")) {
+            throw AmneziaApiKeyUnsupportedException("Amnezia API/Premium key requires official AmneziaVPN client")
+        }
+        throw IllegalArgumentException("Unsupported Amnezia VPN container format")
+    }
+
+    private fun decodeShare(normalized: String): Pair<String, String?> {
+        val payload = normalized.substringAfter("://").substringBefore('#').trim()
+        val bytes = try {
+            Base64.getUrlDecoder().decode(payload)
+        } catch (_: IllegalArgumentException) {
+            Base64.getDecoder().decode(payload)
+        }
+        val inflated = (if (bytes.size > 4) inflateZlib(bytes, 4) else null) ?: inflateZlib(bytes, 0)
+        val decoded = clean((inflated ?: bytes).toString(Charsets.UTF_8))
+        return if (decoded.startsWith("{")) extractFromAmneziaJson(decoded) else decoded to null
+    }
+
+    fun checkNotUnsupportedApiKey(input: String) {
+        val normalized = clean(input)
+        if (!isShare(normalized) || '\n' in normalized) return
+        try {
+            decodeShare(normalized)
+        } catch (e: AmneziaApiKeyUnsupportedException) {
+            throw e
+        } catch (_: Exception) {
+            // Other malformed inputs keep standard invalid-link behavior.
+        }
+    }
+
     fun parse(input: String): AmneziaWgProfile {
         require(input.length <= 64 * 1024) { "AWG profile exceeds 64 KiB" }
         val normalized = clean(input)
-        val text = if (isShare(normalized)) {
-            val payload = normalized.substringAfter("://").substringBefore('#')
-            val bytes = try { Base64.getUrlDecoder().decode(payload) } catch (_: IllegalArgumentException) { Base64.getDecoder().decode(payload) }
-            clean(bytes.toString(Charsets.UTF_8))
-        } else normalized
+        val text = if (isShare(normalized)) decodeShare(normalized).first else normalized
+        return parseConfText(text)
+    }
+
+    private fun parseConfText(text: String): AmneziaWgProfile {
         require(text.length <= 64 * 1024) { "AWG profile exceeds 64 KiB" }
         var section = ""; var peers = 0
         val device = linkedMapOf<String, String>(); val peer = linkedMapOf<String, String>()
@@ -124,8 +254,14 @@ object AmneziaWg {
         require(mtu in 576..9000) { "Invalid AWG MTU" }
         // A client always uses an ephemeral listen port, preventing probe/main port collisions.
         device["listenport"]?.let { require(it.toIntOrNull() in 0..65535) { "Invalid AWG listen port" } }
-        val keepalive = peer["persistentkeepalive"]?.toIntOrNull() ?: if (peer.containsKey("persistentkeepalive")) error("Invalid AWG keepalive") else 0
-        require(keepalive in 0..65535) { "Invalid AWG keepalive" }
+        val (keepalive, keepaliveRange) = peer["persistentkeepalive"]?.let { rawKeepalive ->
+            require(rawKeepalive.matches(Regex("[0-9]+(?:-[0-9]+)?"))) { "Invalid AWG keepalive" }
+            val bounds = rawKeepalive.split('-').map { it.toIntOrNull() }
+            val lo = bounds[0]
+            val hi = bounds.getOrElse(1) { lo }
+            require(lo != null && hi != null && lo in 0..65535 && hi in lo..65535) { "Invalid AWG keepalive" }
+            lo to (if (bounds.size == 2 && lo != hi) "$lo-$hi" else null)
+        } ?: (0 to null)
         val endpoint = requireNotNull(peer["endpoint"]) { "AWG endpoint is missing" }; endpoint(endpoint)
         val allowed = list(peer["allowedips"]).map(::cidr); require(allowed.isNotEmpty() && allowed.size <= 256) { "AWG AllowedIPs is missing" }
         val parameters = device.filterKeys { it in parameterNames }.mapKeys { parameterNames.getValue(it.key) }.mapValues { (name, value) ->
@@ -154,20 +290,27 @@ object AmneziaWg {
         val jmin = parameters["Jmin"]?.toInt() ?: 0; val jmax = parameters["Jmax"]?.toInt() ?: jmin
         require(jmax >= jmin) { "AWG Jmax must be at least Jmin" }
         return AmneziaWgProfile(key(requireNotNull(device["privatekey"]) { "AWG private key is missing" }), addresses, dns, mtu, endpoint,
-            key(requireNotNull(peer["publickey"]) { "AWG public key is missing" }), peer["presharedkey"]?.let(::key), allowed, keepalive, parameters)
+            key(requireNotNull(peer["publickey"]) { "AWG public key is missing" }), peer["presharedkey"]?.let(::key), allowed, keepalive, parameters, keepaliveRange)
     }
     fun conf(p: AmneziaWgProfile): String = buildString {
         appendLine("[Interface]"); appendLine("PrivateKey = ${p.privateKey}"); appendLine("Address = ${p.addresses.joinToString(", ")}")
         if (p.dns.isNotEmpty()) appendLine("DNS = ${p.dns.joinToString(", ")}")
         appendLine("MTU = ${p.mtu}"); p.parameters.toSortedMap().forEach { (k, v) -> appendLine("$k = $v") }
         appendLine("[Peer]"); appendLine("PublicKey = ${p.publicKey}"); p.presharedKey?.let { appendLine("PresharedKey = $it") }
-        appendLine("Endpoint = ${p.endpoint}"); appendLine("AllowedIPs = ${p.allowedIps.joinToString(", ")}"); appendLine("PersistentKeepalive = ${p.keepalive}")
+        appendLine("Endpoint = ${p.endpoint}"); appendLine("AllowedIPs = ${p.allowedIps.joinToString(", ")}")
+        appendLine("PersistentKeepalive = ${p.keepaliveRange ?: p.keepalive}")
     }
     fun share(profile: AmneziaWgProfile) = "awg://" + Base64.getUrlEncoder().withoutPadding().encodeToString(conf(profile).toByteArray())
     fun node(input: String, subId: String = "", subName: String = ""): ServerNode {
-        val p = parse(input); val (host, port) = endpoint(p.endpoint)
+        require(input.length <= 64 * 1024) { "AWG profile exceeds 64 KiB" }
         val normalized = clean(input)
-        val name = if (isShare(normalized) && '#' in normalized) java.net.URLDecoder.decode(normalized.substringAfter('#'), "UTF-8").take(256) else "AmneziaWG · $host"
+        val (confText, jsonName) = if (isShare(normalized)) decodeShare(normalized) else normalized to null
+        val p = parseConfText(confText)
+        val (host, port) = endpoint(p.endpoint)
+        val fragmentName = if (isShare(normalized) && '#' in normalized) {
+            java.net.URLDecoder.decode(normalized.substringAfter('#'), "UTF-8").trim().takeIf { it.isNotEmpty() }?.take(256)
+        } else null
+        val name = fragmentName ?: jsonName ?: "AmneziaWG · $host"
         return ServerNode(id = UUID.randomUUID().toString(), name = name, protocol = "amneziawg", address = host, port = port,
             network = "udp", subId = subId, subName = subName, amneziaWg = p)
     }
@@ -180,7 +323,7 @@ object AmneziaWg {
         }
         appendLine("replace_peers=true"); appendLine("public_key=${hex(p.publicKey)}")
         p.presharedKey?.let { appendLine("preshared_key=${hex(it)}") }; appendLine("endpoint=$resolvedEndpoint")
-        appendLine("persistent_keepalive_interval=${p.keepalive}"); appendLine("replace_allowed_ips=true")
+        appendLine("persistent_keepalive_interval=${p.keepaliveRange ?: p.keepalive}"); appendLine("replace_allowed_ips=true")
         p.allowedIps.forEach { appendLine("allowed_ip=$it") }
     }
 }

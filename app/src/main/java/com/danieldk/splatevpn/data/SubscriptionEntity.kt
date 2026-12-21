@@ -26,5 +26,6 @@ data class SubscriptionEntity(
     @androidx.room.ColumnInfo(defaultValue = "0") val useSubscriptionRules: Boolean = false,
     @androidx.room.ColumnInfo(defaultValue = "''") val importedRulesJson: String = "",
     @androidx.room.ColumnInfo(defaultValue = "0") val importedRulesSkipped: Int = 0,
-    @androidx.room.ColumnInfo(defaultValue = "''") val publisherMetadataJson: String = ""
+    @androidx.room.ColumnInfo(defaultValue = "''") val publisherMetadataJson: String = "",
+    val deletedNodeKeys: String? = null
 )

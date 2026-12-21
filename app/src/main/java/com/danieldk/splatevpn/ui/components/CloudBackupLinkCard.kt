@@ -3,6 +3,8 @@ package com.danieldk.splatevpn.ui.components
 import com.danieldk.splatevpn.ui.components.SplateTextButton as TextButton
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,10 +25,15 @@ fun CloudBackupLinkCard(importer: CloudBackupLinkImporter) {
     val clipboard = LocalClipboardManager.current
     var url by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(strings.localized("Восстановить по ссылке из облака", "Restore from a cloud link"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Text(strings.localized("Вставьте ссылку на JSON-файл резервной копии. Клиент загрузит файл и покажет его состав перед восстановлением. Выбирать папку не нужно.",
-            "Paste a link to a JSON backup file. The client downloads it and shows its contents before restoring. No folder selection is needed."), color = colors.textSecondary)
+    Column(Modifier.fillMaxWidth().liquidGlass(cornerRadius = 20, innerSheen = true).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SplateCardHeader(
+            icon = Icons.Default.CloudDownload,
+            title = strings.localized("Восстановить по ссылке из облака", "Restore from a cloud link"),
+            subtitle = strings.localized(
+                "Google Drive, Яндекс Диск, Dropbox или прямая HTTPS-ссылка на JSON-копию",
+                "Google Drive, Yandex Disk, Dropbox or direct HTTPS link to a JSON backup"
+            )
+        )
         OutlinedTextField(url, { url = it.take(8192) }, Modifier.fillMaxWidth(),
             label = { Text(strings.localized("Ссылка на резервную копию", "Backup file link")) }, singleLine = true, enabled = !state.busy,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))

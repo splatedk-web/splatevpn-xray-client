@@ -226,6 +226,7 @@ class XrayConfigGeneratorTest {
                 assertEquals("proxy", socket["dialerProxy"].asString)
                 assertEquals("ForceIPv4", socket["domainStrategy"].asString)
                 assertFalse(relay.getAsJsonObject("settings").has("fragment"))
+                assertFalse(relay.getAsJsonObject("streamSettings").has("finalmask"))
                 val rules = json.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
                 val doh = rules.first { it.getAsJsonArray("domain")?.any { d -> d.asString == "full:${provider.host}" } == true }
                 assertEquals("proxy", doh["outboundTag"].asString)
@@ -266,9 +267,15 @@ class XrayConfigGeneratorTest {
                 assertFalse(inbound.getAsJsonObject("settings").get("udp").asBoolean)
                 val dns = json.getAsJsonObject("dns")
                 assertTrue(dns.get("disableFallbackIfMatch").asBoolean)
+                assertFalse("Probe config must not pin static SmartDNS hosts", dns.getAsJsonObject("hosts")?.has(provider.host) == true)
                 val servers = dns.getAsJsonArray("servers")
-                assertEquals(2, servers.size())
-                val server = servers.first().asJsonObject
+                assertEquals(3, servers.size())
+                val bootstrap = servers[0].asJsonObject
+                assertEquals("tcp://77.88.8.8:53", bootstrap.get("address").asString)
+                assertTrue(bootstrap.get("skipFallback").asBoolean)
+                assertTrue(bootstrap.get("finalQuery").asBoolean)
+                assertEquals(listOf("full:${provider.host}"), bootstrap.getAsJsonArray("domains").map { it.asString })
+                val server = servers[1].asJsonObject
                 assertEquals(provider.dohUrl, server.get("address").asString)
                 assertTrue(server.get("skipFallback").asBoolean)
                 assertTrue(server.getAsJsonArray("domains").any { it.asString == "full:gemini.google.com" })
@@ -279,13 +286,18 @@ class XrayConfigGeneratorTest {
                 assertEquals("dns-probe", rules.last().get("outboundTag").asString)
                 val outbounds = json.getAsJsonArray("outbounds").map { it.asJsonObject }
                 val ai = outbounds.first { it.get("tag").asString == "ai-probe" }
-                assertEquals(fragment, ai.getAsJsonObject("settings").has("fragment"))
+                assertFalse(ai.getAsJsonObject("settings").has("fragment"))
+                assertEquals(fragment, ai.getAsJsonObject("streamSettings").has("finalmask"))
                 assertEquals("ForceIPv4", ai.getAsJsonObject("streamSettings").getAsJsonObject("sockopt").get("domainStrategy").asString)
                 val doh = outbounds.first { it.get("tag").asString == "dns-probe" }
                 assertFalse(doh.has("settings"))
                 val providerOut = outbounds.firstOrNull { it.get("tag").asString == "provider-probe" }
                 assertEquals(fragment, providerOut != null)
-                if (fragment) assertTrue(requireNotNull(providerOut).getAsJsonObject("settings").has("fragment"))
+                if (fragment) {
+                    val out = requireNotNull(providerOut)
+                    assertFalse(out.getAsJsonObject("settings").has("fragment"))
+                    assertTrue(out.getAsJsonObject("streamSettings").has("finalmask"))
+                }
                 assertFalse(json.toString().contains("\"tag\":\"proxy\""))
             }
         }
@@ -302,8 +314,20 @@ class XrayConfigGeneratorTest {
             assertEquals(provider.key, provider.dohUrl, scoped.get("address").asString)
             assertTrue(scoped.get("skipFallback").asBoolean)
             assertTrue(dns.get("disableFallbackIfMatch").asBoolean)
-            assertEquals(provider.bootstrapIpv4, dns.getAsJsonObject("hosts").getAsJsonArray(provider.host).map { it.asString })
-            val rule = config.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }.first {
+            assertFalse("SmartDNS host must not be statically pinned in dns.hosts", dns.getAsJsonObject("hosts").has(provider.host))
+            val bootstrap = dns.getAsJsonArray("servers").first {
+                it.isJsonObject && it.asJsonObject.get("tag")?.asString == "dns-bootstrap-direct"
+            }.asJsonObject
+            assertEquals("tcp://77.88.8.8:53", bootstrap.get("address").asString)
+            assertTrue(bootstrap.get("skipFallback").asBoolean)
+            assertTrue(bootstrap.get("finalQuery").asBoolean)
+            assertTrue(bootstrap.getAsJsonArray("domains").any { d -> d.asString == "full:${provider.host}" })
+            val rules = config.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
+            assertTrue(rules.any {
+                it.getAsJsonArray("inboundTag")?.any { tag -> tag.asString == "dns-bootstrap-direct" } == true &&
+                    it.get("outboundTag")?.asString == "direct"
+            })
+            val rule = rules.first {
                 it.getAsJsonArray("domain")?.any { d -> d.asString == "full:${provider.host}" } == true
             }
             assertEquals("direct", rule.get("outboundTag").asString)
@@ -316,15 +340,82 @@ class XrayConfigGeneratorTest {
     fun generalAndAiSmartDns_areIndependentAndBothBootstrapped() {
         val config = JsonParser.parseString(generator.generateConfig(null, dnsProvider = "geohide", aiDnsProvider = "malw_gateway")).asJsonObject
         val dns = config.getAsJsonObject("dns")
-        assertTrue(dns.getAsJsonObject("hosts").has("geohide.ru"))
-        assertTrue(dns.getAsJsonObject("hosts").has("5u35p8m9i7.cloudflare-gateway.com"))
+        assertFalse(dns.getAsJsonObject("hosts").has("geohide.ru"))
+        assertFalse(dns.getAsJsonObject("hosts").has("5u35p8m9i7.cloudflare-gateway.com"))
         val servers = dns.getAsJsonArray("servers")
+        val bootstrap = servers.first {
+            it.isJsonObject && it.asJsonObject.get("tag")?.asString == "dns-bootstrap-direct"
+        }.asJsonObject
+        val bootstrapDomains = bootstrap.getAsJsonArray("domains").map { it.asString }
+        assertTrue(bootstrapDomains.contains("full:geohide.ru"))
+        assertTrue(bootstrapDomains.contains("full:5u35p8m9i7.cloudflare-gateway.com"))
         assertTrue(servers.any { it.isJsonPrimitive && it.asString == "https://geohide.ru/dns-query" })
         assertTrue(servers.any { it.isJsonObject && it.asJsonObject.get("address").asString == "https://5u35p8m9i7.cloudflare-gateway.com/dns-query" })
         val domains = config.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }.first {
             it.getAsJsonArray("domain")?.any { d -> d.asString == "full:geohide.ru" } == true
         }.getAsJsonArray("domain").map { it.asString }
         assertTrue(domains.contains("full:5u35p8m9i7.cloudflare-gateway.com"))
+    }
+
+    @Test
+    fun dynamicSmartDnsAndCustomDohBootstrapCoversDirectVpnGlobalAndRegions() {
+        // 1. Direct SmartDNS outside RU uses tcp://1.1.1.1:53 with dns-bootstrap-direct -> direct
+        val intlDirect = JsonParser.parseString(generator.generateConfig(null, mode = "smart", routingRegion = "us",
+            bypassAi = true, aiRoutingMode = "dns_ai", aiDnsProvider = "dns_ai")).asJsonObject
+        val intlHosts = intlDirect.getAsJsonObject("dns").getAsJsonObject("hosts")
+        assertFalse(intlHosts.has("dns.dns-ai.ru"))
+        val intlBootstrap = intlDirect.getAsJsonObject("dns").getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject["tag"]?.asString == "dns-bootstrap-direct"
+        }.asJsonObject
+        assertEquals("tcp://1.1.1.1:53", intlBootstrap["address"].asString)
+        assertTrue(intlBootstrap["skipFallback"].asBoolean)
+        assertTrue(intlBootstrap["finalQuery"].asBoolean)
+        assertEquals(listOf("full:dns.dns-ai.ru"), intlBootstrap.getAsJsonArray("domains").map { it.asString })
+        assertTrue(intlDirect.getAsJsonObject("routing").getAsJsonArray("rules").any {
+            it.asJsonObject.getAsJsonArray("inboundTag")?.any { tag -> tag.asString == "dns-bootstrap-direct" } == true &&
+                it.asJsonObject["outboundTag"]?.asString == "direct"
+        })
+
+        // 2. Tunneled SmartDNS (dns_vpn) uses https://1.1.1.1/dns-query via dns-query -> proxy
+        val vpnSmart = JsonParser.parseString(generator.generateConfig(null, mode = "smart_ru",
+            bypassAi = true, aiRoutingMode = "dns_vpn", aiDnsProvider = "geohide")).asJsonObject
+        assertFalse(vpnSmart.getAsJsonObject("dns").getAsJsonObject("hosts").has("geohide.ru"))
+        val vpnBootstrap = vpnSmart.getAsJsonObject("dns").getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject["tag"]?.asString == "dns-query"
+        }.asJsonObject
+        assertEquals("https://1.1.1.1/dns-query", vpnBootstrap["address"].asString)
+        assertTrue(vpnBootstrap["skipFallback"].asBoolean)
+        assertTrue(vpnBootstrap["finalQuery"].asBoolean)
+        assertEquals(listOf("full:geohide.ru"), vpnBootstrap.getAsJsonArray("domains").map { it.asString })
+        assertTrue(vpnSmart.getAsJsonObject("routing").getAsJsonArray("rules").any {
+            it.asJsonObject.getAsJsonArray("inboundTag")?.any { tag -> tag.asString == "dns-query" } == true &&
+                it.asJsonObject["outboundTag"]?.asString == "proxy"
+        })
+
+        // 3. Global mode generalSmartDns uses https://1.1.1.1/dns-query via dns-query -> proxy
+        val globalSmart = JsonParser.parseString(generator.generateConfig(null, mode = "global",
+            bypassAi = false, dnsProvider = "geohide")).asJsonObject
+        assertFalse(globalSmart.getAsJsonObject("dns").getAsJsonObject("hosts").has("geohide.ru"))
+        val globalBootstrap = globalSmart.getAsJsonObject("dns").getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject["tag"]?.asString == "dns-query"
+        }.asJsonObject
+        assertEquals("https://1.1.1.1/dns-query", globalBootstrap["address"].asString)
+        assertEquals(listOf("full:geohide.ru"), globalBootstrap.getAsJsonArray("domains").map { it.asString })
+        val globalDohRule = globalSmart.getAsJsonObject("routing").getAsJsonArray("rules").first {
+            it.asJsonObject.getAsJsonArray("domain")?.any { d -> d.asString == "full:geohide.ru" } == true
+        }.asJsonObject
+        assertEquals("proxy", globalDohRule["outboundTag"].asString)
+
+        // 4. Custom DoH by domain uses https://1.1.1.1/dns-query via dns-query -> proxy
+        val customDoh = JsonParser.parseString(generator.generateConfig(null, bypassAi = false,
+            dnsProvider = "custom", customDohUrl = "https://resolver.example/dns-query")).asJsonObject
+        val customBootstrap = customDoh.getAsJsonObject("dns").getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject["tag"]?.asString == "dns-query"
+        }.asJsonObject
+        assertEquals("https://1.1.1.1/dns-query", customBootstrap["address"].asString)
+        assertTrue(customBootstrap["skipFallback"].asBoolean)
+        assertTrue(customBootstrap["finalQuery"].asBoolean)
+        assertEquals(listOf("full:resolver.example"), customBootstrap.getAsJsonArray("domains").map { it.asString })
     }
 
     @Test
@@ -369,6 +460,7 @@ class XrayConfigGeneratorTest {
         val json = JsonParser.parseString(generator.generateConfig(null, aiDnsProvider = "malw")).asJsonObject
         val outbound = json.getAsJsonArray("outbounds").first { it.asJsonObject.get("tag").asString == "ai-direct" }.asJsonObject
         assertFalse(outbound.getAsJsonObject("settings").has("fragment"))
+        assertFalse(outbound.getAsJsonObject("streamSettings").has("finalmask"))
         assertEquals("ForceIPv4", outbound.getAsJsonObject("streamSettings").getAsJsonObject("sockopt").get("domainStrategy").asString)
     }
 
@@ -380,7 +472,8 @@ class XrayConfigGeneratorTest {
         }
         assertEquals("ai-direct", rule.get("outboundTag").asString)
         val outbound = json.getAsJsonArray("outbounds").first { it.asJsonObject.get("tag").asString == "ai-direct" }.asJsonObject
-        assertTrue(outbound.getAsJsonObject("settings").has("fragment"))
+        assertFalse(outbound.getAsJsonObject("settings").has("fragment"))
+        assertTrue(outbound.getAsJsonObject("streamSettings").has("finalmask"))
     }
 
     @Test
@@ -400,8 +493,12 @@ class XrayConfigGeneratorTest {
         assertFalse(domains.contains("domain:bing.com"))
         assertTrue(smartDns.get("skipFallback").asBoolean)
         assertTrue(dns.get("disableFallbackIfMatch").asBoolean)
-        assertEquals(listOf("194.87.196.13", "45.151.102.219"),
-            dns.getAsJsonObject("hosts").getAsJsonArray("dns.dns-ai.ru").map { it.asString })
+        assertFalse(dns.getAsJsonObject("hosts").has("dns.dns-ai.ru"))
+        val bootstrap = dns.getAsJsonArray("servers").first {
+            it.isJsonObject && it.asJsonObject.get("tag")?.asString == "dns-bootstrap-direct"
+        }.asJsonObject
+        assertEquals("tcp://77.88.8.8:53", bootstrap.get("address").asString)
+        assertEquals(listOf("full:dns.dns-ai.ru"), bootstrap.getAsJsonArray("domains").map { it.asString })
 
         val rules = json.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
         fun routeFor(domain: String) = rules.first { rule ->
@@ -537,7 +634,12 @@ class XrayConfigGeneratorTest {
     fun aiSmartDns_fragmentsDirectTlsEvenWithoutServerTlsAndBlocksQuic() {
         val json = JsonParser.parseString(generator.generateConfig(null, blockQuic = false, aiTlsFragment = true)).asJsonObject
         val outbound = json.getAsJsonArray("outbounds").first { it.asJsonObject.get("tag").asString == "ai-direct" }.asJsonObject
-        assertEquals("tlshello", outbound.getAsJsonObject("settings").getAsJsonObject("fragment").get("packets").asString)
+        assertFalse(outbound.getAsJsonObject("settings").has("fragment"))
+        val fragmentEntry = outbound.getAsJsonObject("streamSettings")
+            .getAsJsonObject("finalmask")
+            .getAsJsonArray("tcp")[0].asJsonObject
+        assertEquals("fragment", fragmentEntry.get("type").asString)
+        assertEquals("tlshello", fragmentEntry.getAsJsonObject("settings").get("packets").asString)
         assertEquals("ForceIPv4", outbound.getAsJsonObject("streamSettings").getAsJsonObject("sockopt").get("domainStrategy").asString)
         val rules = json.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
         val dohRule = rules.first { it.getAsJsonArray("domain")?.any { d -> d.asString == "full:dns.dns-ai.ru" } == true }
@@ -911,5 +1013,126 @@ class XrayConfigGeneratorTest {
                 assertTrue("Network in routing rule must be a string primitive", rule.get("network").isJsonPrimitive && rule.get("network").asJsonPrimitive.isString)
             }
         }
+    }
+
+    @Test
+    fun dnsCheckCredentialsMultiplexOntoSingleSocksInbound() {
+        val mainAccess = LocalProxyCredentials("splate_main", "pass_main_123456")
+        val dnsAccess = LocalProxyCredentials("splate_dns", "pass_dns_123456")
+        val config = JsonParser.parseString(
+            generator.generateConfig(
+                node = null,
+                socksPort = 41234,
+                dnsProbePort = null,
+                dnsCheckCredentials = dnsAccess,
+                localProxyAccess = mainAccess
+            )
+        ).asJsonObject
+
+        val inbounds = config.getAsJsonArray("inbounds").map { it.asJsonObject }
+        assertEquals(listOf("socks-in"), inbounds.map { it["tag"].asString })
+        val accounts = inbounds.single().getAsJsonObject("settings").getAsJsonArray("accounts")
+            .map { it.asJsonObject["user"].asString to it.asJsonObject["pass"].asString }
+        assertTrue(accounts.contains(mainAccess.username to mainAccess.password))
+        assertTrue(accounts.contains(dnsAccess.username to dnsAccess.password))
+
+        val topRule = config.getAsJsonObject("routing").getAsJsonArray("rules")[0].asJsonObject
+        assertEquals(listOf("socks-in"), topRule.getAsJsonArray("inboundTag").map { it.asString })
+        assertEquals(listOf(dnsAccess.username), topRule.getAsJsonArray("user").map { it.asString })
+        assertEquals("dns-check-proxy", topRule["outboundTag"].asString)
+        assertTrue(config.getAsJsonArray("outbounds").any { it.asJsonObject["tag"].asString == "dns-check-proxy" })
+    }
+
+    @Test
+    fun appIdentityAndDnsCheckShareSingleLoopbackSocksPort() {
+        val mainAccess = LocalProxyCredentials("splate_main", "pass_main_123456")
+        val dnsAccess = LocalProxyCredentials("splate_dns", "pass_dns_123456")
+        val fallbackAccess = LocalProxyCredentials("splate_tun_fb", "pass_tun_123456")
+        val appAccess = AppIdentityAccess(41235, setOf("org.example.app"), fallbackAccess)
+        val rule = com.danieldk.splatevpn.data.AdvancedRouteRule(
+            id = "r1",
+            name = "App rule",
+            enabled = true,
+            outbound = "direct",
+            packages = listOf("org.example.app"),
+            domains = listOf("example.org")
+        )
+
+        val config = JsonParser.parseString(
+            generator.generateConfig(
+                node = null,
+                socksPort = 41235,
+                dnsProbePort = null,
+                dnsCheckCredentials = dnsAccess,
+                localProxyAccess = mainAccess,
+                advancedRules = listOf(rule),
+                appIdentityAccess = appAccess
+            )
+        ).asJsonObject
+
+        val inbounds = config.getAsJsonArray("inbounds").map { it.asJsonObject }
+        assertEquals(listOf("socks-in"), inbounds.map { it["tag"].asString })
+        val users = inbounds.single().getAsJsonObject("settings").getAsJsonArray("accounts")
+            .map { it.asJsonObject["user"].asString }.toSet()
+        assertTrue(mainAccess.username in users)
+        assertTrue(dnsAccess.username in users)
+        assertTrue(fallbackAccess.username in users)
+        assertTrue(appAccess.usernames.all { it in users })
+
+        val appRules = config.getAsJsonObject("routing").getAsJsonArray("rules")
+            .map { it.asJsonObject }
+            .filter { it.has("user") && it.getAsJsonArray("user").any { u -> u.asString in appAccess.usernames } }
+        assertEquals(1, appRules.size)
+        assertEquals(listOf("socks-in"), appRules.single().getAsJsonArray("inboundTag").map { it.asString })
+    }
+
+    @Test
+    fun duplicateDnsCheckUsernameThrows() {
+        val same = LocalProxyCredentials("splate_dup", "pass_123456")
+        assertThrows(IllegalArgumentException::class.java) {
+            generator.generateConfig(
+                node = null,
+                socksPort = 41236,
+                dnsCheckCredentials = same,
+                localProxyAccess = same
+            )
+        }
+    }
+
+    @Test
+    fun dnsOutRejectsNonIpQueriesAndQueryStrategyMatchesBlockIpv6() {
+        fun assertRejectNonIpRules(dnsOutbound: com.google.gson.JsonObject) {
+            val settings = dnsOutbound.getAsJsonObject("settings")
+            assertFalse("Deprecated nonIPQuery must not be emitted", settings.has("nonIPQuery"))
+            assertFalse("Deprecated blockTypes must not be emitted", settings.has("blockTypes"))
+            val rules = settings.getAsJsonArray("rules")
+            assertEquals(2, rules.size())
+            val hijack = rules[0].asJsonObject
+            assertEquals("hijack", hijack["action"].asString)
+            assertEquals("1,28", hijack["qType"].asString)
+            val reject = rules[1].asJsonObject
+            assertEquals("return", reject["action"].asString)
+            assertEquals(5, reject["rCode"].asInt)
+        }
+
+        val ipv4Only = JsonParser.parseString(generator.generateConfig(node = null, blockIpv6 = true)).asJsonObject
+        assertEquals("UseIPv4", ipv4Only.getAsJsonObject("dns")["queryStrategy"].asString)
+        val dnsOutProd = ipv4Only.getAsJsonArray("outbounds").map { it.asJsonObject }
+            .first { it["tag"].asString == "dns-out" }
+        assertRejectNonIpRules(dnsOutProd)
+
+        val dualStack = JsonParser.parseString(generator.generateConfig(node = null, blockIpv6 = false)).asJsonObject
+        assertEquals("UseIP", dualStack.getAsJsonObject("dns")["queryStrategy"].asString)
+
+        val probe = JsonParser.parseString(
+            generator.generateAiDnsProbeConfig("dns_ai", fragment = false, socksPort = 29111, routingRegion = "us")
+        ).asJsonObject
+        assertEquals("tcp://1.1.1.1:53", probe.getAsJsonObject("dns").getAsJsonArray("servers")[0].asJsonObject["address"].asString)
+
+        val torNode = ServerNode("tor", "Tor", "socks", "127.0.0.1", 9050, security = "none")
+        val torJson = JsonParser.parseString(TorRoutingPolicy.apply(generator.generateConfig(torNode))).asJsonObject
+        val dnsOutTor = torJson.getAsJsonArray("outbounds").map { it.asJsonObject }
+            .first { it["tag"].asString == "dns-out" }
+        assertRejectNonIpRules(dnsOutTor)
     }
 }

@@ -680,151 +680,546 @@
     <string name="extra_677" formatted="false">Не удалось открыть ссылку</string>
     <string name="extra_678" formatted="false">Нужна проверка</string>
     <string name="extra_679" formatted="false">Режим подключения: %s</string>
-    <string name="extra_680" formatted="false">Автоматически при сохранении</string>
-    <string name="extra_681" formatted="false">Сервер для этого правила</string>
-    <string name="extra_682" formatted="false">Основной VPN (текущий активный)</string>
-    <string name="extra_683" formatted="false">Заполните хотя бы одно условие (домены, приложения, IP или порты)</string>
-    <string name="extra_684" formatted="false">Правило: %s</string>
-    <string name="extra_685" formatted="false">Ошибка валидации правила</string>
-    <string name="extra_686" formatted="false">Выбор сервера для правила</string>
-    <string name="extra_687" formatted="false">Поиск сервера</string>
-    <string name="extra_688" formatted="false">Основной VPN (автовыбор)</string>
-    <string name="extra_689" formatted="false">Использовать текущий подключённый узел</string>
-    <string name="extra_690" formatted="false">Сеть и проверки</string>
-    <string name="extra_691" formatted="false">Подписки, мосты, геоданные, фильтры и WebDAV. Без перехода на прямое соединение.</string>
-    <string name="extra_692" formatted="false">Адрес сервера скрыт. Показать на 15 секунд</string>
-    <string name="extra_693" formatted="false">Список мостов пуст. Загрузите TOP-100 ниже или отключите использование мостов.</string>
-    <string name="extra_694" formatted="false">Тест задержки</string>
-    <string name="extra_695" formatted="false">Проверка доступности и задержки мостов…</string>
-    <string name="extra_696" formatted="false">Сменить цепочку (New Identity)</string>
-    <string name="extra_697" formatted="false">Список мостов TOP-100 из GitHub. После первой загрузки можно обновлять его автоматически.</string>
-    <string name="extra_698" formatted="false">Обновлять TOP-100 каждые 12 часов</string>
-    <string name="extra_699" formatted="false">Расписание обновлений сохранено</string>
-    <string name="extra_700" formatted="false">Обычные</string>
-    <string name="extra_701" formatted="false">Оптимистичная передача данных (OptimisticData)</string>
-    <string name="extra_702" formatted="false">Автовыбор быстрейшего моста по задержке</string>
-    <string name="extra_703" formatted="false">Пользовательский SNI / Fronting (опционально)</string>
-    <string name="extra_704" formatted="false">Тест</string>
-    <string name="extra_705" formatted="false">недоступен</string>
-    <string name="extra_706" formatted="false">Дополнительные параметры</string>
-    <string name="extra_707" formatted="false">Профи</string>
-    <string name="extra_708" formatted="false">Скрыть инструменты</string>
-    <string name="extra_709" formatted="false">Инструменты соединения</string>
-    <string name="extra_710" formatted="false">Ожидание сетевых запросов...</string>
-    <string name="extra_711" formatted="false">Все (%d)</string>
-    <string name="extra_712" formatted="false">Активные (%d)</string>
-    <string name="extra_713" formatted="false">История (%d)</string>
-    <string name="extra_714" formatted="false">Состояние</string>
-    <string name="extra_715" formatted="false">Активно</string>
-    <string name="extra_716" formatted="false">Завершено</string>
-    <string name="extra_717" formatted="false">Транспорт</string>
-    <string name="extra_718" formatted="false">Источник</string>
-    <string name="extra_719" formatted="false">Маршрут</string>
-    <string name="extra_720" formatted="false">Запросы</string>
-    <string name="extra_721" formatted="false">Время</string>
-    <string name="extra_722" formatted="false">Скопировано: %s</string>
-    <string name="extra_723" formatted="false">Копировать адрес</string>
-    <string name="extra_724" formatted="false">Добавлено в Direct: %s</string>
-    <string name="extra_725" formatted="false">Добавлено в Proxy: %s</string>
-    <string name="extra_726" formatted="false">Заблокировано: %s</string>
-    <string name="extra_727" formatted="false">Загружено %d мостов Tor (WebTunnel · obfs4 · Vanilla)!</string>
-    <string name="extra_728" formatted="false">Ошибка загрузки списка мостов</string>
-    <string name="extra_729" formatted="false">Показать обучение?</string>
-    <string name="extra_730" formatted="false">Разберём подключение, быстрый автоподбор и маршруты приложений. Автоподбор проверяет HTTPS через сервер и в режиме контроля связи ищет замену при отказе. Его можно отключить на главной.</string>
-    <string name="extra_731" formatted="false">Показать</string>
-    <string name="extra_732" formatted="false">Продолжить без обучения</string>
-    <string name="extra_733" formatted="false">Короткая настройка</string>
-    <string name="extra_734" formatted="false">Подтвердите регион и маршрут. Подробное обучение будет пропущено.</string>
-    <string name="extra_735" formatted="false">«Smart» ускоряет интернет, пропуская сайты вашей страны напрямую. «Весь трафик» шифрует 100% данных.</string>
-    <string name="extra_736" formatted="false">Серверы и подключение</string>
-    <string name="extra_737" formatted="false">Мосты Tor TOP-100 от igareck</string>
-    <string name="extra_738" formatted="false">Готовое решение без личного VPS</string>
-    <string name="extra_739" formatted="false">В РФ стандартные узлы Tor заблокированы. Этот набор включает актуальные мосты WebTunnel (маскировка под HTTPS) и obfs4, которые обходят ТСПУ и белые списки.</string>
-    <string name="extra_740" formatted="false">Обновить TOP-100 мостов</string>
-    <string name="extra_741" formatted="false">Загрузить TOP-100 мостов Tor</string>
-    <string name="extra_742" formatted="false">Загрузка и парсинг мостов с GitHub…</string>
-    <string name="extra_743" formatted="false">Основной режим: Tor</string>
-    <string name="extra_744" formatted="false">Подключаться через Tor сразу после настройки</string>
-    <string name="extra_745" formatted="false">прил.</string>
-    <string name="extra_746" formatted="false">Язык</string>
-    <string name="extra_747" formatted="false">Регион правил</string>
-    <string name="extra_748" formatted="false">Режим обхода</string>
-    <string name="extra_749" formatted="false">VPN ссылка</string>
-    <string name="extra_750" formatted="false">Готова к импорту</string>
-    <string name="extra_751" formatted="false">Резервная копия</string>
-    <string name="extra_752" formatted="false">Выбран файл бэкапа</string>
-    <string name="extra_753" formatted="false">Мосты Tor</string>
-    <string name="extra_754" formatted="false">%d мостов (TOP-100 igareck)</string>
-    <string name="extra_755" formatted="false">Режим запуска</string>
-    <string name="extra_756" formatted="false">Приложения</string>
-    <string name="extra_757" formatted="false">После настройки можно перенести конфигурации с телефона по QR-коду.</string>
-    <string name="extra_758" formatted="false">Завершить и подключиться</string>
-    <string name="extra_759" formatted="false">Пропустить</string>
-    <string name="extra_760" formatted="false">Интерактивный тренажёр</string>
-    <string name="extra_761" formatted="false">Учебный интерфейс · настройки не меняются</string>
-    <string name="extra_762" formatted="false">Задание</string>
-    <string name="extra_763" formatted="false">ДЕМО-РЕЖИМ</string>
-    <string name="extra_764" formatted="false">Подключить VPN</string>
-    <string name="extra_765" formatted="false">Германия</string>
-    <string name="extra_766" formatted="false">Нидерланды</string>
-    <string name="extra_767" formatted="false">Задержка</string>
-    <string name="extra_768" formatted="false">Скорость</string>
-    <string name="extra_769" formatted="false">Добавить сервер (+)</string>
-    <string name="extra_770" formatted="false">Из ссылки (Буфер)</string>
-    <string name="extra_771" formatted="false">Сканировать QR-код</string>
-    <string name="extra_772" formatted="false">Германия (VLESS)</string>
-    <string name="extra_773" formatted="false">Учебный сервер добавлен ✓</string>
-    <string name="extra_774" formatted="false">100 проверенных мостов готово</string>
-    <string name="extra_775" formatted="false">Обход цензуры ТСПУ в РФ</string>
-    <string name="extra_776" formatted="false">Быстрый импорт TOP-100 (мосты igareck)</string>
-    <string name="extra_777" formatted="false">Свежие мосты для РФ (WebTunnel, obfs4). Обновляются из репозитория igareck/vpn-configs-for-russia.</string>
-    <string name="extra_778" formatted="false">Загрузка 100 мостов igareck с GitHub…</string>
-    <string name="extra_779" formatted="false">Транспорты мостов:</string>
-    <string name="extra_780" formatted="false">Авто · 100</string>
-    <string name="extra_781" formatted="false">Секрет обхода блокировок</string>
-    <string name="extra_782" formatted="false">WebTunnel маскирует трафик под обычный веб-сайт с HTTPS, а obfs4 шифрует его шумом. ТСПУ пропускает соединение!</string>
-    <string name="extra_783" formatted="false">Через VPN — только выбранные приложения</string>
-    <string name="extra_784" formatted="false">Веб-браузер (Chrome / Firefox)</string>
-    <string name="extra_785" formatted="false">Оформление и темы</string>
-    <string name="extra_786" formatted="false">Отлично! Урок освоен.</string>
-    <string name="extra_787" formatted="false">Нажмите «Дальше» для перехода к следующему шагу.</string>
-    <string name="extra_788" formatted="false">Нажмите на подсвеченный элемент интерфейса</string>
-    <string name="extra_789" formatted="false">Наведите камеру на QR-код от вашего провайдера. В настоящем клиенте камера моментально распознает конфигурацию на лету.</string>
-    <string name="extra_790" formatted="false">Учебная конфигурация</string>
-    <string name="extra_791" formatted="false">Скопируйте ссылку сервера VLESS/Shadowsocks или подписки, вставьте в поле и нажмите «Добавить».</string>
-    <string name="extra_792" formatted="false">Добавить пример</string>
-    <string name="extra_793" formatted="false">Быстрый выбор узла</string>
-    <string name="extra_794" formatted="false">Германия (Франкфурт)</string>
-    <string name="extra_795" formatted="false">Нидерланды (Амстердам)</string>
-    <string name="extra_796" formatted="false">Тапните</string>
-    <string name="extra_797" formatted="false">Лимит трафика для замеров исчерпан. Новые замеры после %s. Лимит можно увеличить в настройках балансировщика.</string>
-    <string name="extra_798" formatted="false">До 10 узлов · до 6 замеров Mbps за обновление в пределах лимита трафика</string>
-    <string name="extra_799" formatted="false">Нет замера Mbps</string>
-    <string name="extra_800" formatted="false">«%s»: Ошибка (%s недоступен)</string>
-    <string name="extra_801" formatted="false">Восстановлено %d серверов</string>
-    <string name="extra_802" formatted="false">Восстановлено %d предустановленных узлов</string>
-    <string name="extra_803" formatted="false">Киберпанк</string>
-    <string name="extra_804" formatted="false">Тренажёр</string>
-    <string name="extra_805" formatted="false">Подключаться при открытии</string>
-    <string name="extra_806" formatted="false">Автоматически подключать выбранный VPN или Tor при входе в приложение</string>
-    <string name="extra_807" formatted="false">Поддержать проект</string>
-    <string name="extra_808" formatted="false">Добровольный донат помогает развивать SplateVPN. Спасибо за поддержку!</string>
-    <string name="extra_809" formatted="false">Пожертвовать через DonationAlerts</string>
-    <string name="extra_810" formatted="false">Личные серверы</string>
-    <string name="extra_811" formatted="false">Подписка</string>
-    <string name="extra_812" formatted="false">СЕРВЕРЫ (%d)</string>
-    <string name="extra_813" formatted="false">Добавить</string>
-    <string name="extra_814" formatted="false">Стоп</string>
-    <string name="extra_815" formatted="false">Пинг</string>
-    <string name="extra_816" formatted="false">Поиск сервера…</string>
-    <string name="extra_817" formatted="false">Серверы по запросу не найдены</string>
-    <string name="extra_818" formatted="false">Список серверов пока пуст</string>
-    <string name="extra_819" formatted="false">Добавить сервер или подписку</string>
-    <string name="extra_820" formatted="false">Узлы (%d)</string>
-    <string name="extra_821" formatted="false">Проверить пинг подписки</string>
-    <string name="extra_822" formatted="false">Показать ещё (%d)</string>
-    <string name="extra_823" formatted="false">Режим интерфейса</string>
-    <string name="extra_824" formatted="false">Простой</string>
-    <string name="extra_825" formatted="false">Минимум настроек: подключение, выбор сервера и базовая защита.</string>
-    <string name="extra_826" formatted="false">Полный доступ: серверы, маршрутизация, Tor, балансировщик, DNS и диагностика.</string>
+    <string name="extra_680" formatted="false">До 100 доменов, по одному в строке</string>
+    <string name="extra_681" formatted="false">Без https:// и путей. Разрешает домен и его поддомены только в блокировщике рекламы.</string>
+    <string name="extra_682" formatted="false">Автоматически при сохранении</string>
+    <string name="extra_683" formatted="false">Сервер для этого правила</string>
+    <string name="extra_684" formatted="false">Основной VPN (текущий активный)</string>
+    <string name="extra_685" formatted="false">Заполните хотя бы одно условие (домены, приложения, IP или порты)</string>
+    <string name="extra_686" formatted="false">Правило: %s</string>
+    <string name="extra_687" formatted="false">Ошибка валидации правила</string>
+    <string name="extra_688" formatted="false">Выбор сервера для правила</string>
+    <string name="extra_689" formatted="false">Поиск сервера</string>
+    <string name="extra_690" formatted="false">Основной VPN (автовыбор)</string>
+    <string name="extra_691" formatted="false">Использовать текущий подключённый узел</string>
+    <string name="extra_692" formatted="false">Активен</string>
+    <string name="extra_693" formatted="false">Вы сами выбираете получателя в системном меню</string>
+    <string name="extra_694" formatted="false">Любая страна</string>
+    <string name="extra_695" formatted="false">Приоритет страны</string>
+    <string name="extra_696" formatted="false">"Должны работать все выбранные сервисы. "</string>
+    <string name="extra_697" formatted="false">" Сначала выбранная страна, затем остальные, если подходящих серверов нет."</string>
+    <string name="extra_698" formatted="false">Проверяется реальный выходной IP, а не имя сервера</string>
+    <string name="extra_699" formatted="false">Поиск страны или кода (DE, BE, GB…)</string>
+    <string name="extra_700" formatted="false">Страна не найдена</string>
+    <string name="extra_701" formatted="false">Применено. Активный VPN переподключится.</string>
+    <string name="extra_702" formatted="false">Цепочный режим</string>
+    <string name="extra_703" formatted="false">Встроенный Anti-DPI</string>
+    <string name="extra_704" formatted="false">Проверка %s:%d…</string>
+    <string name="extra_705" formatted="false">SOCKS5 активен на %s:%d</string>
+    <string name="extra_706" formatted="false">Порт %s:%d не отвечает — запустите AntiDPI</string>
+    <string name="extra_707" formatted="false">Исключён из VPN</string>
+    <string name="extra_708" formatted="false">Выберите Igareck AntiDPI / ByeDPI, чтобы трафик не зациклился.</string>
+    <string name="extra_709" formatted="false">Выбрать приложение</string>
+    <string name="extra_710" formatted="false">Изменить приложение</string>
+    <string name="extra_711" formatted="false">Сбросить</string>
+    <string name="extra_712" formatted="false">Помогает пробить серверы и SmartDNS, когда обычной фрагментации не хватает (TLS-фрагментация на паузе). Не действует на Hysteria2 и AmneziaWG.</string>
+    <string name="extra_713" formatted="false">Скрыть адрес, порт и авторизацию</string>
+    <string name="extra_714" formatted="false">Адрес, порт и авторизация (%s:%d)</string>
+    <string name="extra_715" formatted="false">Адрес SOCKS5</string>
+    <string name="extra_716" formatted="false">Логин (опционально)</string>
+    <string name="extra_717" formatted="false">Пароль (опционально)</string>
+    <string name="extra_718" formatted="false">Трафик идёт через ваш VPN-сервер, а затем в Tor: оператор видит только VPN, сайты — выход Tor. Работает с балансировщиком; скорость ниже обычного VPN и нужен сервер, не блокирующий Tor (мосты не используются).</string>
+    <string name="extra_719" formatted="false">Выберите приложение-прокси</string>
+    <string name="extra_720" formatted="false">Поиск (например, AntiDPI)</string>
+    <string name="extra_721" formatted="false">Маршрутизация и сохранённые профили</string>
+    <string name="extra_722" formatted="false">Сохранить текущие сетевые настройки</string>
+    <string name="extra_723" formatted="false">Файл прочитан. Подтвердите импорт.</string>
+    <string name="extra_724" formatted="false">Не удалось прочитать файл.</string>
+    <string name="extra_725" formatted="false">Поделиться конфигурацией</string>
+    <string name="extra_726" formatted="false">Файл готов к отправке.</string>
+    <string name="extra_727" formatted="false">Не удалось подготовить файл.</string>
+    <string name="extra_728" formatted="false">Перенос на ПК / Android / TV</string>
+    <string name="extra_729" formatted="false">Подключите телефон и ПК (или TV) к одной сети Wi-Fi. Передаются серверы, подписки, правила сайтов, Tor-мосты и настройки с шифрованием AES-256.</string>
+    <string name="extra_730" formatted="false">Отсканировать QR с ПК / устройства</string>
+    <string name="extra_731" formatted="false">Отправить (QR)</string>
+    <string name="extra_732" formatted="false">Получить (QR)</string>
+    <string name="extra_733" formatted="false">Отсканируйте этот QR телефоном, с которого нужно перенести настройки, или вставьте код на ПК.</string>
+    <string name="extra_734" formatted="false">На ПК нажмите «Вставить код» или отсканируйте этот QR с другого телефона. Для переноса на ПК проще открыть «Получить с Android (QR)» на ПК и нажать «Отсканировать QR» здесь.</string>
+    <string name="extra_735" formatted="false">Скрыть ввод кода</string>
+    <string name="extra_736" formatted="false">Ввести код вручную</string>
+    <string name="extra_737" formatted="false">QR содержит одноразовый ключ шифрования. Показывайте его только своему устройству. Импорт применяется после подтверждения.</string>
+    <string name="extra_738" formatted="false">Перенос через файл</string>
+    <string name="extra_739" formatted="false">Выгрузите конфигурацию и отправьте через Telegram, Quick Share или любое другое приложение, либо импортируйте файл с другого устройства.</string>
+    <string name="extra_740" formatted="false">Поделиться</string>
+    <string name="extra_741" formatted="false">Импорт файла</string>
+    <string name="extra_742" formatted="false">Задайте пароль шифрования (от 8 символов) или оставьте поле пустым для обычного JSON-файла.</string>
+    <string name="extra_743" formatted="false">Минимум 8 символов для шифрования.</string>
+    <string name="extra_744" formatted="false">Файл зашифрован</string>
+    <string name="extra_745" formatted="false">Введите пароль, заданный при экспорте файла.</string>
+    <string name="extra_746" formatted="false">Пароль файла</string>
+    <string name="extra_747" formatted="false">Файл расшифрован. Подтвердите импорт.</string>
+    <string name="extra_748" formatted="false">Неверный пароль или повреждённый файл.</string>
+    <string name="extra_749" formatted="false">Открыть</string>
+    <string name="extra_750" formatted="false">%s ч</string>
+    <string name="extra_751" formatted="false">"Автообновление подписок: "</string>
+    <string name="extra_752" formatted="false">"Правил сайтов: "</string>
+    <string name="extra_753" formatted="false">Ссылки, ключи, IP и имена серверов скрыты</string>
+    <string name="extra_754" formatted="false">Проверьте оставшийся текст перед отправкой.</string>
+    <string name="extra_755" formatted="false">Сторонние компоненты и изменения</string>
+    <string name="extra_756" formatted="false">Уведомления и интеграция</string>
+    <string name="extra_757" formatted="false">Лицензии Anti-DPI</string>
+    <string name="extra_758" formatted="false">Компоненты и лицензии (%d)</string>
+    <string name="extra_759" formatted="false">SplateVPN использует исходный код и стратегии из проекта igareck.</string>
+    <string name="extra_760" formatted="false">Без гарантий. Распространение на условиях лицензии GPL.</string>
+    <string name="extra_761" formatted="false">Исходный проект на GitHub</string>
+    <string name="extra_762" formatted="false">Лицензии</string>
+    <string name="extra_763" formatted="false">Загрузка…</string>
+    <string name="extra_764" formatted="false">Не удалось открыть текст лицензии.</string>
+    <string name="extra_765" formatted="false">Модуль недоступен</string>
+    <string name="extra_766" formatted="false">Включён · %s</string>
+    <string name="extra_767" formatted="false">Автозапуск включён · %s</string>
+    <string name="extra_768" formatted="false">Выключен · %s</string>
+    <string name="extra_769" formatted="false">Проверяем…</string>
+    <string name="extra_770" formatted="false">Модуль отключён</string>
+    <string name="extra_771" formatted="false">Нужно подключить модуль</string>
+    <string name="extra_772" formatted="false">Ещё действия Anti-DPI</string>
+    <string name="extra_773" formatted="false">Подобрать стратегию</string>
+    <string name="extra_774" formatted="false">Управление модулем</string>
+    <string name="extra_775" formatted="false">Выбрать стратегию вручную</string>
+    <string name="extra_776" formatted="false">Выключить Anti-DPI</string>
+    <string name="extra_777" formatted="false">Внешний SOCKS5</string>
+    <string name="extra_778" formatted="false">Об Anti-DPI</string>
+    <string name="extra_779" formatted="false">Подождите…</string>
+    <string name="extra_780" formatted="false">Подключить модуль</string>
+    <string name="extra_781" formatted="false">Включить Anti-DPI</string>
+    <string name="extra_782" formatted="false">Отменить подбор</string>
+    <string name="extra_783" formatted="false">Автоподбор</string>
+    <string name="extra_784" formatted="false">Профиль: %s</string>
+    <string name="extra_785" formatted="false">TCP-стратегия</string>
+    <string name="extra_786" formatted="false">Доступно стратегий: %d</string>
+    <string name="extra_787" formatted="false">Поиск по номеру</string>
+    <string name="extra_788" formatted="false">★ Топ</string>
+    <string name="extra_789" formatted="false">Стратегий нет</string>
+    <string name="extra_790" formatted="false">Модуль подключён</string>
+    <string name="extra_791" formatted="false">Включить</string>
+    <string name="extra_792" formatted="false">Отключить модуль</string>
+    <string name="extra_793" formatted="false">Выполните команду ADB на компьютере.</string>
+    <string name="extra_794" formatted="false">Подключите телефон кабелем и включите отладку по USB.</string>
+    <string name="extra_795" formatted="false">Команда скопирована</string>
+    <string name="extra_796" formatted="false">Скопировать команду</string>
+    <string name="extra_797" formatted="false">Подключаем…</string>
+    <string name="extra_798" formatted="false">Начать USB-запуск</string>
+    <string name="extra_799" formatted="false">Важно: не открывайте «Подключение с помощью кода»</string>
+    <string name="extra_800" formatted="false">Закройте окно с 6-значным кодом — там указан порт сопряжения. Введите порт из строки «IP-адрес и порт» на главном экране «Отладка по Wi-Fi».</string>
+    <string name="extra_801" formatted="false">Порт подключения (1024–65535)</string>
+    <string name="extra_802" formatted="false">Подключить по порту</string>
+    <string name="extra_803" formatted="false">Открыть «Отладка по Wi-Fi»</string>
+    <string name="extra_804" formatted="false">Сбросить сопряжение</string>
+    <string name="extra_805" formatted="false">Введите данные из окна «Сопряжение с помощью кода» Android. Не закрывайте его до завершения.</string>
+    <string name="extra_806" formatted="false">Порт сопряжения найден автоматически: %d</string>
+    <string name="extra_807" formatted="false">Код из 6 цифр</string>
+    <string name="extra_808" formatted="false">Порт сопряжения</string>
+    <string name="extra_809" formatted="false">Подключить</string>
+    <string name="extra_810" formatted="false">Подключитесь к Wi-Fi. Без активной Wi-Fi-сети отладка Android не выдаёт адрес («IP-адрес и порт: Недоступно»). Без Wi-Fi используйте запуск через USB.</string>
+    <string name="extra_811" formatted="false">Android больше не принимает сохранённое сопряжение. Откройте беспроводную отладку и выполните сопряжение по новому коду.</string>
+    <string name="extra_812" formatted="false">Сопряжение сохранено, беспроводная отладка включена. Нажмите «Подключить по Wi-Fi».</string>
+    <string name="extra_813" formatted="false">Сопряжение сохранено, но беспроводная отладка сейчас выключена. Включите её в настройках Android.</string>
+    <string name="extra_814" formatted="false">Убедитесь, что беспроводная отладка включена и строка «IP-адрес и порт» активна, затем нажмите «Подключить по Wi-Fi».</string>
+    <string name="extra_815" formatted="false">В настройках Android включите беспроводную отладку и откройте сопряжение по коду.</string>
+    <string name="extra_816" formatted="false">Обнаружен порт ADB: %d</string>
+    <string name="extra_817" formatted="false">Если в настройках Android указано «IP-адрес и порт: Недоступно», выключите и снова включите «Отладку по Wi-Fi».</string>
+    <string name="extra_818" formatted="false">Код можно ввести прямо из уведомления.</string>
+    <string name="extra_819" formatted="false">Открыть настройки Wi-Fi</string>
+    <string name="extra_820" formatted="false">Подключить по Wi-Fi</string>
+    <string name="extra_821" formatted="false">Восстановить сопряжение</string>
+    <string name="extra_822" formatted="false">Открыть настройки Android</string>
+    <string name="extra_823" formatted="false">Настройки беспроводной отладки</string>
+    <string name="extra_824" formatted="false">Указать порт подключения вручную</string>
+    <string name="extra_825" formatted="false">Новый код</string>
+    <string name="extra_826" formatted="false">Ввести код</string>
+    <string name="extra_827" formatted="false">Через USB</string>
+    <string name="extra_828" formatted="false">Напоминать об исключении местных приложений</string>
+    <string name="extra_829" formatted="false">Сеть и проверки</string>
+    <string name="extra_830" formatted="false">Подписки, мосты, геоданные, фильтры и WebDAV. Без перехода на прямое соединение.</string>
+    <string name="extra_831" formatted="false">Измерение пинга и джиттера…</string>
+    <string name="extra_832" formatted="false">4 потока · замер скорости…</string>
+    <string name="extra_833" formatted="false">мс · пинг</string>
+    <string name="extra_834" formatted="false">ПИНГ</string>
+    <string name="extra_835" formatted="false">ДЖИТТЕР</string>
+    <string name="extra_836" formatted="false">ПИК</string>
+    <string name="extra_837" formatted="false">Адрес сервера скрыт. Показать на 15 секунд</string>
+    <string name="extra_838" formatted="false">Режим подключения: %s · переключится на %s после отключения</string>
+    <string name="extra_839" formatted="false">Мосты Tor</string>
+    <string name="extra_840" formatted="false">Загрузите мосты из подписки ниже, чтобы использовать их с Tor.</string>
+    <string name="extra_841" formatted="false">Использовать мосты</string>
+    <string name="extra_842" formatted="false">Мосты настроены</string>
+    <string name="extra_843" formatted="false">Скрыть подробности</string>
+    <string name="extra_844" formatted="false">Транспорт и ручной выбор моста</string>
+    <string name="extra_845" formatted="false">Список мостов пуст. Загрузите мосты из подписки или отключите использование мостов.</string>
+    <string name="extra_846" formatted="false">В избранное</string>
+    <string name="extra_847" formatted="false">"Активен сейчас: "</string>
+    <string name="extra_848" formatted="false">"Пробуется сейчас: "</string>
+    <string name="extra_849" formatted="false">"Выбран вручную: "</string>
+    <string name="extra_850" formatted="false">"Автоподбор (первый в очереди): "</string>
+    <string name="extra_851" formatted="false">Приложение само пробует сохранённые мосты по очереди (сначала избранные). В «Авто» чередуются Vanilla, WebTunnel и obfs4.</string>
+    <string name="extra_852" formatted="false">Порт задаёт владелец моста. Если Vanilla не подключается, попробуйте другой мост, WebTunnel или obfs4.</string>
+    <string name="extra_853" formatted="false">Тест задержки</string>
+    <string name="extra_854" formatted="false">Проверка доступности и задержки мостов…</string>
+    <string name="extra_855" formatted="false">Сменить цепочку (New Identity)</string>
+    <string name="extra_856" formatted="false">Импорт мостов</string>
+    <string name="extra_857" formatted="false">Обычные</string>
+    <string name="extra_858" formatted="false">Ручные мосты и реле</string>
+    <string name="extra_859" formatted="false">Оптимистичная передача данных (OptimisticData)</string>
+    <string name="extra_860" formatted="false">Автовыбор быстрейшего моста по задержке</string>
+    <string name="extra_861" formatted="false">Пользовательский SNI / Fronting (опционально)</string>
+    <string name="extra_862" formatted="false">Тест</string>
+    <string name="extra_863" formatted="false">недоступен</string>
+    <string name="extra_864" formatted="false">Подписки Tor</string>
+    <string name="extra_865" formatted="false">Поиск мостов</string>
+    <string name="extra_866" formatted="false">Проверить мосты</string>
+    <string name="extra_867" formatted="false">Транспорт, IP, SNI или отпечаток…</string>
+    <string name="extra_868" formatted="false">Избранные мосты</string>
+    <string name="extra_869" formatted="false">Мостов: %d · приоритет при автоподборе</string>
+    <string name="extra_870" formatted="false">Проверить избранные</string>
+    <string name="extra_871" formatted="false">Обновить</string>
+    <string name="extra_872" formatted="false">Мосты ещё не загружены</string>
+    <string name="extra_873" formatted="false">Мостов: %d</string>
+    <string name="extra_874" formatted="false">Проверить подписку</string>
+    <string name="extra_875" formatted="false">Ручные мосты</string>
+    <string name="extra_876" formatted="false">Проверить ручные мосты</string>
+    <string name="extra_877" formatted="false">Автообновление каждые 12 часов</string>
+    <string name="extra_878" formatted="false">Удалить подписку Tor?</string>
+    <string name="extra_879" formatted="false">Мосты, доступные только в этой подписке, тоже удалятся.</string>
+    <string name="extra_880" formatted="false">АКТИВЕН</string>
+    <string name="extra_881" formatted="false">ПОДКЛЮЧЕНИЕ</string>
+    <string name="extra_882" formatted="false">ВЫБРАН</string>
+    <string name="extra_883" formatted="false">Ничего не найдено по запросу.</string>
+    <string name="extra_884" formatted="false">ПОДКЛЮЧЕНИЕ…</string>
+    <string name="extra_885" formatted="false">Показать ещё (%d)</string>
+    <string name="extra_886" formatted="false">Добавить подписку или мосты Tor</string>
+    <string name="extra_887" formatted="false">Ссылка HTTPS или строки мостов</string>
+    <string name="extra_888" formatted="false">Достигнут лимит подписок</string>
+    <string name="extra_889" formatted="false">Введите ссылку https:// или корректные строки мостов Tor.</string>
+    <string name="extra_890" formatted="false">Из буфера</string>
+    <string name="extra_891" formatted="false">Найдены серверы (Base64)</string>
+    <string name="extra_892" formatted="false">Дополнительные параметры</string>
+    <string name="extra_893" formatted="false">Переключить Tor</string>
+    <string name="extra_894" formatted="false">Мосты</string>
+    <string name="extra_895" formatted="false">Подключить модуль Anti-DPI</string>
+    <string name="extra_896" formatted="false">Задержка Tor</string>
+    <string name="extra_897" formatted="false">БС: только белые списки (личные не тронуты)</string>
+    <string name="extra_898" formatted="false">ЧС: включены все подписки (ЧС + БС)</string>
+    <string name="extra_899" formatted="false">Прямое подключение Tor (без мостов)</string>
+    <string name="extra_900" formatted="false">"Выбран: "</string>
+    <string name="extra_901" formatted="false">Автоподбор · мостов: %d</string>
+    <string name="extra_902" formatted="false">Прямое подключение · настроить мосты</string>
+    <string name="extra_903" formatted="false">Автовыбор · лучший узел</string>
+    <string name="extra_904" formatted="false">нажмите для смены</string>
+    <string name="extra_905" formatted="false">Режим Tor</string>
+    <string name="extra_906" formatted="false">Сменить цепочку</string>
+    <string name="extra_907" formatted="false">Скрыть инструменты</string>
+    <string name="extra_908" formatted="false">Инструменты соединения</string>
+    <string name="extra_909" formatted="false">ЧС</string>
+    <string name="extra_910" formatted="false">БС</string>
+    <string name="extra_911" formatted="false">Отключено</string>
+    <string name="extra_912" formatted="false">Отключить VPN</string>
+    <string name="extra_913" formatted="false">Подключить VPN</string>
+    <string name="extra_914" formatted="false">Ожидание сетевых запросов...</string>
+    <string name="extra_915" formatted="false">Все (%d)</string>
+    <string name="extra_916" formatted="false">Активные (%d)</string>
+    <string name="extra_917" formatted="false">История (%d)</string>
+    <string name="extra_918" formatted="false">Только домены: ВКЛ</string>
+    <string name="extra_919" formatted="false">Только домены (скрыть IP)</string>
+    <string name="extra_920" formatted="false">Состояние</string>
+    <string name="extra_921" formatted="false">Завершено</string>
+    <string name="extra_922" formatted="false">Транспорт</string>
+    <string name="extra_923" formatted="false">Приложение</string>
+    <string name="extra_924" formatted="false">Источник</string>
+    <string name="extra_925" formatted="false">Маршрут</string>
+    <string name="extra_926" formatted="false">Запросы</string>
+    <string name="extra_927" formatted="false">Время</string>
+    <string name="extra_928" formatted="false">Скопировано: %s</string>
+    <string name="extra_929" formatted="false">Копировать адрес</string>
+    <string name="extra_930" formatted="false">Добавлено в Direct: %s</string>
+    <string name="extra_931" formatted="false">Добавлено в Proxy: %s</string>
+    <string name="extra_932" formatted="false">Заблокировано: %s</string>
+    <string name="extra_933" formatted="false">Временное правило (%s, 1ч): %s</string>
+    <string name="extra_934" formatted="false">Не удалось добавить правило</string>
+    <string name="extra_935" formatted="false">Direct 1ч</string>
+    <string name="extra_936" formatted="false">Proxy 1ч</string>
+    <string name="extra_937" formatted="false">Block 1ч</string>
+    <string name="extra_938" formatted="false">Загружено %d мостов Tor (WebTunnel · obfs4 · Vanilla)!</string>
+    <string name="extra_939" formatted="false">Ошибка загрузки списка мостов</string>
+    <string name="extra_940" formatted="false">Показать обучение?</string>
+    <string name="extra_941" formatted="false">Разберём подключение, быстрый автоподбор и маршруты приложений. Автоподбор проверяет HTTPS через сервер и в режиме контроля связи ищет замену при отказе. Его можно отключить на главной.</string>
+    <string name="extra_942" formatted="false">Показать</string>
+    <string name="extra_943" formatted="false">Продолжить без обучения</string>
+    <string name="extra_944" formatted="false">Короткая настройка</string>
+    <string name="extra_945" formatted="false">Подтвердите регион и маршрут. Подробное обучение будет пропущено.</string>
+    <string name="extra_946" formatted="false">«Smart» ускоряет интернет, пропуская сайты вашей страны напрямую. «Весь трафик» шифрует 100% данных.</string>
+    <string name="extra_947" formatted="false">Серверы и подключение</string>
+    <string name="extra_948" formatted="false">Ссылка распознана и готова к импорту</string>
+    <string name="extra_949" formatted="false">Формат ссылки не распознан — проверьте перед продолжением</string>
+    <string name="extra_950" formatted="false">Мосты Tor TOP-100 от igareck</string>
+    <string name="extra_951" formatted="false">Готовое решение без личного VPS</string>
+    <string name="extra_952" formatted="false">В РФ стандартные узлы Tor заблокированы. Этот набор включает актуальные мосты WebTunnel (маскировка под HTTPS) и obfs4, которые обходят ТСПУ и белые списки.</string>
+    <string name="extra_953" formatted="false">Обновить TOP-100 мостов</string>
+    <string name="extra_954" formatted="false">Загрузить TOP-100 мостов Tor</string>
+    <string name="extra_955" formatted="false">Загрузка и парсинг мостов с GitHub…</string>
+    <string name="extra_956" formatted="false">Основной режим: Tor</string>
+    <string name="extra_957" formatted="false">Подключаться через Tor сразу после настройки</string>
+    <string name="extra_958" formatted="false">Исключить РФ-приложения (анти-детект)</string>
+    <string name="extra_959" formatted="false">Исключить приложения Китая (CN)</string>
+    <string name="extra_960" formatted="false">Исключить приложения Ирана (IR)</string>
+    <string name="extra_961" formatted="false">Госуслуги, MAX, Ozon, WB, Яндекс, банки и др.</string>
+    <string name="extra_962" formatted="false">WeChat, Alipay, Taobao, JD, Douyin, банки и др.</string>
+    <string name="extra_963" formatted="false">Snapp, Digikala, Divar, Rubika, Eitaa, банки и др.</string>
+    <string name="extra_964" formatted="false">Сканирование установленных местных приложений… Дождитесь завершения проверки.</string>
+    <string name="extra_965" formatted="false">%s — на устройстве не найдены.</string>
+    <string name="extra_966" formatted="false">%s — найдено: %d. Они пойдут напрямую без VPN на уровне системы.</string>
+    <string name="extra_967" formatted="false">Исключение местных приложений включено (%d)</string>
+    <string name="extra_968" formatted="false">Исключить местные приложения (%d)</string>
+    <string name="extra_969" formatted="false">прил.</string>
+    <string name="extra_970" formatted="false">Язык</string>
+    <string name="extra_971" formatted="false">Регион правил</string>
+    <string name="extra_972" formatted="false">Режим обхода</string>
+    <string name="extra_973" formatted="false">VPN ссылка</string>
+    <string name="extra_974" formatted="false">Готова к импорту</string>
+    <string name="extra_975" formatted="false">Резервная копия</string>
+    <string name="extra_976" formatted="false">Выбран файл бэкапа</string>
+    <string name="extra_977" formatted="false">%d мостов (TOP-100 igareck)</string>
+    <string name="extra_978" formatted="false">Режим запуска</string>
+    <string name="extra_979" formatted="false">Приложения</string>
+    <string name="extra_980" formatted="false">После настройки можно перенести конфигурации с телефона по QR-коду.</string>
+    <string name="extra_981" formatted="false">Сканирование…</string>
+    <string name="extra_982" formatted="false">Не добавлять %s в исключения?</string>
+    <string name="extra_983" formatted="false">На устройстве найдено %d местных приложений (банки, Госуслуги, маркетплейсы и др.). Без добавления в исключения они могут обнаруживать VPN, блокировать вход или работать нестабильно.\n\nДобавить их в исключения прямо сейчас?</string>
+    <string name="extra_984" formatted="false">Добавить в исключения (%d)</string>
+    <string name="extra_985" formatted="false">Продолжить без исключений</string>
+    <string name="extra_986" formatted="false">Завершить и подключиться</string>
+    <string name="extra_987" formatted="false">Пропустить</string>
+    <string name="extra_988" formatted="false">Интерактивный тренажёр</string>
+    <string name="extra_989" formatted="false">Учебный интерфейс · настройки не меняются</string>
+    <string name="extra_990" formatted="false">Задание</string>
+    <string name="extra_991" formatted="false">ДЕМО-РЕЖИМ</string>
+    <string name="extra_992" formatted="false">Германия</string>
+    <string name="extra_993" formatted="false">Нидерланды</string>
+    <string name="extra_994" formatted="false">Задержка</string>
+    <string name="extra_995" formatted="false">Скорость</string>
+    <string name="extra_996" formatted="false">Добавить сервер (+)</string>
+    <string name="extra_997" formatted="false">Из ссылки (Буфер)</string>
+    <string name="extra_998" formatted="false">Сканировать QR-код</string>
+    <string name="extra_999" formatted="false">Германия (VLESS)</string>
+    <string name="extra_1000" formatted="false">Учебный сервер добавлен ✓</string>
+    <string name="extra_1001" formatted="false">100 проверенных мостов готово</string>
+    <string name="extra_1002" formatted="false">Обход цензуры ТСПУ в РФ</string>
+    <string name="extra_1003" formatted="false">Быстрый импорт TOP-100 (мосты igareck)</string>
+    <string name="extra_1004" formatted="false">Свежие мосты для РФ (WebTunnel, obfs4). Обновляются из репозитория igareck/vpn-configs-for-russia.</string>
+    <string name="extra_1005" formatted="false">Загрузка 100 мостов igareck с GitHub…</string>
+    <string name="extra_1006" formatted="false">Транспорты мостов:</string>
+    <string name="extra_1007" formatted="false">Авто · 100</string>
+    <string name="extra_1008" formatted="false">Секрет обхода блокировок</string>
+    <string name="extra_1009" formatted="false">WebTunnel маскирует трафик под обычный веб-сайт с HTTPS, а obfs4 шифрует его шумом. ТСПУ пропускает соединение!</string>
+    <string name="extra_1010" formatted="false">Через VPN — только выбранные приложения</string>
+    <string name="extra_1011" formatted="false">Веб-браузер (Chrome / Firefox)</string>
+    <string name="extra_1012" formatted="false">Оформление и темы</string>
+    <string name="extra_1013" formatted="false">Отлично! Урок освоен.</string>
+    <string name="extra_1014" formatted="false">Нажмите «Дальше» для перехода к следующему шагу.</string>
+    <string name="extra_1015" formatted="false">Нажмите на подсвеченный элемент интерфейса</string>
+    <string name="extra_1016" formatted="false">Наведите камеру на QR-код от вашего провайдера. В настоящем клиенте камера моментально распознает конфигурацию на лету.</string>
+    <string name="extra_1017" formatted="false">Учебная конфигурация</string>
+    <string name="extra_1018" formatted="false">Скопируйте ссылку сервера VLESS/Shadowsocks или подписки, вставьте в поле и нажмите «Добавить».</string>
+    <string name="extra_1019" formatted="false">Добавить пример</string>
+    <string name="extra_1020" formatted="false">Быстрый выбор узла</string>
+    <string name="extra_1021" formatted="false">Германия (Франкфурт)</string>
+    <string name="extra_1022" formatted="false">Нидерланды (Амстердам)</string>
+    <string name="extra_1023" formatted="false">Тапните</string>
+    <string name="extra_1024" formatted="false">Госуслуги, MAX, Ozon, Wildberries, Яндекс, банки и др.</string>
+    <string name="extra_1025" formatted="false">WeChat, Alipay, Taobao, JD, Douyin, Baidu, банки и др.</string>
+    <string name="extra_1026" formatted="false">Snapp, Digikala, Divar, Rubika, Eitaa, Bale, банки и др.</string>
+    <string name="extra_1027" formatted="false">%s — установленные местные приложения не найдены.</string>
+    <string name="extra_1028" formatted="false">%s — найдено на устройстве: %d. Пускает их напрямую в обход VPN на уровне системы.</string>
+    <string name="extra_1029" formatted="false">Все найденные местные приложения (%d) уже в списке исключений</string>
+    <string name="extra_1030" formatted="false">Выбрать режим исключений</string>
+    <string name="extra_1031" formatted="false">Добавить в исключения (%d)</string>
+    <string name="extra_1032" formatted="false">Применить и переподключить</string>
+    <string name="extra_1033" formatted="false">Лимит трафика для замеров исчерпан. Новые замеры после %s. Лимит можно увеличить в настройках балансировщика.</string>
+    <string name="extra_1034" formatted="false">До 10 узлов · до 6 замеров Mbps за обновление в пределах лимита трафика</string>
+    <string name="extra_1035" formatted="false">Нет недавно проверенных серверов. Нажмите «Обновить список».</string>
+    <string name="extra_1036" formatted="false">"Выходной IP: "</string>
+    <string name="extra_1037" formatted="false">Страна выходного IP не определена</string>
+    <string name="extra_1038" formatted="false">Личный сервер</string>
+    <string name="extra_1039" formatted="false">Подписка без названия</string>
+    <string name="extra_1040" formatted="false">Пинг ок · без Mbps</string>
+    <string name="extra_1041" formatted="false">Нет замера Mbps</string>
+    <string name="extra_1042" formatted="false">«%s»: Ошибка (%s недоступен)</string>
+    <string name="extra_1043" formatted="false">Перейти к выбранному серверу</string>
+    <string name="extra_1044" formatted="false">Выбрать для удаления</string>
+    <string name="extra_1045" formatted="false">Отключить сервер</string>
+    <string name="extra_1046" formatted="false">Включить сервер</string>
+    <string name="extra_1047" formatted="false">Пинг</string>
+    <string name="extra_1048" formatted="false">Убрать</string>
+    <string name="extra_1049" formatted="false">Избранное</string>
+    <string name="extra_1050" formatted="false">Убрать из избранного</string>
+    <string name="extra_1051" formatted="false">В избранное</string>
+    <string name="extra_1052" formatted="false">Выбрано папок: %d</string>
+    <string name="extra_1053" formatted="false">Снять все</string>
+    <string name="extra_1054" formatted="false">Отключить</string>
+    <string name="extra_1055" formatted="false">Включить</string>
+    <string name="extra_1056" formatted="false">Удалить выбранные папки?</string>
+    <string name="extra_1057" formatted="false">Будет удалено папок вместе с их серверами: %d.</string>
+    <string name="extra_1058" formatted="false">Удалён: %s</string>
+    <string name="extra_1059" formatted="false">Отменить</string>
+    <string name="extra_1060" formatted="false">Выбрать папки</string>
+    <string name="extra_1061" formatted="false">Только живые (%d)</string>
+    <string name="extra_1062" formatted="false">Восстановлено %d предустановленных узлов</string>
+    <string name="extra_1063" formatted="false">Удалить сервер?</string>
+    <string name="extra_1064" formatted="false">Удалить выбранные серверы?</string>
+    <string name="extra_1065" formatted="false">Будет удалено личных серверов: %d. Это действие нельзя отменить.</string>
+    <string name="extra_1066" formatted="false">Удалено серверов: %d</string>
+    <string name="extra_1067" formatted="false">Использовано: %s · Безлимит</string>
+    <string name="extra_1068" formatted="false">Выбрано: %d из %d</string>
+    <string name="extra_1069" formatted="false">Telegram-канал @splatevpn</string>
+    <string name="extra_1070" formatted="false">Новости, релизы, гайды и поддержка</string>
+    <string name="extra_1071" formatted="false">Киберпанк</string>
+    <string name="extra_1072" formatted="false">Тренажёр</string>
+    <string name="extra_1073" formatted="false">Подключаться при открытии</string>
+    <string name="extra_1074" formatted="false">Автоматически подключать выбранный VPN или Tor при входе в приложение</string>
+    <string name="extra_1075" formatted="false">Потоки проверки пинга: %d</string>
+    <string name="extra_1076" formatted="false">Меньше потоков (2–4) — стабильнее под ТСПУ и без сбросов; больше (8–16) — быстрее на обычной сети.</string>
+    <string name="extra_1077" formatted="false">Один поток</string>
+    <string name="extra_1078" formatted="false">Раздельный</string>
+    <string name="extra_1079" formatted="false">Пакетный</string>
+    <string name="extra_1080" formatted="false">stream-one: один HTTP-поток на всё соединение.</string>
+    <string name="extra_1081" formatted="false">stream-up: отдельные потоки на отправку и приём.</string>
+    <string name="extra_1082" formatted="false">packet-up: отправка пакетами для сложных прокси/CDN.</string>
+    <string name="extra_1083" formatted="false">auto: Xray сам выбирает оптимальный режим XHTTP.</string>
+    <string name="extra_1084" formatted="false">Сейчас на паузе: включён обход DPI через SOCKS5 (%s:%d). После его отключения фрагментация автоматически вернётся.</string>
+    <string name="extra_1085" formatted="false">Автоматически (приоритет: Точка доступа)</string>
+    <string name="extra_1086" formatted="false">%s (сейчас недоступен)</string>
+    <string name="extra_1087" formatted="false">Копировать пароль</string>
+    <string name="extra_1088" formatted="false">Активный прокси</string>
+    <string name="extra_1089" formatted="false">"Активен · "</string>
+    <string name="extra_1090" formatted="false">"После подключения VPN · "</string>
+    <string name="extra_1091" formatted="false">Обнаружен новый адрес (%s); прокси перепривяжется автоматически.</string>
+    <string name="extra_1092" formatted="false">Интерфейс найден (%s), но прокси ещё не привязан. Нажмите «Применить».</string>
+    <string name="extra_1093" formatted="false">На iPhone/другом устройстве в настройках Wi-Fi (ⓘ) выберите IP из той же сети, что и «Маршрутизатор», порт HTTP: %d.</string>
+    <string name="extra_1094" formatted="false">Официальный канал: анонсы новых версий, рабочие инструкции и обратная связь.</string>
+    <string name="extra_1095" formatted="false">Открыть @splatevpn в Telegram</string>
+    <string name="extra_1096" formatted="false">Поддержать проект</string>
+    <string name="extra_1097" formatted="false">Добровольный донат помогает развивать SplateVPN. Спасибо за поддержку!</string>
+    <string name="extra_1098" formatted="false">Пожертвовать через DonationAlerts</string>
+    <string name="extra_1099" formatted="false">Ежедневные автобэкапы (хранятся последние 7 дней)</string>
+    <string name="extra_1100" formatted="false">%d серв. · %d подп.</string>
+    <string name="extra_1101" formatted="false">Восстановить</string>
+    <string name="extra_1102" formatted="false">Личные серверы</string>
+    <string name="extra_1103" formatted="false">Подписка</string>
+    <string name="extra_1104" formatted="false">СЕРВЕРЫ (%d)</string>
+    <string name="extra_1105" formatted="false">Добавить</string>
+    <string name="extra_1106" formatted="false">Стоп</string>
+    <string name="extra_1107" formatted="false">Поиск сервера…</string>
+    <string name="extra_1108" formatted="false">Серверы по запросу не найдены</string>
+    <string name="extra_1109" formatted="false">Список серверов пока пуст</string>
+    <string name="extra_1110" formatted="false">Добавить сервер или подписку</string>
+    <string name="extra_1111" formatted="false">Узлы (%d) · активный</string>
+    <string name="extra_1112" formatted="false">Узлы (%d)</string>
+    <string name="extra_1113" formatted="false">Действия</string>
+    <string name="extra_1114" formatted="false">Будет удалено серверов: %d.</string>
+    <string name="extra_1115" formatted="false">Правил: %d. Включаются автоматически при импорте и применяются при подключении к серверу этой подписки. При желании можно отключить.</string>
+    <string name="extra_1116" formatted="false">Правил: %d</string>
+    <string name="extra_1117" formatted="false">Стрелки — выбор, OK — действие, Назад — возврат.</string>
+    <string name="extra_1118" formatted="false">Журнал и диагностика</string>
+    <string name="extra_1119" formatted="false">Назад к списку серверов</string>
+    <string name="extra_1120" formatted="false">Проверка пинга…</string>
+    <string name="extra_1121" formatted="false">Проверить пинг</string>
+    <string name="extra_1122" formatted="false">Серверов пока нет. Получите серверы и настройки с телефона в разделе переноса или добавьте подписку.</string>
+    <string name="extra_1123" formatted="false">Открыть перенос настроек</string>
+    <string name="extra_1124" formatted="false">Подключите телефон и телевизор к одной Wi-Fi или Ethernet-сети. Камера телевизору не нужна — просто покажите QR на экране и отсканируйте телефоном.</string>
+    <string name="extra_1125" formatted="false">Отдача</string>
+    <string name="extra_1126" formatted="false">Внешний IP</string>
+    <string name="extra_1127" formatted="false">Режим интерфейса</string>
+    <string name="extra_1128" formatted="false">Простой</string>
+    <string name="extra_1129" formatted="false">Профи</string>
+    <string name="extra_1130" formatted="false">Минимум настроек: подключение, выбор сервера и базовая защита.</string>
+    <string name="extra_1131" formatted="false">Полный доступ: серверы, маршрутизация, Tor, балансировщик, DNS и диагностика.</string>
+    <string name="extra_1132" formatted="false">Открыть релиз на GitHub</string>
+    <string name="extra_1133" formatted="false">Новости релизов в Telegram @splatevpn</string>
+    <string name="extra_1134" formatted="false">Файл обновления загрузился не полностью.</string>
+    <string name="extra_1135" formatted="false">Загруженный файл отличается от файла релиза.</string>
+    <string name="extra_1136" formatted="false">Android не смог прочитать APK обновления.</string>
+    <string name="extra_1137" formatted="false">APK относится к другому приложению или версии.</string>
+    <string name="extra_1138" formatted="false">Подпись APK не совпадает с установленной версией.</string>
+    <string name="extra_1139" formatted="false">Проверяются DNS, HTTPS и доступность ChatGPT, Gemini, Claude, Copilot и Perplexity. Выбирается лучший провайдер по общим результатам.</string>
+    <string name="extra_1140" formatted="false">Повторная проверка лидера</string>
+    <string name="extra_1141" formatted="false">Автопроверка не нашла рабочий SmartDNS на текущем маршруте. Попробуйте включить «SmartDNS через VPN», Anti-DPI или выбрать провайдера вручную. Подробности — ниже.</string>
+    <string name="extra_1142" formatted="false">Применён %s · доступно: %d/%d</string>
+    <string name="extra_1143" formatted="false">Основные</string>
+    <string name="extra_1144" formatted="false">Сеть и маршруты</string>
+    <string name="extra_1145" formatted="false">Инструменты и данные</string>
+    <string name="extra_1146" formatted="false">Система</string>
+    <string name="extra_1147" formatted="false">Автозапуск, подписки и разрешения</string>
+    <string name="extra_1148" formatted="false">Каким приложениям нужен VPN</string>
+    <string name="extra_1149" formatted="false">Уведомления</string>
+    <string name="extra_1150" formatted="false">Что показывать при подключении</string>
+    <string name="extra_1151" formatted="false">Конфиденциальность</string>
+    <string name="extra_1152" formatted="false">Защита входа и маскировка приложения</string>
+    <string name="extra_1153" formatted="false">Балансировка</string>
+    <string name="extra_1154" formatted="false">Выбор сервера и резервное подключение</string>
+    <string name="extra_1155" formatted="false">Темы, обои, эффекты и язык</string>
+    <string name="extra_1156" formatted="false">Kill Switch, IPv6, трекеры по категориям и реклама</string>
+    <string name="extra_1157" formatted="false">Маршрутизация, общий DNS, режим и потоки пинга</string>
+    <string name="extra_1158" formatted="false">Правила и маршруты</string>
+    <string name="extra_1159" formatted="false">Multi-Egress, WARP-out, AND/OR, сайты, IP и профили</string>
+    <string name="extra_1160" formatted="false">Tor и мосты</string>
+    <string name="extra_1161" formatted="false">Мосты, подписки GitHub и выбор нод</string>
+    <string name="extra_1162" formatted="false">Прокси и раздача VPN</string>
+    <string name="extra_1163" formatted="false">TGWS, MTProto, AntiDPI, VPN + Tor, PAC и LAN</string>
+    <string name="extra_1164" formatted="false">Импорт по облачной ссылке, экспорт и восстановление</string>
+    <string name="extra_1165" formatted="false">Перенос и синхронизация</string>
+    <string name="extra_1166" formatted="false">Облачные копии, Android TV, Wi-Fi QR и WebDAV</string>
+    <string name="extra_1167" formatted="false">Журнал событий, отчёты об ошибках и проверка сети</string>
+    <string name="extra_1168" formatted="false">XHTTP, FakeDNS/FakeIP, QUIC, пресеты фрагментации и Mux</string>
+    <string name="extra_1169" formatted="false">Версия ядра, Telegram-канал и обновления</string>
+    <string name="extra_1170" formatted="false">Проблемы с подключением</string>
+    <string name="extra_1171" formatted="false">Копии и перенос</string>
+    <string name="extra_1172" formatted="false">Защита</string>
+    <string name="extra_1173" formatted="false">При открытии и после перезагрузки</string>
+    <string name="extra_1174" formatted="false">Подключаться после перезагрузки</string>
+    <string name="extra_1175" formatted="false">Когда включать VPN и как выбирать сервер</string>
+    <string name="extra_1176" formatted="false">Сервер выбираете вы</string>
+    <string name="extra_1177" formatted="false">Автовыбор и горячий резерв</string>
+    <string name="extra_1178" formatted="false">Автоматический выбор сервера</string>
+    <string name="extra_1179" formatted="false">Блокировка рекламы включена</string>
+    <string name="extra_1180" formatted="false">Блокировка рекламы выключена</string>
+    <string name="extra_1181" formatted="false">Раздача VPN включена</string>
+    <string name="extra_1182" formatted="false">Сохранить настройки или перенести на другое устройство</string>
+    <string name="extra_1183" formatted="false">Проверить связь и найти причину сбоя</string>
+    <string name="extra_1184" formatted="false">При открытии приложения и после перезагрузки — два независимых варианта запуска. Если хотите подключаться только сами, выключите оба.</string>
+    <string name="extra_1185" formatted="false">Горячий резерв помогает быстрее сменить недоступный сервер. Проверки запасных серверов расходуют трафик и заряд батареи.</string>
+    <string name="extra_1186" formatted="false">Фильтр может мешать работе отдельных сайтов. Их можно добавить в исключения. Блокировку интернета без VPN задаёт Android. Если её включить, при обрыве связи интернет станет недоступен.</string>
+    <string name="extra_1187" formatted="false">DNS находит адрес сайта по его имени. Если сайты перестали открываться после смены DNS, верните предыдущий вариант. Пинг показывает время ответа сервера.</string>
+    <string name="extra_1188" formatted="false">MTU ограничивает размер пакета. Mux объединяет несколько потоков в одном соединении. Меняйте по одному параметру и проверяйте подключение. Некоторые изменения требуют переподключения.</string>
+    <string name="extra_1189" formatted="false">Правила определяют, какие сайты открывать через VPN. Multi-Egress позволяет использовать разные серверы для разных сайтов.</string>
+    <string name="extra_1190" formatted="false">Если не открывается только одно приложение, проверьте его в разделе «Приложения». Если не работают все сайты, проверьте сеть и попробуйте другой сервер. При частых отключениях проверьте ограничения батареи для SplateVPN.</string>
+    <string name="extra_1191" formatted="false">Перед изменением маскировки запомните способ входа. Сохраните секретный код в надёжном месте.</string>
+    <string name="extra_1192" formatted="false">Копия может содержать ключи доступа к серверам. Храните её в безопасном месте. Перед восстановлением проверьте, будут ли данные добавлены или заменены.</string>
+    <string name="extra_1193" formatted="false">Мосты помогают подключиться к сети Tor, когда обычное подключение недоступно. Используйте только доверенные источники мостов.</string>
+    <string name="extra_1194" formatted="false">Раздача позволяет другим устройствам использовать ваше соединение. Включайте её только в доверенной сети и проверяйте защиту паролем.</string>
+    <string name="extra_1195" formatted="false">Эти параметры относятся к выбранным сервисам. Общий DNS для остальных сайтов настраивается в разделе «Сеть и DNS».</string>
+    <string name="extra_1196" formatted="false">Настройки Android также влияют на видимость уведомлений. Если нужные сообщения не появляются, проверьте разрешения приложения.</string>
+    <string name="extra_1197" formatted="false">Если интерфейс работает медленно, отключите размытие и анимации. Выбранная тема сохранится.</string>
+    <string name="extra_1198" formatted="false">С чего начать проверку</string>
+    <string name="extra_1199" formatted="false">Как это работает</string>
+    <string name="extra_1200" formatted="false">При входе в приложение запустится выбранный VPN или Tor.</string>
+    <string name="extra_1201" formatted="false">Выбирать сервер автоматически</string>
+    <string name="extra_1202" formatted="false">Приложение само выберет подходящий сервер из списка.</string>
+    <string name="extra_1203" formatted="false">Блокировать рекламу</string>
+    <string name="extra_1204" formatted="false">Скрывает часть рекламы на сайтах и в приложениях.</string>
+    <string name="extra_1205" formatted="false">Изменённые переключатели</string>
+    <string name="extra_1206" formatted="false">Вернуть прежние значения</string>
+    <string name="extra_1207" formatted="false">Изменения за этот сеанс</string>
+    <string name="extra_1208" formatted="false">Выключить</string>
+    <string name="extra_1209" formatted="false">Основные настройки. При смене режима ваши параметры сохранятся.</string>
+    <string name="extra_1210" formatted="false">Все настройки, включая маршруты, DNS и Tor.</string>
+    <string name="extra_1211" formatted="false">Этот раздел доступен в режиме Профи. Ваши настройки сохранятся.</string>
+    <string name="extra_1212" formatted="false">Открыть в Профи</string>
+    <string name="extra_1213" formatted="false">Скрыть подробности</string>
+    <string name="extra_1214" formatted="false">Другие параметры</string>
+    <string name="extra_1215" formatted="false">Избранное</string>
+    <string name="extra_1216" formatted="false">Включать после перезагрузки</string>
+    <string name="extra_1217" formatted="false">После запуска устройства приложение попробует подключиться само.</string>
+    <string name="extra_1218" formatted="false">Блокировать соединения IPv6</string>
+    <string name="extra_1219" formatted="false">Сайты, доступные только по IPv6, могут перестать открываться.</string>
+    <string name="extra_1220" formatted="false">Перенести на телефон или Android TV</string>
+    <string name="extra_1221" formatted="false">Включено в Профи</string>
 </resources>

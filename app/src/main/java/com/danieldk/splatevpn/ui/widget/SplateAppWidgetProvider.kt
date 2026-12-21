@@ -53,6 +53,23 @@ class SplateAppWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        fun updateSpeedOnly(context: Context, downSpeed: String, upSpeed: String) {
+            try {
+                val widgetManager = AppWidgetManager.getInstance(context)
+                val ids = widgetManager.getAppWidgetIds(
+                    ComponentName(context, SplateAppWidgetProvider::class.java)
+                )
+                if (ids != null && ids.isNotEmpty()) {
+                    val strings = widgetResources(context)
+                    val views = RemoteViews(context.packageName, R.layout.widget_splate)
+                    views.setTextViewText(R.id.widget_stats, strings.getString(R.string.widget_traffic, downSpeed, upSpeed))
+                    widgetManager.partiallyUpdateAppWidget(ids, views)
+                }
+            } catch (_: Exception) {
+                // Ignore during shutdown or uninstalled widget
+            }
+        }
+
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             appWidgetManager.updateAppWidget(appWidgetId, createViews(context, appWidgetManager.getAppWidgetOptions(appWidgetId)))
         }
@@ -79,21 +96,24 @@ class SplateAppWidgetProvider : AppWidgetProvider() {
             }
 
             val countryFlag = vpnStatusManager?.countryFlag?.value ?: "🌐"
-            val rttMs = vpnStatusManager?.rttMs?.value ?: -1L
+            val rttMs = vpnStatusManager?.connectionRttMs ?: -1L
             val downSpeed = vpnStatusManager?.downloadSpeed?.value ?: "0 KB/s"
             val upSpeed = vpnStatusManager?.uploadSpeed?.value ?: "0 KB/s"
 
+            val widgetCustom = entryPoint?.settingsManager()?.getUiCustomization()?.widget
+                ?: com.danieldk.splatevpn.data.WidgetCustomPreferences()
             val views = RemoteViews(context.packageName, R.layout.widget_splate)
             val strings = widgetResources(context)
             val (width, height) = widgetDimensions(context, options, 300, 128)
             val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
             views.setViewVisibility(R.id.widget_status_row, if (height >= 60 * fontScale) View.VISIBLE else View.GONE)
-            val showPing = width >= 350 * fontScale && state == VpnState.CONNECTED && rttMs > 0
-            views.setViewVisibility(R.id.widget_icon_container, if (width >= 260 * fontScale) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_servers_btn, if (width >= 390 * fontScale) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_details, if (height >= 116 * fontScale) View.VISIBLE else View.GONE)
+            val showPing = widgetCustom.showPing && width >= 260 * fontScale && state == VpnState.CONNECTED && rttMs > 0
+            views.setViewVisibility(R.id.widget_icon_container, if (width >= 240 * fontScale) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_servers_btn, if (width >= 300 * fontScale) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_details, if (height >= 116 * fontScale && (widgetCustom.showSpeed || state != VpnState.CONNECTED)) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_brand_title, if (height >= 100 * fontScale) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_metrics, if (state == VpnState.CONNECTED) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_server, if (widgetCustom.showServerName) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_metrics, if (state == VpnState.CONNECTED && widgetCustom.showSpeed) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_stats, if (state == VpnState.CONNECTED) View.GONE else View.VISIBLE)
             views.setTextViewText(R.id.widget_download_label, strings.getString(R.string.widget_download))
             views.setTextViewText(R.id.widget_upload_label, strings.getString(R.string.widget_upload))
@@ -195,6 +215,18 @@ class SplateAppWidgetProvider : AppWidgetProvider() {
 
         if (intent.action == ACTION_TOGGLE_VPN) {
             val isConnected = widgetCanStop(context)
+            if (!isConnected) {
+                val prepareIntent = VpnService.prepare(context)
+                if (prepareIntent != null) {
+                    val appIntent = com.danieldk.splatevpn.InternalActivityEntry.intent(context).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra("AUTO_CONNECT", true)
+                    }
+                    context.startActivity(appIntent)
+                    return
+                }
+            }
+
             val widgetManager = AppWidgetManager.getInstance(context)
             val ids = widgetManager.getAppWidgetIds(ComponentName(context, SplateAppWidgetProvider::class.java))
 
@@ -220,25 +252,21 @@ class SplateAppWidgetProvider : AppWidgetProvider() {
                 val stopIntent = Intent(context, SplateVpnService::class.java).apply {
                     action = "STOP"
                 }
-                context.startService(stopIntent)
+                try {
+                    context.startService(stopIntent)
+                } catch (error: IllegalStateException) {
+                    android.util.Log.w("SplateAppWidget", "Stop service skipped while app in background", error)
+                }
             } else {
-                val prepareIntent = VpnService.prepare(context)
-                if (prepareIntent != null) {
-                    val appIntent = com.danieldk.splatevpn.InternalActivityEntry.intent(context).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("AUTO_CONNECT", true)
-                    }
-                    context.startActivity(appIntent)
-                } else {
-                    val startIntent = Intent(context, SplateVpnService::class.java).apply {
-                        action = "START"
-                    }
+                val startIntent = Intent(context, SplateVpnService::class.java).apply {
+                    action = "START"
+                }
+                try {
                     ContextCompat.startForegroundService(context, startIntent)
+                } catch (error: IllegalStateException) {
+                    android.util.Log.w("SplateAppWidget", "Foreground service start deferred by OS", error)
                 }
             }
-
-            notifyUpdate(context)
-            SplateQuickWidgetProvider.notifyUpdate(context)
         }
     }
 }

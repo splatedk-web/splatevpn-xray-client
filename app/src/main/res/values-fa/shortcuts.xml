@@ -1,0 +1,10 @@
+<resources>
+    <string name="shortcut_toggle_vpn_short">VPN</string>
+    <string name="shortcut_toggle_vpn_long">روشن یا خاموش کردن VPN</string>
+    <string name="shortcut_toggle_tgws_short">TGWS</string>
+    <string name="shortcut_toggle_tgws_long">روشن یا خاموش کردن TGWS</string>
+    <string name="shortcut_scan_qr_short">اسکن QR</string>
+    <string name="shortcut_scan_qr_long">افزودن سرور با کد QR</string>
+    <string name="shortcut_panic_short">قطع فوری</string>
+    <string name="shortcut_panic_long">قطع همه اتصال‌ها</string>
+</resources>

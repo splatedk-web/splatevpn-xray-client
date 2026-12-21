@@ -409,7 +409,7 @@ class BalancerVirtualSimulationTest {
         // Если текущий пинг <= 65 мс, балансировщик считает соединение идеальным
         // и вообще не нагружает сеть поиском замены
         val currentPing = 52L
-        val prefs = BalancerPreferences(metric = BalancerMetric.LATENCY, goal = BalancerGoal.GENERAL)
+        val prefs = BalancerPreferences(metric = BalancerMetric.LATENCY)
 
         val skipOptimization = prefs.metric == BalancerMetric.LATENCY && currentPing <= 65L
         assertTrue("При пинге <= 65мс фоновый свитч заблокирован для абсолютной стабильности", skipOptimization)

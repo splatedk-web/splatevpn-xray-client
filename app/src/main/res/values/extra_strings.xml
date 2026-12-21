@@ -680,151 +680,546 @@
     <string name="extra_677" formatted="false">Could not open the link</string>
     <string name="extra_678" formatted="false">Needs verification</string>
     <string name="extra_679" formatted="false">Connection mode: %s</string>
-    <string name="extra_680" formatted="false">Auto-generated if empty</string>
-    <string name="extra_681" formatted="false">Server for this rule</string>
-    <string name="extra_682" formatted="false">Default VPN (current active)</string>
-    <string name="extra_683" formatted="false">Fill at least one rule condition (domains, apps, IPs, or ports)</string>
-    <string name="extra_684" formatted="false">Rule: %s</string>
-    <string name="extra_685" formatted="false">Rule validation error</string>
-    <string name="extra_686" formatted="false">Select server for rule</string>
-    <string name="extra_687" formatted="false">Search server</string>
-    <string name="extra_688" formatted="false">Default VPN (auto-selected)</string>
-    <string name="extra_689" formatted="false">Use current connected server</string>
-    <string name="extra_690" formatted="false">Network and checks</string>
-    <string name="extra_691" formatted="false">Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection.</string>
-    <string name="extra_692" formatted="false">Server address hidden. Reveal for 15 seconds</string>
-    <string name="extra_693" formatted="false">Bridge list is empty. Download TOP-100 below or disable bridges to connect.</string>
-    <string name="extra_694" formatted="false">Probe delay</string>
-    <string name="extra_695" formatted="false">Probing bridge reachability and latency…</string>
-    <string name="extra_696" formatted="false">New Tor circuit (New Identity)</string>
-    <string name="extra_697" formatted="false">TOP-100 bridges from GitHub. Automatic updates are available after the first download.</string>
-    <string name="extra_698" formatted="false">Update TOP-100 every 12 hours</string>
-    <string name="extra_699" formatted="false">Update schedule saved</string>
-    <string name="extra_700" formatted="false">Vanilla</string>
-    <string name="extra_701" formatted="false">Optimistic data transmission (OptimisticData)</string>
-    <string name="extra_702" formatted="false">Auto-select fastest bridge by latency</string>
-    <string name="extra_703" formatted="false">Custom SNI / Fronting (optional)</string>
-    <string name="extra_704" formatted="false">Test</string>
-    <string name="extra_705" formatted="false">unreachable</string>
-    <string name="extra_706" formatted="false">Advanced options</string>
-    <string name="extra_707" formatted="false">Pro</string>
-    <string name="extra_708" formatted="false">Hide tools</string>
-    <string name="extra_709" formatted="false">Connection tools</string>
-    <string name="extra_710" formatted="false">Waiting for network requests...</string>
-    <string name="extra_711" formatted="false">All (%d)</string>
-    <string name="extra_712" formatted="false">Active (%d)</string>
-    <string name="extra_713" formatted="false">History (%d)</string>
-    <string name="extra_714" formatted="false">State</string>
-    <string name="extra_715" formatted="false">Active</string>
-    <string name="extra_716" formatted="false">Closed</string>
-    <string name="extra_717" formatted="false">Transport</string>
-    <string name="extra_718" formatted="false">Source</string>
-    <string name="extra_719" formatted="false">Route</string>
-    <string name="extra_720" formatted="false">Requests</string>
-    <string name="extra_721" formatted="false">Time</string>
-    <string name="extra_722" formatted="false">Copied: %s</string>
-    <string name="extra_723" formatted="false">Copy address</string>
-    <string name="extra_724" formatted="false">Added to Direct: %s</string>
-    <string name="extra_725" formatted="false">Added to Proxy: %s</string>
-    <string name="extra_726" formatted="false">Blocked: %s</string>
-    <string name="extra_727" formatted="false">Loaded %d Tor bridges (WebTunnel · obfs4 · Vanilla)!</string>
-    <string name="extra_728" formatted="false">Failed to fetch Tor bridges</string>
-    <string name="extra_729" formatted="false">Would you like a tour?</string>
-    <string name="extra_730" formatted="false">Learn about connecting, fast automatic selection and app routing. Auto-selection checks HTTPS through a server and, in a monitoring mode, finds a replacement after failure. You can turn it off on Home.</string>
-    <string name="extra_731" formatted="false">Show me</string>
-    <string name="extra_732" formatted="false">Continue without the tour</string>
-    <string name="extra_733" formatted="false">Quick setup</string>
-    <string name="extra_734" formatted="false">Confirm your region and routing. The detailed tour will be skipped.</string>
-    <string name="extra_735" formatted="false">Smart mode accelerates speed by routing domestic traffic directly. Full traffic encrypts 100% of data.</string>
-    <string name="extra_736" formatted="false">Servers &amp; Connection</string>
-    <string name="extra_737" formatted="false">Tor TOP-100 Bridges by igareck</string>
-    <string name="extra_738" formatted="false">Ready bypass without a private VPS</string>
-    <string name="extra_739" formatted="false">Tor guards are blocked in censored zones. This pool includes verified WebTunnel (HTTPS disguise) and obfs4 bridges bypassing deep packet inspection.</string>
-    <string name="extra_740" formatted="false">Refresh TOP-100 bridges</string>
-    <string name="extra_741" formatted="false">Download Tor TOP-100 bridges</string>
-    <string name="extra_742" formatted="false">Fetching and validating bridges from GitHub…</string>
-    <string name="extra_743" formatted="false">Default mode: Tor</string>
-    <string name="extra_744" formatted="false">Connect via Tor directly after setup</string>
-    <string name="extra_745" formatted="false">apps</string>
-    <string name="extra_746" formatted="false">Language</string>
-    <string name="extra_747" formatted="false">Region</string>
-    <string name="extra_748" formatted="false">Routing</string>
-    <string name="extra_749" formatted="false">VPN link</string>
-    <string name="extra_750" formatted="false">Ready to import</string>
-    <string name="extra_751" formatted="false">Backup</string>
-    <string name="extra_752" formatted="false">Backup file selected</string>
-    <string name="extra_753" formatted="false">Tor bridges</string>
-    <string name="extra_754" formatted="false">%d TOP-100 bridges</string>
-    <string name="extra_755" formatted="false">Startup mode</string>
-    <string name="extra_756" formatted="false">Apps</string>
-    <string name="extra_757" formatted="false">After setup, you can transfer configs from your phone via QR code.</string>
-    <string name="extra_758" formatted="false">Finish and Connect</string>
-    <string name="extra_759" formatted="false">Skip</string>
-    <string name="extra_760" formatted="false">Interactive Training</string>
-    <string name="extra_761" formatted="false">Safe replica · settings unchanged</string>
-    <string name="extra_762" formatted="false">Task</string>
-    <string name="extra_763" formatted="false">DEMO MODE</string>
-    <string name="extra_764" formatted="false">Connect VPN</string>
-    <string name="extra_765" formatted="false">Germany</string>
-    <string name="extra_766" formatted="false">Netherlands</string>
-    <string name="extra_767" formatted="false">Latency</string>
-    <string name="extra_768" formatted="false">Speed</string>
-    <string name="extra_769" formatted="false">Add server (+)</string>
-    <string name="extra_770" formatted="false">From link (Clipboard)</string>
-    <string name="extra_771" formatted="false">Scan QR code</string>
-    <string name="extra_772" formatted="false">Germany (VLESS)</string>
-    <string name="extra_773" formatted="false">Example server added ✓</string>
-    <string name="extra_774" formatted="false">100 verified bridges ready</string>
-    <string name="extra_775" formatted="false">Bypass strict DPI blocking in Russia</string>
-    <string name="extra_776" formatted="false">Quick import TOP-100 (igareck bridges)</string>
-    <string name="extra_777" formatted="false">Fresh bridges for Russia (WebTunnel, obfs4) from igareck\'s repository.</string>
-    <string name="extra_778" formatted="false">Downloading 100 igareck bridges from GitHub…</string>
-    <string name="extra_779" formatted="false">Bridge transports:</string>
-    <string name="extra_780" formatted="false">Auto · 100</string>
-    <string name="extra_781" formatted="false">Censorship bypass secret</string>
-    <string name="extra_782" formatted="false">WebTunnel disguises traffic as normal HTTPS web traffic, and obfs4 obfuscates it. DPI lets the connection through!</string>
-    <string name="extra_783" formatted="false">Use VPN for selected apps only</string>
-    <string name="extra_784" formatted="false">Web browser (Chrome / Firefox)</string>
-    <string name="extra_785" formatted="false">Appearance &amp; Themes</string>
-    <string name="extra_786" formatted="false">Great job! Lesson completed.</string>
-    <string name="extra_787" formatted="false">Tap \'Continue\' to proceed to the next step.</string>
-    <string name="extra_788" formatted="false">Tap the highlighted control on the demo screen</string>
-    <string name="extra_789" formatted="false">Point your camera at a provider QR code. The real client parses the configuration instantly on-device.</string>
-    <string name="extra_790" formatted="false">Example config</string>
-    <string name="extra_791" formatted="false">Copy a VLESS/Shadowsocks server or subscription link, paste it into the field, and tap Add.</string>
-    <string name="extra_792" formatted="false">Add example</string>
-    <string name="extra_793" formatted="false">Quick server selection</string>
-    <string name="extra_794" formatted="false">Germany (Frankfurt)</string>
-    <string name="extra_795" formatted="false">Netherlands (Amsterdam)</string>
-    <string name="extra_796" formatted="false">Tap</string>
-    <string name="extra_797" formatted="false">Speed-test traffic budget exhausted. New samples after %s. You can raise the budget in balancer settings.</string>
-    <string name="extra_798" formatted="false">Up to 10 nodes · up to 6 Mbps samples per refresh within the traffic budget</string>
-    <string name="extra_799" formatted="false">Mbps not measured</string>
-    <string name="extra_800" formatted="false">\"%s\": Error (%s unavailable)</string>
-    <string name="extra_801" formatted="false">Restored %d servers</string>
-    <string name="extra_802" formatted="false">Restored %d preset nodes</string>
-    <string name="extra_803" formatted="false">Cyberpunk</string>
-    <string name="extra_804" formatted="false">Interactive Tour</string>
-    <string name="extra_805" formatted="false">Connect when opening the app</string>
-    <string name="extra_806" formatted="false">Start the selected VPN or Tor mode when entering the app</string>
-    <string name="extra_807" formatted="false">Support the project</string>
-    <string name="extra_808" formatted="false">A voluntary donation helps develop SplateVPN. Thank you for your support!</string>
-    <string name="extra_809" formatted="false">Donate via DonationAlerts</string>
-    <string name="extra_810" formatted="false">Personal servers</string>
-    <string name="extra_811" formatted="false">Subscription</string>
-    <string name="extra_812" formatted="false">SERVERS (%d)</string>
-    <string name="extra_813" formatted="false">Add</string>
-    <string name="extra_814" formatted="false">Stop</string>
-    <string name="extra_815" formatted="false">Ping</string>
-    <string name="extra_816" formatted="false">Search server…</string>
-    <string name="extra_817" formatted="false">No matching servers found</string>
-    <string name="extra_818" formatted="false">No servers available yet</string>
-    <string name="extra_819" formatted="false">Add server or subscription</string>
-    <string name="extra_820" formatted="false">Nodes (%d)</string>
-    <string name="extra_821" formatted="false">Ping subscription</string>
-    <string name="extra_822" formatted="false">Show more (%d)</string>
-    <string name="extra_823" formatted="false">Interface mode</string>
-    <string name="extra_824" formatted="false">Simple</string>
-    <string name="extra_825" formatted="false">Minimal interface: connect button, server picker, and basic protection.</string>
-    <string name="extra_826" formatted="false">Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics.</string>
+    <string name="extra_680" formatted="false">Up to 100 domains, one per line</string>
+    <string name="extra_681" formatted="false">Without https:// or paths. Allows the domain and subdomains only in the ad blocker.</string>
+    <string name="extra_682" formatted="false">Auto-generated if empty</string>
+    <string name="extra_683" formatted="false">Server for this rule</string>
+    <string name="extra_684" formatted="false">Default VPN (current active)</string>
+    <string name="extra_685" formatted="false">Fill at least one rule condition (domains, apps, IPs, or ports)</string>
+    <string name="extra_686" formatted="false">Rule: %s</string>
+    <string name="extra_687" formatted="false">Rule validation error</string>
+    <string name="extra_688" formatted="false">Select server for rule</string>
+    <string name="extra_689" formatted="false">Search server</string>
+    <string name="extra_690" formatted="false">Default VPN (auto-selected)</string>
+    <string name="extra_691" formatted="false">Use current connected server</string>
+    <string name="extra_692" formatted="false">Active</string>
+    <string name="extra_693" formatted="false">You choose the recipient in the system sheet</string>
+    <string name="extra_694" formatted="false">Any country</string>
+    <string name="extra_695" formatted="false">Preferred country</string>
+    <string name="extra_696" formatted="false">"All selected services must work. "</string>
+    <string name="extra_697" formatted="false">" Try the preferred country first, then other countries if no suitable servers are found."</string>
+    <string name="extra_698" formatted="false">Verified by real exit IP, not server name</string>
+    <string name="extra_699" formatted="false">Search country or code (DE, BE, GB…)</string>
+    <string name="extra_700" formatted="false">No matching country</string>
+    <string name="extra_701" formatted="false">Applied. Active VPN will reconnect.</string>
+    <string name="extra_702" formatted="false">Chained mode</string>
+    <string name="extra_703" formatted="false">Built-in Anti-DPI</string>
+    <string name="extra_704" formatted="false">Checking %s:%d…</string>
+    <string name="extra_705" formatted="false">SOCKS5 active on %s:%d</string>
+    <string name="extra_706" formatted="false">Port %s:%d unreachable — start AntiDPI</string>
+    <string name="extra_707" formatted="false">Excluded from VPN</string>
+    <string name="extra_708" formatted="false">Pick Igareck AntiDPI / ByeDPI to avoid a routing loop.</string>
+    <string name="extra_709" formatted="false">Pick app</string>
+    <string name="extra_710" formatted="false">Change app</string>
+    <string name="extra_711" formatted="false">Clear</string>
+    <string name="extra_712" formatted="false">Helps reach servers and SmartDNS when built-in fragmentation isn\'t enough (TLS fragmentation is paused). Skipped for Hysteria2 and AmneziaWG.</string>
+    <string name="extra_713" formatted="false">Hide host, port &amp; auth</string>
+    <string name="extra_714" formatted="false">Host, port &amp; auth (%s:%d)</string>
+    <string name="extra_715" formatted="false">SOCKS5 host</string>
+    <string name="extra_716" formatted="false">Username (optional)</string>
+    <string name="extra_717" formatted="false">Password (optional)</string>
+    <string name="extra_718" formatted="false">Traffic goes through your VPN server and then into Tor: your ISP sees only the VPN, sites see Tor. Works with auto-balancer; slower than regular VPN and requires a server that allows Tor (bridges are not used).</string>
+    <string name="extra_719" formatted="false">Select proxy app</string>
+    <string name="extra_720" formatted="false">Search (e.g. AntiDPI)</string>
+    <string name="extra_721" formatted="false">Routing and saved profiles</string>
+    <string name="extra_722" formatted="false">Save current network settings</string>
+    <string name="extra_723" formatted="false">File loaded. Confirm the import.</string>
+    <string name="extra_724" formatted="false">Could not read file.</string>
+    <string name="extra_725" formatted="false">Share configuration</string>
+    <string name="extra_726" formatted="false">Configuration file is ready to share.</string>
+    <string name="extra_727" formatted="false">Could not prepare file.</string>
+    <string name="extra_728" formatted="false">Transfer to PC / Android / TV</string>
+    <string name="extra_729" formatted="false">Connect your phone and PC (or TV) to the same Wi-Fi network. Servers, subscriptions, site rules, Tor bridges and settings travel encrypted with AES-256.</string>
+    <string name="extra_730" formatted="false">Scan QR from PC / device</string>
+    <string name="extra_731" formatted="false">Send (QR)</string>
+    <string name="extra_732" formatted="false">Receive (QR)</string>
+    <string name="extra_733" formatted="false">Scan this QR with the device containing your settings, or paste the code on your PC.</string>
+    <string name="extra_734" formatted="false">Paste the code on PC or scan this QR from another phone. To transfer to PC, open \'Receive from Android (QR)\' on PC and tap \'Scan QR\' here.</string>
+    <string name="extra_735" formatted="false">Hide manual code</string>
+    <string name="extra_736" formatted="false">Enter code manually</string>
+    <string name="extra_737" formatted="false">The QR contains a one-time encryption key. Show it only to your own device. Received settings require confirmation before applying.</string>
+    <string name="extra_738" formatted="false">Transfer via file</string>
+    <string name="extra_739" formatted="false">Export your configuration and share it via Telegram, Quick Share, or any app, or import a file from another device.</string>
+    <string name="extra_740" formatted="false">Share file</string>
+    <string name="extra_741" formatted="false">Import file</string>
+    <string name="extra_742" formatted="false">Enter an encryption password (8+ characters) or leave blank for a plain JSON file.</string>
+    <string name="extra_743" formatted="false">Use at least 8 characters for encryption.</string>
+    <string name="extra_744" formatted="false">Encrypted file</string>
+    <string name="extra_745" formatted="false">Enter the password used when exporting this file.</string>
+    <string name="extra_746" formatted="false">File password</string>
+    <string name="extra_747" formatted="false">File decrypted. Confirm the import.</string>
+    <string name="extra_748" formatted="false">Wrong password or damaged file.</string>
+    <string name="extra_749" formatted="false">Open</string>
+    <string name="extra_750" formatted="false">%s h</string>
+    <string name="extra_751" formatted="false">"Subscription auto-update: "</string>
+    <string name="extra_752" formatted="false">"Site rules: "</string>
+    <string name="extra_753" formatted="false">Links, keys, IPs and server names hidden</string>
+    <string name="extra_754" formatted="false">Review the remaining text before sharing.</string>
+    <string name="extra_755" formatted="false">Third-party notices and changes</string>
+    <string name="extra_756" formatted="false">Notices &amp; changes</string>
+    <string name="extra_757" formatted="false">Anti-DPI licenses</string>
+    <string name="extra_758" formatted="false">Components &amp; licenses (%d)</string>
+    <string name="extra_759" formatted="false">SplateVPN uses source code and strategies from igareck\'s project.</string>
+    <string name="extra_760" formatted="false">No warranty. Redistribution is permitted under the terms of the GPL.</string>
+    <string name="extra_761" formatted="false">Original project on GitHub</string>
+    <string name="extra_762" formatted="false">Licenses</string>
+    <string name="extra_763" formatted="false">Loading…</string>
+    <string name="extra_764" formatted="false">Could not open the license text.</string>
+    <string name="extra_765" formatted="false">Module unavailable</string>
+    <string name="extra_766" formatted="false">On · %s</string>
+    <string name="extra_767" formatted="false">Auto-start on · %s</string>
+    <string name="extra_768" formatted="false">Off · %s</string>
+    <string name="extra_769" formatted="false">Checking…</string>
+    <string name="extra_770" formatted="false">Module disconnected</string>
+    <string name="extra_771" formatted="false">Connect the module to get started</string>
+    <string name="extra_772" formatted="false">More Anti-DPI actions</string>
+    <string name="extra_773" formatted="false">Find a strategy</string>
+    <string name="extra_774" formatted="false">Manage module</string>
+    <string name="extra_775" formatted="false">Choose a strategy manually</string>
+    <string name="extra_776" formatted="false">Turn off Anti-DPI</string>
+    <string name="extra_777" formatted="false">External SOCKS5</string>
+    <string name="extra_778" formatted="false">About Anti-DPI</string>
+    <string name="extra_779" formatted="false">Working…</string>
+    <string name="extra_780" formatted="false">Connect module</string>
+    <string name="extra_781" formatted="false">Turn on Anti-DPI</string>
+    <string name="extra_782" formatted="false">Cancel scan</string>
+    <string name="extra_783" formatted="false">Auto-tune</string>
+    <string name="extra_784" formatted="false">Profile: %s</string>
+    <string name="extra_785" formatted="false">TCP strategy</string>
+    <string name="extra_786" formatted="false">Available strategies: %d</string>
+    <string name="extra_787" formatted="false">Search by number</string>
+    <string name="extra_788" formatted="false">★ Top</string>
+    <string name="extra_789" formatted="false">No strategies found</string>
+    <string name="extra_790" formatted="false">Module connected</string>
+    <string name="extra_791" formatted="false">Turn on</string>
+    <string name="extra_792" formatted="false">Disconnect module</string>
+    <string name="extra_793" formatted="false">Run the ADB command on your computer.</string>
+    <string name="extra_794" formatted="false">Connect your phone and enable USB debugging.</string>
+    <string name="extra_795" formatted="false">Command copied</string>
+    <string name="extra_796" formatted="false">Copy command</string>
+    <string name="extra_797" formatted="false">Connecting…</string>
+    <string name="extra_798" formatted="false">Start USB setup</string>
+    <string name="extra_799" formatted="false">Important: do not open \'Pair device with pairing code\'</string>
+    <string name="extra_800" formatted="false">Close the 6-digit code popup — that port is for pairing only. Enter the port from \'IP address &amp; Port\' on the main Wireless debugging screen.</string>
+    <string name="extra_801" formatted="false">Connection port (1024–65535)</string>
+    <string name="extra_802" formatted="false">Connect with port</string>
+    <string name="extra_803" formatted="false">Open Wireless debugging</string>
+    <string name="extra_804" formatted="false">Reset pairing</string>
+    <string name="extra_805" formatted="false">Enter the details from Android\'s \'Pair device with pairing code\' dialog. Keep it open until pairing completes.</string>
+    <string name="extra_806" formatted="false">Pairing port discovered automatically: %d</string>
+    <string name="extra_807" formatted="false">6-digit code</string>
+    <string name="extra_808" formatted="false">Pairing port</string>
+    <string name="extra_809" formatted="false">Connect</string>
+    <string name="extra_810" formatted="false">Connect to Wi-Fi. Without an active Wi-Fi network, Android wireless debugging shows \'IP address &amp; Port: Unavailable\'. Without Wi-Fi, use USB.</string>
+    <string name="extra_811" formatted="false">Android no longer accepts the saved pairing. Open Wireless debugging and pair with a new code.</string>
+    <string name="extra_812" formatted="false">Pairing is saved and wireless debugging is on. Tap \'Connect over Wi-Fi\'.</string>
+    <string name="extra_813" formatted="false">Pairing is saved, but wireless debugging is currently off. Turn it on in Android settings.</string>
+    <string name="extra_814" formatted="false">Make sure wireless debugging is on and \'IP address &amp; Port\' is active, then tap \'Connect over Wi-Fi\'.</string>
+    <string name="extra_815" formatted="false">Turn on wireless debugging in Android, then choose pairing by code.</string>
+    <string name="extra_816" formatted="false">ADB port discovered: %d</string>
+    <string name="extra_817" formatted="false">If Android settings show \'IP address &amp; Port: Unavailable\', toggle Wireless debugging off and on.</string>
+    <string name="extra_818" formatted="false">You can enter the code right from the notification.</string>
+    <string name="extra_819" formatted="false">Open Wi-Fi settings</string>
+    <string name="extra_820" formatted="false">Connect over Wi-Fi</string>
+    <string name="extra_821" formatted="false">Pair again</string>
+    <string name="extra_822" formatted="false">Open Android settings</string>
+    <string name="extra_823" formatted="false">Wireless debugging settings</string>
+    <string name="extra_824" formatted="false">Enter connection port manually</string>
+    <string name="extra_825" formatted="false">New code</string>
+    <string name="extra_826" formatted="false">Enter code</string>
+    <string name="extra_827" formatted="false">Use USB</string>
+    <string name="extra_828" formatted="false">Remind to exclude local apps</string>
+    <string name="extra_829" formatted="false">Network and checks</string>
+    <string name="extra_830" formatted="false">Subscriptions, bridges, geodata, filters and WebDAV. No fallback to a direct connection.</string>
+    <string name="extra_831" formatted="false">Measuring ping &amp; jitter…</string>
+    <string name="extra_832" formatted="false">4 streams · measuring speed…</string>
+    <string name="extra_833" formatted="false">ms · ping</string>
+    <string name="extra_834" formatted="false">PING</string>
+    <string name="extra_835" formatted="false">JITTER</string>
+    <string name="extra_836" formatted="false">PEAK</string>
+    <string name="extra_837" formatted="false">Server address hidden. Reveal for 15 seconds</string>
+    <string name="extra_838" formatted="false">Connection mode: %s · switches to %s after disconnect</string>
+    <string name="extra_839" formatted="false">Tor bridges</string>
+    <string name="extra_840" formatted="false">Download bridges from a subscription below to use them with Tor.</string>
+    <string name="extra_841" formatted="false">Use bridges</string>
+    <string name="extra_842" formatted="false">Bridge setting saved</string>
+    <string name="extra_843" formatted="false">Hide details</string>
+    <string name="extra_844" formatted="false">Transport &amp; manual bridge options</string>
+    <string name="extra_845" formatted="false">The bridge list is empty. Download bridges from a subscription or turn bridges off.</string>
+    <string name="extra_846" formatted="false">Toggle favorite</string>
+    <string name="extra_847" formatted="false">"Active now: "</string>
+    <string name="extra_848" formatted="false">"Trying now: "</string>
+    <string name="extra_849" formatted="false">"Pinned manually: "</string>
+    <string name="extra_850" formatted="false">"Auto-select (next in queue): "</string>
+    <string name="extra_851" formatted="false">Saved bridges are tried automatically (favorites first). Auto alternates Vanilla, WebTunnel and obfs4.</string>
+    <string name="extra_852" formatted="false">The bridge operator sets its port. If Vanilla cannot connect, try another bridge, WebTunnel, or obfs4.</string>
+    <string name="extra_853" formatted="false">Probe delay</string>
+    <string name="extra_854" formatted="false">Probing bridge reachability and latency…</string>
+    <string name="extra_855" formatted="false">New Tor circuit (New Identity)</string>
+    <string name="extra_856" formatted="false">Import bridges</string>
+    <string name="extra_857" formatted="false">Vanilla</string>
+    <string name="extra_858" formatted="false">Manual bridges and relays</string>
+    <string name="extra_859" formatted="false">Optimistic data transmission (OptimisticData)</string>
+    <string name="extra_860" formatted="false">Auto-select fastest bridge by latency</string>
+    <string name="extra_861" formatted="false">Custom SNI / Fronting (optional)</string>
+    <string name="extra_862" formatted="false">Test</string>
+    <string name="extra_863" formatted="false">unreachable</string>
+    <string name="extra_864" formatted="false">Tor subscriptions</string>
+    <string name="extra_865" formatted="false">Search bridges</string>
+    <string name="extra_866" formatted="false">Test bridges</string>
+    <string name="extra_867" formatted="false">Transport, IP, SNI, or fingerprint…</string>
+    <string name="extra_868" formatted="false">Favorite bridges</string>
+    <string name="extra_869" formatted="false">Bridges: %d · prioritized in auto-select</string>
+    <string name="extra_870" formatted="false">Probe favorites</string>
+    <string name="extra_871" formatted="false">Refresh</string>
+    <string name="extra_872" formatted="false">Bridges not downloaded</string>
+    <string name="extra_873" formatted="false">Bridges: %d</string>
+    <string name="extra_874" formatted="false">Probe subscription</string>
+    <string name="extra_875" formatted="false">Manual bridges</string>
+    <string name="extra_876" formatted="false">Probe manual bridges</string>
+    <string name="extra_877" formatted="false">Auto-update every 12 hours</string>
+    <string name="extra_878" formatted="false">Delete Tor subscription?</string>
+    <string name="extra_879" formatted="false">Bridges provided only by this subscription will also be removed.</string>
+    <string name="extra_880" formatted="false">ACTIVE</string>
+    <string name="extra_881" formatted="false">CONNECTING</string>
+    <string name="extra_882" formatted="false">PINNED</string>
+    <string name="extra_883" formatted="false">No bridges match your search.</string>
+    <string name="extra_884" formatted="false">CONNECTING…</string>
+    <string name="extra_885" formatted="false">Show more (%d)</string>
+    <string name="extra_886" formatted="false">Add Tor subscription or bridges</string>
+    <string name="extra_887" formatted="false">HTTPS URL or bridge lines</string>
+    <string name="extra_888" formatted="false">Subscription limit reached</string>
+    <string name="extra_889" formatted="false">Enter an https:// URL or valid Tor bridge lines.</string>
+    <string name="extra_890" formatted="false">From clipboard</string>
+    <string name="extra_891" formatted="false">Servers detected (Base64)</string>
+    <string name="extra_892" formatted="false">Advanced options</string>
+    <string name="extra_893" formatted="false">Toggle Tor</string>
+    <string name="extra_894" formatted="false">Bridges</string>
+    <string name="extra_895" formatted="false">Connect Anti-DPI module</string>
+    <string name="extra_896" formatted="false">Tor latency</string>
+    <string name="extra_897" formatted="false">WL: allowlists only (personal untouched)</string>
+    <string name="extra_898" formatted="false">BL: all subscriptions enabled (BL + WL)</string>
+    <string name="extra_899" formatted="false">Direct Tor route (no bridges)</string>
+    <string name="extra_900" formatted="false">"Pinned: "</string>
+    <string name="extra_901" formatted="false">Auto-select · bridges: %d</string>
+    <string name="extra_902" formatted="false">Direct route · configure bridges</string>
+    <string name="extra_903" formatted="false">Auto-select · fastest node</string>
+    <string name="extra_904" formatted="false">tap to change</string>
+    <string name="extra_905" formatted="false">Tor mode</string>
+    <string name="extra_906" formatted="false">New Tor circuit</string>
+    <string name="extra_907" formatted="false">Hide tools</string>
+    <string name="extra_908" formatted="false">Connection tools</string>
+    <string name="extra_909" formatted="false">BL</string>
+    <string name="extra_910" formatted="false">WL</string>
+    <string name="extra_911" formatted="false">Disconnected</string>
+    <string name="extra_912" formatted="false">Disconnect VPN</string>
+    <string name="extra_913" formatted="false">Connect VPN</string>
+    <string name="extra_914" formatted="false">Waiting for network requests...</string>
+    <string name="extra_915" formatted="false">All (%d)</string>
+    <string name="extra_916" formatted="false">Active (%d)</string>
+    <string name="extra_917" formatted="false">History (%d)</string>
+    <string name="extra_918" formatted="false">Domains only: ON</string>
+    <string name="extra_919" formatted="false">Domains only (hide IPs)</string>
+    <string name="extra_920" formatted="false">State</string>
+    <string name="extra_921" formatted="false">Closed</string>
+    <string name="extra_922" formatted="false">Transport</string>
+    <string name="extra_923" formatted="false">App</string>
+    <string name="extra_924" formatted="false">Source</string>
+    <string name="extra_925" formatted="false">Route</string>
+    <string name="extra_926" formatted="false">Requests</string>
+    <string name="extra_927" formatted="false">Time</string>
+    <string name="extra_928" formatted="false">Copied: %s</string>
+    <string name="extra_929" formatted="false">Copy address</string>
+    <string name="extra_930" formatted="false">Added to Direct: %s</string>
+    <string name="extra_931" formatted="false">Added to Proxy: %s</string>
+    <string name="extra_932" formatted="false">Blocked: %s</string>
+    <string name="extra_933" formatted="false">Temporary rule (%s, 1h): %s</string>
+    <string name="extra_934" formatted="false">Could not add rule</string>
+    <string name="extra_935" formatted="false">Direct 1h</string>
+    <string name="extra_936" formatted="false">Proxy 1h</string>
+    <string name="extra_937" formatted="false">Block 1h</string>
+    <string name="extra_938" formatted="false">Loaded %d Tor bridges (WebTunnel · obfs4 · Vanilla)!</string>
+    <string name="extra_939" formatted="false">Failed to fetch Tor bridges</string>
+    <string name="extra_940" formatted="false">Would you like a tour?</string>
+    <string name="extra_941" formatted="false">Learn about connecting, fast automatic selection and app routing. Auto-selection checks HTTPS through a server and, in a monitoring mode, finds a replacement after failure. You can turn it off on Home.</string>
+    <string name="extra_942" formatted="false">Show me</string>
+    <string name="extra_943" formatted="false">Continue without the tour</string>
+    <string name="extra_944" formatted="false">Quick setup</string>
+    <string name="extra_945" formatted="false">Confirm your region and routing. The detailed tour will be skipped.</string>
+    <string name="extra_946" formatted="false">Smart mode accelerates speed by routing domestic traffic directly. Full traffic encrypts 100% of data.</string>
+    <string name="extra_947" formatted="false">Servers &amp; Connection</string>
+    <string name="extra_948" formatted="false">Link recognized and ready to import</string>
+    <string name="extra_949" formatted="false">Link format not recognized — check before continuing</string>
+    <string name="extra_950" formatted="false">Tor TOP-100 Bridges by igareck</string>
+    <string name="extra_951" formatted="false">Ready bypass without a private VPS</string>
+    <string name="extra_952" formatted="false">Tor guards are blocked in censored zones. This pool includes verified WebTunnel (HTTPS disguise) and obfs4 bridges bypassing deep packet inspection.</string>
+    <string name="extra_953" formatted="false">Refresh TOP-100 bridges</string>
+    <string name="extra_954" formatted="false">Download Tor TOP-100 bridges</string>
+    <string name="extra_955" formatted="false">Fetching and validating bridges from GitHub…</string>
+    <string name="extra_956" formatted="false">Default mode: Tor</string>
+    <string name="extra_957" formatted="false">Connect via Tor directly after setup</string>
+    <string name="extra_958" formatted="false">Bypass Russian apps (anti-detect)</string>
+    <string name="extra_959" formatted="false">Bypass Chinese apps (CN)</string>
+    <string name="extra_960" formatted="false">Bypass Iranian apps (IR)</string>
+    <string name="extra_961" formatted="false">Gosuslugi, MAX, Ozon, WB, Yandex, banks, etc.</string>
+    <string name="extra_962" formatted="false">WeChat, Alipay, Taobao, JD, Douyin, banks, etc.</string>
+    <string name="extra_963" formatted="false">Snapp, Digikala, Divar, Rubika, Eitaa, banks, etc.</string>
+    <string name="extra_964" formatted="false">Scanning installed local apps… Please wait until the scan finishes.</string>
+    <string name="extra_965" formatted="false">%s — none detected on device.</string>
+    <string name="extra_966" formatted="false">%s — found: %d. They will bypass VPN directly at the OS level.</string>
+    <string name="extra_967" formatted="false">Local app bypass enabled (%d)</string>
+    <string name="extra_968" formatted="false">Bypass local apps (%d)</string>
+    <string name="extra_969" formatted="false">apps</string>
+    <string name="extra_970" formatted="false">Language</string>
+    <string name="extra_971" formatted="false">Region</string>
+    <string name="extra_972" formatted="false">Routing</string>
+    <string name="extra_973" formatted="false">VPN link</string>
+    <string name="extra_974" formatted="false">Ready to import</string>
+    <string name="extra_975" formatted="false">Backup</string>
+    <string name="extra_976" formatted="false">Backup file selected</string>
+    <string name="extra_977" formatted="false">%d TOP-100 bridges</string>
+    <string name="extra_978" formatted="false">Startup mode</string>
+    <string name="extra_979" formatted="false">Apps</string>
+    <string name="extra_980" formatted="false">After setup, you can transfer configs from your phone via QR code.</string>
+    <string name="extra_981" formatted="false">Scanning…</string>
+    <string name="extra_982" formatted="false">Continue without bypassing %s?</string>
+    <string name="extra_983" formatted="false">Found %d local apps on this device (banks, government services, marketplaces, etc.). Without bypassing VPN, they may detect VPN, block sign-in, or fail to load.\n\nAdd them to exceptions now?</string>
+    <string name="extra_984" formatted="false">Add to exceptions (%d)</string>
+    <string name="extra_985" formatted="false">Continue without exceptions</string>
+    <string name="extra_986" formatted="false">Finish and Connect</string>
+    <string name="extra_987" formatted="false">Skip</string>
+    <string name="extra_988" formatted="false">Interactive Training</string>
+    <string name="extra_989" formatted="false">Safe replica · settings unchanged</string>
+    <string name="extra_990" formatted="false">Task</string>
+    <string name="extra_991" formatted="false">DEMO MODE</string>
+    <string name="extra_992" formatted="false">Germany</string>
+    <string name="extra_993" formatted="false">Netherlands</string>
+    <string name="extra_994" formatted="false">Latency</string>
+    <string name="extra_995" formatted="false">Speed</string>
+    <string name="extra_996" formatted="false">Add server (+)</string>
+    <string name="extra_997" formatted="false">From link (Clipboard)</string>
+    <string name="extra_998" formatted="false">Scan QR code</string>
+    <string name="extra_999" formatted="false">Germany (VLESS)</string>
+    <string name="extra_1000" formatted="false">Example server added ✓</string>
+    <string name="extra_1001" formatted="false">100 verified bridges ready</string>
+    <string name="extra_1002" formatted="false">Bypass strict DPI blocking in Russia</string>
+    <string name="extra_1003" formatted="false">Quick import TOP-100 (igareck bridges)</string>
+    <string name="extra_1004" formatted="false">Fresh bridges for Russia (WebTunnel, obfs4) from igareck\'s repository.</string>
+    <string name="extra_1005" formatted="false">Downloading 100 igareck bridges from GitHub…</string>
+    <string name="extra_1006" formatted="false">Bridge transports:</string>
+    <string name="extra_1007" formatted="false">Auto · 100</string>
+    <string name="extra_1008" formatted="false">Censorship bypass secret</string>
+    <string name="extra_1009" formatted="false">WebTunnel disguises traffic as normal HTTPS web traffic, and obfs4 obfuscates it. DPI lets the connection through!</string>
+    <string name="extra_1010" formatted="false">Use VPN for selected apps only</string>
+    <string name="extra_1011" formatted="false">Web browser (Chrome / Firefox)</string>
+    <string name="extra_1012" formatted="false">Appearance &amp; Themes</string>
+    <string name="extra_1013" formatted="false">Great job! Lesson completed.</string>
+    <string name="extra_1014" formatted="false">Tap \'Continue\' to proceed to the next step.</string>
+    <string name="extra_1015" formatted="false">Tap the highlighted control on the demo screen</string>
+    <string name="extra_1016" formatted="false">Point your camera at a provider QR code. The real client parses the configuration instantly on-device.</string>
+    <string name="extra_1017" formatted="false">Example config</string>
+    <string name="extra_1018" formatted="false">Copy a VLESS/Shadowsocks server or subscription link, paste it into the field, and tap Add.</string>
+    <string name="extra_1019" formatted="false">Add example</string>
+    <string name="extra_1020" formatted="false">Quick server selection</string>
+    <string name="extra_1021" formatted="false">Germany (Frankfurt)</string>
+    <string name="extra_1022" formatted="false">Netherlands (Amsterdam)</string>
+    <string name="extra_1023" formatted="false">Tap</string>
+    <string name="extra_1024" formatted="false">Gosuslugi, MAX, Ozon, Wildberries, Yandex, banks, etc.</string>
+    <string name="extra_1025" formatted="false">WeChat, Alipay, Taobao, JD, Douyin, Baidu, banks, etc.</string>
+    <string name="extra_1026" formatted="false">Snapp, Digikala, Divar, Rubika, Eitaa, Bale, banks, etc.</string>
+    <string name="extra_1027" formatted="false">%s — no matching local apps installed.</string>
+    <string name="extra_1028" formatted="false">%s — found on device: %d. Routes them directly outside VPN at the OS level.</string>
+    <string name="extra_1029" formatted="false">All %d detected local apps are already excluded</string>
+    <string name="extra_1030" formatted="false">Switch to exclusions</string>
+    <string name="extra_1031" formatted="false">Add to exclusions (%d)</string>
+    <string name="extra_1032" formatted="false">Apply &amp; reconnect</string>
+    <string name="extra_1033" formatted="false">Speed-test traffic budget exhausted. New samples after %s. You can raise the budget in balancer settings.</string>
+    <string name="extra_1034" formatted="false">Up to 10 nodes · up to 6 Mbps samples per refresh within the traffic budget</string>
+    <string name="extra_1035" formatted="false">No recently verified servers. Tap Refresh list.</string>
+    <string name="extra_1036" formatted="false">"Exit IP: "</string>
+    <string name="extra_1037" formatted="false">Exit IP country unknown</string>
+    <string name="extra_1038" formatted="false">Personal server</string>
+    <string name="extra_1039" formatted="false">Unnamed subscription</string>
+    <string name="extra_1040" formatted="false">Ping OK · no Mbps</string>
+    <string name="extra_1041" formatted="false">Mbps not measured</string>
+    <string name="extra_1042" formatted="false">\"%s\": Error (%s unavailable)</string>
+    <string name="extra_1043" formatted="false">Jump to active server</string>
+    <string name="extra_1044" formatted="false">Select to delete</string>
+    <string name="extra_1045" formatted="false">Disable server</string>
+    <string name="extra_1046" formatted="false">Enable server</string>
+    <string name="extra_1047" formatted="false">Ping</string>
+    <string name="extra_1048" formatted="false">Unstar</string>
+    <string name="extra_1049" formatted="false">Favorite</string>
+    <string name="extra_1050" formatted="false">Remove from favorites</string>
+    <string name="extra_1051" formatted="false">Add to favorites</string>
+    <string name="extra_1052" formatted="false">Folders selected: %d</string>
+    <string name="extra_1053" formatted="false">Clear all</string>
+    <string name="extra_1054" formatted="false">Disable</string>
+    <string name="extra_1055" formatted="false">Enable</string>
+    <string name="extra_1056" formatted="false">Delete selected folders?</string>
+    <string name="extra_1057" formatted="false">%d folders and their servers will be deleted.</string>
+    <string name="extra_1058" formatted="false">Deleted: %s</string>
+    <string name="extra_1059" formatted="false">Undo</string>
+    <string name="extra_1060" formatted="false">Select folders</string>
+    <string name="extra_1061" formatted="false">Alive only (%d)</string>
+    <string name="extra_1062" formatted="false">Restored %d preset nodes</string>
+    <string name="extra_1063" formatted="false">Delete server?</string>
+    <string name="extra_1064" formatted="false">Delete selected servers?</string>
+    <string name="extra_1065" formatted="false">%d personal servers will be deleted. This action cannot be undone.</string>
+    <string name="extra_1066" formatted="false">Deleted servers: %d</string>
+    <string name="extra_1067" formatted="false">Used: %s · Unlimited</string>
+    <string name="extra_1068" formatted="false">Selected: %d of %d</string>
+    <string name="extra_1069" formatted="false">Telegram channel @splatevpn</string>
+    <string name="extra_1070" formatted="false">News, releases, guides and support</string>
+    <string name="extra_1071" formatted="false">Cyberpunk</string>
+    <string name="extra_1072" formatted="false">Interactive Tour</string>
+    <string name="extra_1073" formatted="false">Connect when opening the app</string>
+    <string name="extra_1074" formatted="false">Start the selected VPN or Tor mode when entering the app</string>
+    <string name="extra_1075" formatted="false">Concurrent ping probes: %d</string>
+    <string name="extra_1076" formatted="false">Fewer threads (2–4) avoid ISP/DPI throttling; more (8–16) check large lists faster.</string>
+    <string name="extra_1077" formatted="false">Stream-One</string>
+    <string name="extra_1078" formatted="false">Stream-Up</string>
+    <string name="extra_1079" formatted="false">Packet-Up</string>
+    <string name="extra_1080" formatted="false">stream-one: single HTTP stream per connection.</string>
+    <string name="extra_1081" formatted="false">stream-up: separate upload and download streams.</string>
+    <string name="extra_1082" formatted="false">packet-up: packetized upload for strict proxies/CDN.</string>
+    <string name="extra_1083" formatted="false">auto: Xray selects the best XHTTP transport mode automatically.</string>
+    <string name="extra_1084" formatted="false">Temporarily paused while SOCKS5 AntiDPI (%s:%d) is active. Your settings will resume automatically when AntiDPI is turned off.</string>
+    <string name="extra_1085" formatted="false">Automatic (Hotspot priority)</string>
+    <string name="extra_1086" formatted="false">%s (unavailable now)</string>
+    <string name="extra_1087" formatted="false">Copy password</string>
+    <string name="extra_1088" formatted="false">Active proxy</string>
+    <string name="extra_1089" formatted="false">"Active · "</string>
+    <string name="extra_1090" formatted="false">"After VPN connects · "</string>
+    <string name="extra_1091" formatted="false">New address detected (%s); proxy will rebind automatically.</string>
+    <string name="extra_1092" formatted="false">Interface found (%s), but proxy is not bound yet. Tap Apply.</string>
+    <string name="extra_1093" formatted="false">On iPhone/other device Wi-Fi settings (ⓘ), use the IP matching the Router subnet with HTTP port %d.</string>
+    <string name="extra_1094" formatted="false">Official channel: new release announcements, guides and feedback.</string>
+    <string name="extra_1095" formatted="false">Open @splatevpn in Telegram</string>
+    <string name="extra_1096" formatted="false">Support the project</string>
+    <string name="extra_1097" formatted="false">A voluntary donation helps develop SplateVPN. Thank you for your support!</string>
+    <string name="extra_1098" formatted="false">Donate via DonationAlerts</string>
+    <string name="extra_1099" formatted="false">Daily auto-backups (last 7 days kept)</string>
+    <string name="extra_1100" formatted="false">%d servers · %d subs</string>
+    <string name="extra_1101" formatted="false">Restore</string>
+    <string name="extra_1102" formatted="false">Personal servers</string>
+    <string name="extra_1103" formatted="false">Subscription</string>
+    <string name="extra_1104" formatted="false">SERVERS (%d)</string>
+    <string name="extra_1105" formatted="false">Add</string>
+    <string name="extra_1106" formatted="false">Stop</string>
+    <string name="extra_1107" formatted="false">Search server…</string>
+    <string name="extra_1108" formatted="false">No matching servers found</string>
+    <string name="extra_1109" formatted="false">No servers available yet</string>
+    <string name="extra_1110" formatted="false">Add server or subscription</string>
+    <string name="extra_1111" formatted="false">Nodes (%d) · active</string>
+    <string name="extra_1112" formatted="false">Nodes (%d)</string>
+    <string name="extra_1113" formatted="false">Actions</string>
+    <string name="extra_1114" formatted="false">%d servers will be deleted.</string>
+    <string name="extra_1115" formatted="false">Rules: %d. Enabled automatically on import and applied when using a server from this subscription. You can turn them off anytime.</string>
+    <string name="extra_1116" formatted="false">Rules: %d</string>
+    <string name="extra_1117" formatted="false">Arrows to move, OK to select, Back to return.</string>
+    <string name="extra_1118" formatted="false">Logs &amp; diagnostics</string>
+    <string name="extra_1119" formatted="false">Back to server list</string>
+    <string name="extra_1120" formatted="false">Testing ping…</string>
+    <string name="extra_1121" formatted="false">Test ping</string>
+    <string name="extra_1122" formatted="false">No servers yet. Receive servers and settings from your phone in Transfer settings or add a subscription.</string>
+    <string name="extra_1123" formatted="false">Open Transfer settings</string>
+    <string name="extra_1124" formatted="false">Connect your phone and TV to the same Wi-Fi or Ethernet network. No TV camera is needed — show the QR on TV and scan it with your phone.</string>
+    <string name="extra_1125" formatted="false">Upload</string>
+    <string name="extra_1126" formatted="false">External IP</string>
+    <string name="extra_1127" formatted="false">Interface mode</string>
+    <string name="extra_1128" formatted="false">Simple</string>
+    <string name="extra_1129" formatted="false">Pro</string>
+    <string name="extra_1130" formatted="false">Minimal interface: connect button, server picker, and basic protection.</string>
+    <string name="extra_1131" formatted="false">Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics.</string>
+    <string name="extra_1132" formatted="false">Open release on GitHub</string>
+    <string name="extra_1133" formatted="false">Release news on Telegram @splatevpn</string>
+    <string name="extra_1134" formatted="false">The update download is incomplete.</string>
+    <string name="extra_1135" formatted="false">The downloaded file does not match the release.</string>
+    <string name="extra_1136" formatted="false">Android could not read the update APK.</string>
+    <string name="extra_1137" formatted="false">The APK is for a different app or version.</string>
+    <string name="extra_1138" formatted="false">The APK signature does not match the installed app.</string>
+    <string name="extra_1139" formatted="false">Checks DNS, HTTPS and reachability of ChatGPT, Gemini, Claude, Copilot and Perplexity. Selects the best overall provider.</string>
+    <string name="extra_1140" formatted="false">Confirming top candidate</string>
+    <string name="extra_1141" formatted="false">Automatic check did not find a working SmartDNS on this route. Try SmartDNS via VPN, Anti-DPI, or choose a provider manually. Details below.</string>
+    <string name="extra_1142" formatted="false">Applied %s · accessible: %d/%d</string>
+    <string name="extra_1143" formatted="false">Essentials</string>
+    <string name="extra_1144" formatted="false">Network &amp; routing</string>
+    <string name="extra_1145" formatted="false">Tools &amp; data</string>
+    <string name="extra_1146" formatted="false">System</string>
+    <string name="extra_1147" formatted="false">Automatic connection, subscriptions and permissions</string>
+    <string name="extra_1148" formatted="false">Choose which apps use VPN</string>
+    <string name="extra_1149" formatted="false">Notifications</string>
+    <string name="extra_1150" formatted="false">What to show when connected</string>
+    <string name="extra_1151" formatted="false">Privacy</string>
+    <string name="extra_1152" formatted="false">App lock and disguise</string>
+    <string name="extra_1153" formatted="false">Load balancing</string>
+    <string name="extra_1154" formatted="false">Server selection and fallback</string>
+    <string name="extra_1155" formatted="false">Themes, wallpaper, effects and language</string>
+    <string name="extra_1156" formatted="false">Kill Switch, IPv6, tracker categories and ad blocker</string>
+    <string name="extra_1157" formatted="false">Routing, general DNS, ping mode and concurrency</string>
+    <string name="extra_1158" formatted="false">Rules and routing</string>
+    <string name="extra_1159" formatted="false">Multi-Egress, WARP-out, AND/OR, domains, IPs and profiles</string>
+    <string name="extra_1160" formatted="false">Tor and bridges</string>
+    <string name="extra_1161" formatted="false">Bridges, GitHub subscriptions and node selection</string>
+    <string name="extra_1162" formatted="false">Proxy and VPN sharing</string>
+    <string name="extra_1163" formatted="false">TGWS, MTProto, AntiDPI, VPN + Tor, PAC and LAN</string>
+    <string name="extra_1164" formatted="false">Cloud link import, export and restore</string>
+    <string name="extra_1165" formatted="false">Transfer and sync</string>
+    <string name="extra_1166" formatted="false">Cloud backup, Android TV, Wi-Fi QR and WebDAV</string>
+    <string name="extra_1167" formatted="false">Event log, error reports and network checks</string>
+    <string name="extra_1168" formatted="false">XHTTP, FakeDNS/FakeIP, QUIC, fragment presets and Mux</string>
+    <string name="extra_1169" formatted="false">Core version, Telegram channel and updates</string>
+    <string name="extra_1170" formatted="false">Connection problems</string>
+    <string name="extra_1171" formatted="false">Backup and transfer</string>
+    <string name="extra_1172" formatted="false">Protection</string>
+    <string name="extra_1173" formatted="false">On app open and device restart</string>
+    <string name="extra_1174" formatted="false">Connect after a restart</string>
+    <string name="extra_1175" formatted="false">When to connect and how to pick a server</string>
+    <string name="extra_1176" formatted="false">Manual server selection</string>
+    <string name="extra_1177" formatted="false">Auto-select and warm standby</string>
+    <string name="extra_1178" formatted="false">Automatic server selection</string>
+    <string name="extra_1179" formatted="false">Ad blocking is on</string>
+    <string name="extra_1180" formatted="false">Ad blocking is off</string>
+    <string name="extra_1181" formatted="false">VPN sharing is on</string>
+    <string name="extra_1182" formatted="false">Save settings or move to another device</string>
+    <string name="extra_1183" formatted="false">Check the connection and investigate problems</string>
+    <string name="extra_1184" formatted="false">Opening the app and restarting the device are separate triggers. Turn both off to connect manually.</string>
+    <string name="extra_1185" formatted="false">Warm standby can speed up switching when a server fails. Checking backup servers uses data and battery.</string>
+    <string name="extra_1186" formatted="false">If filtering breaks a website, add an exception. Android controls blocking connections without VPN. If enabled, internet access stops when VPN drops.</string>
+    <string name="extra_1187" formatted="false">DNS looks up a website’s address. If sites stop loading after a DNS change, restore the previous provider. Ping measures server response time.</string>
+    <string name="extra_1188" formatted="false">MTU limits packet size. Mux combines streams in one connection. Change one option at a time and check connectivity. Some changes require reconnecting.</string>
+    <string name="extra_1189" formatted="false">Rules select which sites use VPN. Multi-Egress lets different sites use different servers.</string>
+    <string name="extra_1190" formatted="false">If one app fails, check Applications. If all sites fail, check the network and try another server. For frequent disconnects, check battery restrictions for SplateVPN.</string>
+    <string name="extra_1191" formatted="false">Before changing the disguise, remember how to open the app. Keep your secret code safe.</string>
+    <string name="extra_1192" formatted="false">Backups can include server access keys. Store them safely and check whether restoring merges or replaces existing data.</string>
+    <string name="extra_1193" formatted="false">Bridges help when a direct connection to Tor is unavailable. Use trusted bridge sources.</string>
+    <string name="extra_1194" formatted="false">Sharing lets other devices use your connection. Use a trusted network and check password protection.</string>
+    <string name="extra_1195" formatted="false">These options apply to selected services. General DNS is under Network and DNS.</string>
+    <string name="extra_1196" formatted="false">Android also controls notifications. Check app permissions if alerts are missing.</string>
+    <string name="extra_1197" formatted="false">If the interface feels slow, turn off blur and animations. Your theme will be preserved.</string>
+    <string name="extra_1198" formatted="false">Where to start</string>
+    <string name="extra_1199" formatted="false">How it works</string>
+    <string name="extra_1200" formatted="false">Start the selected VPN or Tor when opening the app.</string>
+    <string name="extra_1201" formatted="false">Choose a server automatically</string>
+    <string name="extra_1202" formatted="false">The app picks a suitable server from your list.</string>
+    <string name="extra_1203" formatted="false">Block ads</string>
+    <string name="extra_1204" formatted="false">Blocks some ads in apps and on websites.</string>
+    <string name="extra_1205" formatted="false">Changed switches</string>
+    <string name="extra_1206" formatted="false">Restore previous values</string>
+    <string name="extra_1207" formatted="false">Changes this session</string>
+    <string name="extra_1208" formatted="false">Turn off</string>
+    <string name="extra_1209" formatted="false">Everyday controls. Switching modes keeps your settings.</string>
+    <string name="extra_1210" formatted="false">All settings, including routing, DNS and Tor.</string>
+    <string name="extra_1211" formatted="false">This section needs Pro mode. Your settings will be preserved.</string>
+    <string name="extra_1212" formatted="false">Open in Pro</string>
+    <string name="extra_1213" formatted="false">Show less</string>
+    <string name="extra_1214" formatted="false">More options</string>
+    <string name="extra_1215" formatted="false">Favorites</string>
+    <string name="extra_1216" formatted="false">Connect after restart</string>
+    <string name="extra_1217" formatted="false">The app will try to connect when your device starts.</string>
+    <string name="extra_1218" formatted="false">Block IPv6 connections</string>
+    <string name="extra_1219" formatted="false">Sites available only over IPv6 may stop opening.</string>
+    <string name="extra_1220" formatted="false">Transfer to a phone or Android TV</string>
+    <string name="extra_1221" formatted="false">Enabled in Pro</string>
 </resources>

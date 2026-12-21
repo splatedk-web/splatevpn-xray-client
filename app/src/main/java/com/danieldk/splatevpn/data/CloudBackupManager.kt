@@ -95,7 +95,18 @@ class CloudBackupManager @Inject constructor(
         if (!value.enabled && _settings.value.enabled) {
             return@operationLock runCatching {
                 gate.withLock {
-                    val next = requireNotNull(saved).let { it.copy(settings = it.settings.copy(enabled = false)) }
+                    val current = requireNotNull(saved)
+                    val interval = value.intervalHours.takeIf { it in setOf(6, 24) } ?: current.settings.intervalHours
+                    val nextPassword = password?.concatToString()?.takeIf { it.length in 8..1024 } ?: current.password
+                    val next = current.copy(
+                        settings = current.settings.copy(
+                            enabled = false,
+                            unmeteredOnly = value.unmeteredOnly,
+                            intervalHours = interval,
+                            hasPassword = nextPassword.isNotEmpty()
+                        ),
+                        password = nextPassword
+                    )
                     store.write(gson.toJson(next)); saved = next; _settings.value = next.settings
                 }
                 CloudBackupWorker.schedule(context, _settings.value)

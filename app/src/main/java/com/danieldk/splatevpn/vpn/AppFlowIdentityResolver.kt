@@ -6,7 +6,6 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.system.OsConstants
 import com.danieldk.splatevpn.data.AdvancedRoutingRules
-import com.v2ray.ang.service.TProxyService
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
@@ -15,7 +14,7 @@ internal class AppFlowIdentityResolver(
     private val context: Context,
     private val access: AppIdentityAccess,
     private val onUnidentifiedFlow: () -> Unit = {}
-) : TProxyService.FlowIdentityResolver {
+) : SplateTunBridge.FlowIdentityResolver {
     private val reported = java.util.concurrent.atomic.AtomicBoolean()
     private fun unidentified(): String? {
         if (reported.compareAndSet(false, true)) runCatching(onUnidentifiedFlow)
@@ -34,14 +33,19 @@ internal class AppFlowIdentityResolver(
             // Resolve on every new flow: a UID can be reused after uninstall/reinstall.
             // Keeping a persistent UID→package cache could route another app under old rules.
             val packages = context.packageManager.getPackagesForUid(uid)?.toSet().orEmpty()
-            // Known native system services (e.g. Android's DNS resolver) can have a
-            // valid reserved UID without an APK. They cannot be a selected package.
-            if (packages.isEmpty() && uid in 0 until android.os.Process.FIRST_APPLICATION_UID) return access.fallback.username
-            classify(packages, access.packages, access.fallback.username) ?: unidentified()
+            resolveWithIdentity(uid, packages)
         } catch (_: Exception) {
             // Never erase a package condition when Android cannot identify a connection.
             unidentified()
         }
+    }
+
+    internal fun resolveWithIdentity(uid: Int, packages: Set<String>): String? {
+        if (uid < 0) return unidentified()
+        // Known native system services (e.g. Android's DNS resolver) can have a
+        // valid reserved UID without an APK. They cannot be a selected package.
+        if (packages.isEmpty() && uid in 0 until android.os.Process.FIRST_APPLICATION_UID) return access.fallback.username
+        return classify(packages, access.packages, access.fallback.username) ?: unidentified()
     }
 
     private fun numeric(address: String): InetAddress {

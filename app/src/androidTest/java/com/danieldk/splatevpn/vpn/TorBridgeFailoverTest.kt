@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.danieldk.splatevpn.data.TorSettings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -55,9 +56,33 @@ class TorBridgeFailoverTest {
         } finally { start.cancelAndJoin(); collector.cancelAndJoin() }
     }
 
-    private suspend fun awaitPid(runtime: TorRuntime, attempt: Int): Int = withTimeout(20_000) {
+    @Test fun automaticSearchReachesTheSeventhTcpReachableBridge() = fixture(bridgeCount = 8) { runtime, settings ->
+        val start = launch(Dispatchers.Default) { runtime.start(settings) }
+        try {
+            awaitPid(runtime, 7, timeoutMs = 45_000)
+            assertEquals(8, runtime.state.value.attemptCount)
+            assertEquals(settings.bridges[6], runtime.state.value.activeBridge)
+        } finally { start.cancelAndJoin() }
+    }
+
+    @Test fun retryAfterSearchTimeoutStartsFromAnotherBridge() = fixture { runtime, settings ->
+        runtime.bridgeTimings = runtime.bridgeTimings.copy(searchMillis = 1)
+        assertTrue(withTimeout(20_000) { runCatching { runtime.start(settings) } }.isFailure)
+        assertTrue(runtime.state.value.bridgeSearchPaused)
+        assertEquals(settings.bridges.first(), runtime.state.value.activeBridge)
+
+        val retry = launch(Dispatchers.Default) { runtime.start(settings) }
+        try {
+            withTimeout(10_000) { runtime.state.first { it.phase == TorPhase.STARTING } }
+            awaitPid(runtime, 1)
+            assertEquals(settings.bridges[1], runtime.state.value.activeBridge)
+        } finally { retry.cancelAndJoin() }
+    }
+
+    private suspend fun awaitPid(runtime: TorRuntime, attempt: Int, timeoutMs: Long = 20_000): Int = withTimeout(timeoutMs) {
         while (runtime.state.value.attemptNumber != attempt || runtime.processIdForTest() == null) {
-            assertNotEquals(TorPhase.FAILED, runtime.state.value.phase)
+            val state = runtime.state.value
+            assertNotEquals("Waiting for attempt $attempt, got ${state.attemptNumber}: ${state.error}", TorPhase.FAILED, state.phase)
             delay(10)
         }
         requireNotNull(runtime.processIdForTest())
@@ -68,7 +93,7 @@ class TorBridgeFailoverTest {
         catch (error: ErrnoException) { assertEquals(OsConstants.ESRCH, error.errno) }
     }
 
-    private fun fixture(block: suspend CoroutineScope.(TorRuntime, TorSettings) -> Unit) = runBlocking {
+    private fun fixture(bridgeCount: Int = 2, block: suspend CoroutineScope.(TorRuntime, TorSettings) -> Unit) = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(app.cacheDir, "tor-failover-${UUID.randomUUID()}").apply { mkdirs() }
         val context = object : ContextWrapper(app) {
@@ -76,13 +101,18 @@ class TorBridgeFailoverTest {
         }
         val runtime = TorRuntime(context)
         runtime.bridgeTimings = TorBridgeTimings(autoAttemptMillis = 6_000, earlyStallMillis = 2_000)
-        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { first ->
-            ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { second ->
-                val settings = TorSettings(useBridges = true, bridges = listOf(
-                    "127.0.0.1:${first.localPort} ${"A".repeat(40)}",
-                    "127.0.0.1:${second.localPort} ${"B".repeat(40)}"))
-                try { block(runtime, settings) }
-                finally { withContext(NonCancellable) { runtime.stop(); directory.deleteRecursively() } }
+        val sockets = mutableListOf<ServerSocket>()
+        try {
+            repeat(bridgeCount) { sockets += ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) }
+            val bridges = sockets.mapIndexed { index, socket ->
+                "127.0.0.1:${socket.localPort} ${(index + 1).toString(16).padStart(40, '0')}"
+            }
+            block(runtime, TorSettings(useBridges = true, bridges = bridges))
+        } finally {
+            withContext(NonCancellable) {
+                runtime.stop()
+                sockets.forEach { it.close() }
+                directory.deleteRecursively()
             }
         }
     }

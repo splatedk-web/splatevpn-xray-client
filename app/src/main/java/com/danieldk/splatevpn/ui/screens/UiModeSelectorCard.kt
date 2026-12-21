@@ -47,16 +47,10 @@ internal fun UiModeSelectorCard(
         modifier = modifier
             .fillMaxWidth()
             .liquidGlass(cornerRadius = 20, innerSheen = true)
-            .padding(16.dp)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
             .testTag("uiModeSelectorCard"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = strings.localized("Режим интерфейса", "Interface mode"),
-            color = colors.textPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
-        )
         SlidingTabStrip(
             selectedIndex = selectedIndex,
             accents = listOf(colors.accentEmerald, colors.accentCyan),
@@ -88,7 +82,7 @@ internal fun UiModeSelectorCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (item == AppUiMode.SIMPLE) {
-                            strings.localized("Простой", "Simple")
+                            strings.localized("Лёгкий", "Simple")
                         } else {
                             strings.localized("Профи", "Pro")
                         },
@@ -102,13 +96,13 @@ internal fun UiModeSelectorCard(
         Text(
             text = if (mode.isSimple) {
                 strings.localized(
-                    "Минимум настроек: подключение, выбор сервера и базовая защита.",
-                    "Minimal interface: connect button, server picker, and basic protection."
+                    "Основные настройки. При смене режима ваши параметры сохранятся.",
+                    "Everyday controls. Switching modes keeps your settings."
                 )
             } else {
                 strings.localized(
-                    "Полный доступ: серверы, маршрутизация, Tor, балансировщик, DNS и диагностика.",
-                    "Full access: servers, routing rules, Tor, balancer, DNS, and diagnostics."
+                    "Все настройки, включая маршруты, DNS и Tor.",
+                    "All settings, including routing, DNS and Tor."
                 )
             },
             color = colors.textSecondary,

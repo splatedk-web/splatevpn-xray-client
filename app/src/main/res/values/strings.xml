@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name" translatable="false">SplateVPN</string>
+    <string name="shortcut_toggle_vpn_short">VPN</string>
+    <string name="shortcut_toggle_vpn_long">Toggle VPN</string>
+    <string name="shortcut_toggle_tgws_short">TGWS</string>
+    <string name="shortcut_toggle_tgws_long">Toggle TGWS</string>
+    <string name="shortcut_scan_qr_short">Scan QR</string>
+    <string name="shortcut_scan_qr_long">Import server from QR code</string>
+    <string name="shortcut_panic_short">Panic</string>
+    <string name="shortcut_panic_long">Disconnect all connections</string>
 </resources>

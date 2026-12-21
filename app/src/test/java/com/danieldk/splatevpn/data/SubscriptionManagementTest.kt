@@ -11,12 +11,14 @@ class SubscriptionManagementTest {
         SubscriptionEntity("empty", "Empty", "")
     )
 
-    @Test fun manualRefreshIncludesManualSubscriptionsButSkipsDisabledAndMissingUrls() {
-        assertEquals(listOf("auto", "manual"), subscriptionsToUpdate(subscriptions, manual = true).map { it.id })
+    @Test fun manualRefreshIncludesDisabledAndManualSubscriptionsButSkipsMissingUrls() {
+        assertEquals(listOf("auto", "manual", "disabled"), subscriptionsToUpdate(subscriptions, manual = true).map { it.id })
     }
 
-    @Test fun backgroundRefreshHonorsAutoUpdatePreference() {
-        assertEquals(listOf("auto"), subscriptionsToUpdate(subscriptions, manual = false).map { it.id })
+    @Test fun backgroundRefreshIncludesDisabledAutoUpdateSubscriptionsAndHonorsAutoUpdatePreference() {
+        val withDisabledManual = subscriptions +
+            SubscriptionEntity("disabled-manual", "Disabled Manual", "https://example.org/four", enabled = false, autoUpdate = false)
+        assertEquals(listOf("auto", "disabled"), subscriptionsToUpdate(withDisabledManual, manual = false).map { it.id })
     }
 
     @Test fun searchMatchesNameAndUrlIgnoringCaseAndOuterWhitespace() {
