@@ -13,7 +13,7 @@ Security fixes are released for the latest `1.3.x` version only.
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Instead, send a report to **splatedk@gmail.com** with:
+Instead, report it privately via [GitHub Security Advisories](https://github.com/splatedk-web/splatevpn-xray-client/security/advisories/new) or contact the maintainer via [Telegram](https://t.me/splatevpn) with:
 - affected APK version and Android version;
 - steps to reproduce or a proof of concept;
 - potential impact.

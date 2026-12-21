@@ -39,4 +39,4 @@ SplateVPN устанавливает сетевые соединения тол�
 
 ## Контакты
 
-По вопросам конфиденциальности и безопасности: **splatedk@gmail.com** или [GitHub Issues](https://github.com/splatedk-web/splatevpn-xray-client/issues).
+По вопросам конфиденциальности и безопасности обращайтесь через [GitHub Issues](https://github.com/splatedk-web/splatevpn-xray-client/issues) или [Telegram](https://t.me/splatevpn).
